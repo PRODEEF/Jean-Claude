@@ -23,7 +23,10 @@ export const SUGGEST_TASK_LIST: LlmTool = {
     "même quand l'utilisateur demande de recommencer. Seule exception : tant que la " +
     "proposition de listes attend sa réponse, une correction demandée par l'utilisateur " +
     "se fait en rappelant cet outil avec la version corrigée complète — elle remplace " +
-    "la carte en attente.",
+    "la carte en attente. Un long texte collé qui mêle des sujets nettement distincts " +
+    "(Planche, Pêche, Appart', Achats…) se sépare en une liste par sujet, nommée d'après " +
+    "le sujet, et une liste « Autre » pour le reste ; les listes d'un même jour reçoivent " +
+    "chacune sa `durationMinutes`.",
   inputSchema: {
     type: "object",
     properties: {
@@ -143,7 +146,7 @@ export const SUGGEST_TASK_LIST: LlmTool = {
           required: ["title", "kind", "items"],
         },
         minItems: 1,
-        maxItems: 4,
+        maxItems: 10,
       },
     },
     required: ["message", "lists"],
