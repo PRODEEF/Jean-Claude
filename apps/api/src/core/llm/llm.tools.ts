@@ -188,7 +188,7 @@ export const SUGGEST_TASK_LIST_ITEMS: LlmTool = {
       items: {
         type: "array",
         minItems: 1,
-        maxItems: 30,
+        maxItems: 100,
         items: {
           type: "object",
           properties: { title: { type: "string" } },
