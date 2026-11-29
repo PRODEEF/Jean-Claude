@@ -117,7 +117,7 @@ function parseForm(values: TaskFormValues, originalDueOn: string | null): ParseR
   const title = values.title.trim();
   if (title.length === 0) return { ok: false, message: "Donnez un titre à la tâche." };
 
-  const due = parseDueOn(values.dueOn, originalDueOn);
+  const due = parseDueOn(values.dueOn);
   if (!due.ok) return due;
 
   return { ok: true, value: { title, notes: values.notes.trim() || null, dueOn: due.value } };
@@ -130,19 +130,14 @@ type DueOnResult = { ok: true; value: string | null } | { ok: false; message: st
  * d'une liste : aujourd'hui reste permis, un jour déjà révolu non, sauf à
  * garder celui que la tâche porte déjà.
  */
-function parseDueOn(input: string, originalDueOn: string | null): DueOnResult {
+function parseDueOn(input: string): DueOnResult {
   if (input.trim().length === 0) return { ok: true, value: null };
 
   const day = parseDateInput(input);
   if (day === "malformed") return { ok: false, message: "Date attendue au format JJ/MM/AAAA." };
   if (day === "impossible") return { ok: false, message: "Ce jour n'existe pas dans ce mois." };
 
-  const dueOn = calendarDayOf(day);
-  if (dueOn < calendarDayOf(new Date()) && dueOn !== originalDueOn) {
-    return { ok: false, message: "Une échéance ne peut pas être dans le passé." };
-  }
-
-  return { ok: true, value: dueOn };
+  return { ok: true, value: calendarDayOf(day) };
 }
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {

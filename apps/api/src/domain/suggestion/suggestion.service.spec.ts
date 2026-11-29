@@ -99,6 +99,58 @@ describe("SuggestionService", () => {
       });
     });
 
+    it("enchaîne dans la journée les listes séparées d'un même message, à partir de l'heure demandée", async () => {
+      const repo = makeRepository();
+      const at14 = "2026-11-29T14:00:00.000Z";
+      const list = (title: string, durationMinutes: number) => ({
+        title,
+        kind: "todo",
+        dueAt: at14,
+        durationMinutes,
+        items: [{ title: "Une tâche" }],
+      });
+
+      await new SuggestionService(repo).capture(
+        USER,
+        CONVERSATION,
+        makeToolCall(
+          {
+            message: "Je vois 3 sujets : Planche, Pêche, Autre. Je les sépare ?",
+            lists: [list("Planche", 60), list("Pêche à la carpe", 150), list("Autre", 30)],
+          },
+          "suggest_task_list",
+        ),
+        TOKEN,
+      );
+
+      const input = (repo.create as jest.Mock).mock.calls[0]?.[1] as {
+        payload: { lists: { dueAt: string }[] };
+      };
+      expect(input.payload.lists.map((entry) => entry.dueAt)).toEqual([
+        "2026-11-29T14:00:00.000Z",
+        "2026-11-29T15:00:00.000Z",
+        "2026-11-29T17:30:00.000Z",
+      ]);
+    });
+
+    it("accepte plus de quatre listes dans une même proposition", async () => {
+      const repo = makeRepository();
+      const lists = Array.from({ length: 6 }, (_, i) => ({
+        title: `Sujet ${i + 1}`,
+        kind: "todo",
+        items: [{ title: "Une tâche" }],
+      }));
+
+      const captured = await new SuggestionService(repo).capture(
+        USER,
+        CONVERSATION,
+        makeToolCall({ message: "Je les sépare en 6 listes ?", lists }, "suggest_task_list"),
+        TOKEN,
+      );
+
+      expect(captured).not.toBeNull();
+    });
+
     it("capture un rendez-vous récurrent proposé par le modèle (A.11)", async () => {
       const repo = makeRepository();
 

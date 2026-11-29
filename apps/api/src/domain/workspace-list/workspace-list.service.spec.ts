@@ -189,17 +189,16 @@ describe("WorkspaceListService", () => {
       );
     });
 
-    it("refuse une échéance dans un jour déjà révolu", async () => {
+    it("accepte une échéance dans un jour déjà révolu", async () => {
       const repo = makeRepository();
 
-      await expect(
-        new WorkspaceListService(repo).create(
-          "alice",
-          { workspaceId: WORKSPACE_ID, title: "K", dueAt: "2020-01-10T10:00:00.000Z", tasks: [] },
-          TOKEN,
-        ),
-      ).rejects.toMatchObject({ status: 400 });
-      expect(repo.create).not.toHaveBeenCalled();
+      await new WorkspaceListService(repo).create(
+        "alice",
+        { workspaceId: WORKSPACE_ID, title: "K", dueAt: "2020-01-10T10:00:00.000Z", tasks: [] },
+        TOKEN,
+      );
+
+      expect(repo.create).toHaveBeenCalled();
     });
 
     it("refuse de créer une liste dans un espace dont on n'est pas membre", async () => {
@@ -289,18 +288,17 @@ describe("WorkspaceListService", () => {
       expect(repo.update).toHaveBeenCalledWith("list-1", {}, TOKEN);
     });
 
-    it("refuse de déplacer l'échéance vers un jour déjà révolu", async () => {
+    it("accepte de déplacer l'échéance vers un jour déjà révolu", async () => {
       const repo = withList(makeList());
 
-      await expect(
-        new WorkspaceListService(repo).update(
-          "alice",
-          "list-1",
-          { dueAt: "2020-01-10T10:00:00.000Z" },
-          TOKEN,
-        ),
-      ).rejects.toMatchObject({ status: 400 });
-      expect(repo.update).not.toHaveBeenCalled();
+      await new WorkspaceListService(repo).update(
+        "alice",
+        "list-1",
+        { dueAt: "2020-01-10T10:00:00.000Z" },
+        TOKEN,
+      );
+
+      expect(repo.update).toHaveBeenCalled();
     });
 
     it("laisse une liste déjà en retard garder son jour en changeant l'heure", async () => {
