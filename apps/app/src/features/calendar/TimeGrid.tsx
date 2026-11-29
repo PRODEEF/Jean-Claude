@@ -1,14 +1,14 @@
 import { useEffect, useRef, type ReactNode } from "react";
-import { Platform, Pressable, ScrollView, StyleSheet, View, type GestureResponderEvent } from "react-native";
-import type { CalendarEntry, TaskListWithTasks } from "@jc/domain";
 import {
-  eventsOfDay,
-  isListDone,
-  layoutDayEvents,
-  layoutDayLists,
-  listsOfDay,
-  startOfDay,
-} from "@jc/domain";
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  View,
+  type GestureResponderEvent,
+} from "react-native";
+import type { CalendarEntry, TaskListWithTasks } from "@jc/domain";
+import { eventsOfDay, isListDone, layoutDayEvents, layoutDayLists, listsOfDay } from "@jc/domain";
 import { ListChecks } from "lucide-react-native";
 import { Icon } from "@/shared/ui/icon";
 import { Text } from "@/shared/ui/text";
@@ -76,7 +76,11 @@ export function TimeGrid({
     const dayEvents = eventsOfDay(events, day);
     // Une todoliste à heure précise se place comme un rendez-vous ; sans
     // heure, elle reste dans le bandeau plat au-dessus de la grille.
-    const { timed: timedLists, untimed: dayLists } = layoutDayLists(listsOfDay(lists, day), day, bounds);
+    const { timed: timedLists, untimed: dayLists } = layoutDayLists(
+      listsOfDay(lists, day),
+      day,
+      bounds,
+    );
     return {
       day,
       allDay: dayEvents.filter((event) => event.allDay),
@@ -197,125 +201,130 @@ export function TimeGrid({
       {/* Sans barre de défilement : elle prend de la largeur au corps de la grille et
           décale ses colonnes de celles de l'en-tête, qui est hors du défilement. */}
       <ScrollView ref={hours} style={{ flex: 1 }} showsVerticalScrollIndicator={false}>
-      <View className="flex-row" style={{ height: HOURS.length * HOUR_HEIGHT }}>
-        <View style={{ width: GUTTER_WIDTH }}>
-          {HOURS.map((hour) => (
-            <View key={hour} style={{ height: HOUR_HEIGHT }} className="items-end pr-1 pt-0.5">
-              <Text className="text-muted-foreground text-[10px]">{hour}h</Text>
-            </View>
-          ))}
-        </View>
-
-        {perDay.map((column) => (
-          <DropZone
-            key={column.day.toISOString()}
-            day={column.day}
-            today={today}
-            className="border-border flex-1 border-l"
-            onDropList={(listId, offsetY) =>
-              onMoveList(listId, column.day, { kind: "slot", minute: (offsetY / HOUR_HEIGHT) * 60 })
-            }
-          >
+        <View className="flex-row" style={{ height: HOURS.length * HOUR_HEIGHT }}>
+          <View style={{ width: GUTTER_WIDTH }}>
             {HOURS.map((hour) => (
-              <View
-                key={hour}
-                style={{ height: HOUR_HEIGHT }}
-                className={hour === 0 ? "" : "border-border border-t"}
-              />
+              <View key={hour} style={{ height: HOUR_HEIGHT }} className="items-end pr-1 pt-0.5">
+                <Text className="text-muted-foreground text-[10px]">{hour}h</Text>
+              </View>
             ))}
+          </View>
 
-            {/* Posé avant les événements : ceux-ci sont plus haut dans la
+          {perDay.map((column) => (
+            <DropZone
+              key={column.day.toISOString()}
+              day={column.day}
+              today={today}
+              className="border-border flex-1 border-l"
+              onDropList={(listId, offsetY) =>
+                onMoveList(listId, column.day, {
+                  kind: "slot",
+                  minute: (offsetY / HOUR_HEIGHT) * 60,
+                })
+              }
+            >
+              {HOURS.map((hour) => (
+                <View
+                  key={hour}
+                  style={{ height: HOUR_HEIGHT }}
+                  className={hour === 0 ? "" : "border-border border-t"}
+                />
+              ))}
+
+              {/* Posé avant les événements : ceux-ci sont plus haut dans la
                 pile et captent l'appui qui les vise. */}
-            <Pressable
-              style={StyleSheet.absoluteFill}
-              accessibilityRole="button"
-              accessibilityLabel={`Ajouter un événement le ${formatDayLabel(column.day)}`}
-              onPress={(gesture) => {
-                const y = pressOffsetY(gesture);
-                if (y === null) onCreateAt(column.day);
-                else onCreateAt(column.day, clampHour(Math.floor(y / HOUR_HEIGHT)) * 60);
-              }}
-            />
+              <Pressable
+                style={StyleSheet.absoluteFill}
+                accessibilityRole="button"
+                accessibilityLabel={`Ajouter un événement le ${formatDayLabel(column.day)}`}
+                onPress={(gesture) => {
+                  const y = pressOffsetY(gesture);
+                  if (y === null) onCreateAt(column.day);
+                  else onCreateAt(column.day, clampHour(Math.floor(y / HOUR_HEIGHT)) * 60);
+                }}
+              />
 
-            {/* Todolistes échues à heure précise : même placement que les
+              {/* Todolistes échues à heure précise : même placement que les
                 événements. L'appui ouvre le détail cochable, comme Google
                 Calendar ouvre la fiche d'un rendez-vous (§4.2). */}
-            {/* Même pastille que la vue Mois : icône, heure et titre, barrée quand
+              {/* Même pastille que la vue Mois : icône, heure et titre, barrée quand
                 tout est coché. Les listes à la même heure sont empilées par
                 `layoutDayLists`, pas côte à côte. */}
-            {column.timedLists.map((box) => (
-              <DraggablePressable
-                key={box.list.id}
-                listId={box.list.id}
-                onPress={() => onOpenList(box.list)}
-                accessibilityLabel={`Ouvrir la liste ${box.list.title}`}
-                className="bg-list-soft absolute flex-row items-center gap-0.5 overflow-hidden rounded px-1 py-0.5"
-                style={{
-                  top: (box.startMinute / 60) * HOUR_HEIGHT,
-                  // 2 px de moins que la place réservée : un filet entre deux
-                  // pastilles empilées, comme l'écart de la vue Mois.
-                  height: Math.max(
-                    ((box.endMinute - box.startMinute) / 60) * HOUR_HEIGHT - 2,
-                    MIN_EVENT_HEIGHT,
-                  ),
-                  left: `${(box.lane / box.laneCount) * 100}%`,
-                  width: `${100 / box.laneCount}%`,
-                }}
-              >
-                <Icon as={ListChecks} size={10} className="text-accent-soft-foreground" />
-                <Text
-                  numberOfLines={1}
-                  className={`text-accent-soft-foreground flex-1 text-[11px] leading-4 ${
-                    isListDone(box.list) ? "line-through opacity-60" : ""
-                  }`}
+              {column.timedLists.map((box) => (
+                <DraggablePressable
+                  key={box.list.id}
+                  listId={box.list.id}
+                  onPress={() => onOpenList(box.list)}
+                  accessibilityLabel={`Ouvrir la liste ${box.list.title}`}
+                  className="bg-list-soft absolute flex-row items-center gap-0.5 overflow-hidden rounded px-1 py-0.5"
+                  style={{
+                    top: (box.startMinute / 60) * HOUR_HEIGHT,
+                    // 2 px de moins que la place réservée : un filet entre deux
+                    // pastilles empilées, comme l'écart de la vue Mois.
+                    height: Math.max(
+                      ((box.endMinute - box.startMinute) / 60) * HOUR_HEIGHT - 2,
+                      MIN_EVENT_HEIGHT,
+                    ),
+                    left: `${(box.lane / box.laneCount) * 100}%`,
+                    width: `${100 / box.laneCount}%`,
+                  }}
                 >
-                  {box.list.dueAt ? `${formatTime(box.list.dueAt)} ${box.list.title}` : box.list.title}
-                </Text>
-              </DraggablePressable>
-            ))}
-
-            {column.timed.map((box) => (
-              <Pressable
-                key={box.event.id}
-                onPress={() => onOpenEvent(box.event)}
-                accessibilityRole="button"
-                accessibilityLabel={eventLabel(box.event)}
-                className={`${eventTone(box.event)} border-primary absolute overflow-hidden rounded border-l-2 px-1 py-0.5`}
-                style={{
-                  top: (box.startMinute / 60) * HOUR_HEIGHT,
-                  height: Math.max(
-                    ((box.endMinute - box.startMinute) / 60) * HOUR_HEIGHT,
-                    MIN_EVENT_HEIGHT,
-                  ),
-                  left: `${(box.lane / box.laneCount) * 100}%`,
-                  width: `${100 / box.laneCount}%`,
-                }}
-              >
-                <View className="flex-row items-center gap-0.5">
-                  <EventMark event={box.event} />
+                  <Icon as={ListChecks} size={10} className="text-accent-soft-foreground" />
                   <Text
                     numberOfLines={1}
-                    className="text-accent-soft-foreground flex-1 text-[11px] leading-4"
+                    className={`text-accent-soft-foreground flex-1 text-[11px] leading-4 ${
+                      isListDone(box.list) ? "line-through opacity-60" : ""
+                    }`}
                   >
-                    {box.event.title}
+                    {box.list.dueAt
+                      ? `${formatTime(box.list.dueAt)} ${box.list.title}`
+                      : box.list.title}
                   </Text>
-                </View>
-                <Text numberOfLines={1} className="text-muted-foreground text-[10px] leading-3">
-                  {formatTime(box.event.startsAt)}
-                </Text>
-              </Pressable>
-            ))}
-          </DropZone>
-        ))}
-      </View>
+                </DraggablePressable>
+              ))}
+
+              {column.timed.map((box) => (
+                <Pressable
+                  key={box.event.id}
+                  onPress={() => onOpenEvent(box.event)}
+                  accessibilityRole="button"
+                  accessibilityLabel={eventLabel(box.event)}
+                  className={`${eventTone(box.event)} border-primary absolute overflow-hidden rounded border-l-2 px-1 py-0.5`}
+                  style={{
+                    top: (box.startMinute / 60) * HOUR_HEIGHT,
+                    height: Math.max(
+                      ((box.endMinute - box.startMinute) / 60) * HOUR_HEIGHT,
+                      MIN_EVENT_HEIGHT,
+                    ),
+                    left: `${(box.lane / box.laneCount) * 100}%`,
+                    width: `${100 / box.laneCount}%`,
+                  }}
+                >
+                  <View className="flex-row items-center gap-0.5">
+                    <EventMark event={box.event} />
+                    <Text
+                      numberOfLines={1}
+                      className="text-accent-soft-foreground flex-1 text-[11px] leading-4"
+                    >
+                      {box.event.title}
+                    </Text>
+                  </View>
+                  <Text numberOfLines={1} className="text-muted-foreground text-[10px] leading-3">
+                    {formatTime(box.event.startsAt)}
+                  </Text>
+                </Pressable>
+              ))}
+            </DropZone>
+          ))}
+        </View>
       </ScrollView>
     </View>
   );
 }
 
 /**
- * Zone où l'on dépose une liste : un jour, passé exclu — le serveur refuse une
- * échéance révolue, autant ne pas proposer le geste.
+ * Zone où l'on dépose une liste : un jour, passé compris (Yann, 29 novembre :
+ * déplacer une tâche vers un jour passé doit être possible partout au calendrier).
  */
 function DropZone({
   day,
@@ -330,9 +339,8 @@ function DropZone({
   onDropList: (listId: string, offsetY: number) => void;
   children: ReactNode;
 }) {
-  const past = startOfDay(day).getTime() < startOfDay(today).getTime();
   const zoneRef = useMomentDropZone(
-    !past,
+    true,
     (drag) => drag.kind === "list",
     (drag, offsetY) => onDropList(drag.listId, offsetY),
   );
@@ -389,10 +397,18 @@ function DraggablePressable({
  */
 function pressOffsetY(gesture: GestureResponderEvent): number | null {
   const native: object = gesture.nativeEvent;
-  if ("locationY" in native && typeof native.locationY === "number" && Number.isFinite(native.locationY)) {
+  if (
+    "locationY" in native &&
+    typeof native.locationY === "number" &&
+    Number.isFinite(native.locationY)
+  ) {
     return native.locationY;
   }
-  if ("offsetY" in native && typeof native.offsetY === "number" && Number.isFinite(native.offsetY)) {
+  if (
+    "offsetY" in native &&
+    typeof native.offsetY === "number" &&
+    Number.isFinite(native.offsetY)
+  ) {
     return native.offsetY;
   }
   return null;

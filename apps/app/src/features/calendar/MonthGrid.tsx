@@ -5,7 +5,7 @@ import type { CalendarEntry, TaskListWithTasks } from "@jc/domain";
 import { calendarDayOf, eventsOfDay, isListDone, listsOfDay, openTaskCount } from "@jc/domain";
 import { Icon } from "@/shared/ui/icon";
 import { Text } from "@/shared/ui/text";
-import { formatTime, isSameDay, startOfDay, WEEKDAY_LABELS } from "@/shared/lib/dates";
+import { formatTime, isSameDay, WEEKDAY_LABELS } from "@/shared/lib/dates";
 import { usePointerDropTarget, usePointerListDrag } from "./lib/pointer-drag";
 
 export type MonthGridProps = {
@@ -105,10 +105,7 @@ export function MonthGrid({
                 return (
                   <DayCell
                     key={day.toISOString()}
-                    // Un jour révolu ne reçoit pas de liste, comme dans la grille
-                    // horaire : dater dans le passé est un geste rare, qui passe
-                    // par « Changer l'échéance ».
-                    droppable={startOfDay(day).getTime() >= startOfDay(today).getTime()}
+                    droppable
                     onDropList={(dragKey) => {
                       const [listId = "", fromDay = ""] = dragKey.split("@");
                       onMoveList(listId, day, fromDay);

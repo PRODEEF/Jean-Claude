@@ -98,9 +98,6 @@ export function DueListsBoard({ days, lists, events, onOpenEvent }: DueListsBoar
     );
     setEventTarget({ mode: "create", day, minute });
   };
-  /** Pas d'échéance dans le passé : le serveur la refuse, autant ne pas proposer le geste. */
-  const canAddOn = (day: Date) => startOfDay(day).getTime() >= startOfDay(today).getTime();
-
   const fail = () => setMoveFailure("Le déplacement a échoué. Réessayez dans un instant.");
 
   /**
@@ -198,13 +195,11 @@ export function DueListsBoard({ days, lists, events, onOpenEvent }: DueListsBoar
                     {remaining} à faire
                   </Text>
                 ) : null}
-                {canAddOn(day) ? (
-                  <AddListButton
-                    onPrimary={isToday}
-                    label={`Ajouter une liste le ${formatFullDay(day)}`}
-                    onPress={() => addList(day, "anytime")}
-                  />
-                ) : null}
+                <AddListButton
+                  onPrimary={isToday}
+                  label={`Ajouter une liste le ${formatFullDay(day)}`}
+                  onPress={() => addList(day, "anytime")}
+                />
               </View>
             </View>
 
@@ -225,13 +220,11 @@ export function DueListsBoard({ days, lists, events, onOpenEvent }: DueListsBoar
                   <Text className="text-foreground text-sm font-semibold">
                     {group.moment.label}
                   </Text>
-                  {canAddOn(day) ? (
-                    <AddListButton
-                      small
-                      label={`Ajouter une liste, ${group.moment.label.toLowerCase()} du ${formatFullDay(day)}`}
-                      onPress={() => addList(day, group.moment.key)}
-                    />
-                  ) : null}
+                  <AddListButton
+                    small
+                    label={`Ajouter une liste, ${group.moment.label.toLowerCase()} du ${formatFullDay(day)}`}
+                    onPress={() => addList(day, group.moment.key)}
+                  />
                 </View>
                 {dayEvents
                   .filter((event) => eventMoment(event) === group.moment.key)
