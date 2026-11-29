@@ -256,6 +256,13 @@ export const durationMinutesSchema = z
   .optional()
   .catch(undefined);
 
+/**
+ * Lignes qu'une proposition de liste peut porter. Une vraie liste « à faire » dépasse
+ * vite 30 lignes (Yann, 29 novembre : 46 tâches d'un coup) ; au-delà de la limite la
+ * proposition entière était abandonnée sans un mot, et l'assistant répondait « liste créée ».
+ */
+export const MAX_PROPOSED_LIST_ITEMS = 100;
+
 export const createTaskListsPayloadSchema = z.object({
   lists: z
     .array(
@@ -276,7 +283,7 @@ export const createTaskListsPayloadSchema = z.object({
             }),
           )
           .min(1)
-          .max(30),
+          .max(MAX_PROPOSED_LIST_ITEMS),
       }),
     )
     .min(1)
@@ -336,7 +343,7 @@ export const addTaskListItemsPayloadSchema = z.object({
   items: z
     .array(z.object({ title: modelTitleSchema }))
     .min(1)
-    .max(30),
+    .max(MAX_PROPOSED_LIST_ITEMS),
 });
 
 export type AddTaskListItemsPayload = z.infer<typeof addTaskListItemsPayloadSchema>;

@@ -64,3 +64,23 @@ describe("titres venus du modèle", () => {
     expect(parsed.success).toBe(false);
   });
 });
+
+describe("liste proposée très longue", () => {
+  const list = (count: number) => ({
+    lists: [
+      {
+        title: "PERSO",
+        kind: "todo",
+        items: Array.from({ length: count }, (_, i) => ({ title: `Tâche ${i + 1}` })),
+      },
+    ],
+  });
+
+  it("accepte une liste de 46 tâches, comme celle collée par Yann", () => {
+    expect(createTaskListsPayloadSchema.safeParse(list(46)).success).toBe(true);
+  });
+
+  it("refuse toujours une liste démesurée", () => {
+    expect(createTaskListsPayloadSchema.safeParse(list(101)).success).toBe(false);
+  });
+});
