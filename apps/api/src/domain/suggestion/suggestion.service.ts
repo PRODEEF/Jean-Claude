@@ -4,6 +4,7 @@ import {
   createEventsPayloadSchema,
   createProjectFoldersPayloadSchema,
   createRecurringEventPayloadSchema,
+  chainListStarts,
   createTaskListsPayloadSchema,
   reportBugPayloadSchema,
   rememberPayloadSchema,
@@ -173,7 +174,15 @@ function translate(
     if (payload.success) return { kind: "assign_folders", payload: payload.data };
   } else if (toolCall.name === SUGGEST_TASK_LIST.name) {
     const payload = createTaskListsPayloadSchema.safeParse(toolCall.input);
-    if (payload.success) return { kind: "create_task_list", payload: payload.data };
+    // Les listes séparées d'un même message arrivent « à 14h » toutes ensemble : on les
+    // enchaîne ici, avant que la carte les montre, pour que l'utilisateur voie les heures
+    // qu'il valide.
+    if (payload.success) {
+      return {
+        kind: "create_task_list",
+        payload: { ...payload.data, lists: chainListStarts(payload.data.lists) },
+      };
+    }
   } else if (toolCall.name === SUGGEST_TASK_LIST_ITEMS.name) {
     const payload = addTaskListItemsPayloadSchema.safeParse(toolCall.input);
     if (payload.success) return { kind: "add_task_list_items", payload: payload.data };
