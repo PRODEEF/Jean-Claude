@@ -31,7 +31,7 @@ export function useDueSave(list: TaskList) {
   const { updateList } = useTaskActions();
 
   return (date: string, time: string, onError: (message: string | null) => void) => {
-    const due = parseDue(date, time, list.dueAt);
+    const due = parseDue(date, time);
     if (!due.ok) {
       onError(due.message);
       return;

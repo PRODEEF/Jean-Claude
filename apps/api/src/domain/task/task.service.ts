@@ -19,10 +19,7 @@ import { slotForList, userPreferencesSchema } from "@jc/domain";
 import { httpError } from "../../core/http.js";
 import { logger } from "../../core/logger.js";
 import {
-  calendarDateIn,
   hasWallTime,
-  isPastCalendarDay,
-  isSameCalendarDay,
 } from "../../core/timezone.js";
 import { seriesDates } from "../calendar/occurrences.js";
 import type { ICalendarRepository } from "../calendar/calendar.repository.interface.js";
@@ -206,7 +203,6 @@ export class TaskService {
     input: CreateTaskList & TaskListOrigin,
     accessToken: string,
   ): Promise<TaskList> {
-    await this.assertDueNotPast(userId, input.dueAt, accessToken);
     assertOrderedRange(input.dueAt ?? null, input.endsAt ?? null);
     const due = await this.resolveDue(userId, input, accessToken);
     return this.lists.createList(userId, { ...input, ...due }, accessToken);
@@ -258,7 +254,6 @@ export class TaskService {
     accessToken: string,
   ): Promise<TaskList> {
     const existing = await this.requireList(id, accessToken);
-    await this.assertDueNotPast(userId, patch.dueAt, accessToken, existing.dueAt);
 
     const due = await this.resolveDue(userId, patch, accessToken);
     const span = spanAfterChange(existing, patch);
@@ -339,7 +334,6 @@ export class TaskService {
     accessToken: string,
   ): Promise<Task> {
     const list = await this.requireList(listId, accessToken);
-    await this.assertDayNotPast(userId, input.dueOn, accessToken);
     const last = list.tasks.reduce((max, task) => Math.max(max, task.position), -1);
     return this.lists.createTask(userId, listId, input, last + 1, accessToken);
   }
@@ -359,7 +353,6 @@ export class TaskService {
     accessToken: string,
   ): Promise<Task> {
     const existing = await this.requireTask(listId, taskId, accessToken);
-    await this.assertDayNotPast(userId, patch.dueOn, accessToken, existing.dueOn);
 
     const completion: TaskPatch =
       patch.done === undefined
@@ -415,7 +408,6 @@ export class TaskService {
       if (previous === undefined && item.dueOn) freshDays.add(item.dueOn);
     }
     for (const day of freshDays) {
-      await this.assertDayNotPast(userId, day, accessToken);
     }
 
     const rows: TaskRowInput[] = [];
@@ -464,50 +456,6 @@ export class TaskService {
     const task = list.tasks.find((candidate) => candidate.id === taskId);
     if (!task) throw httpError(404, "Tâche introuvable.");
     return task;
-  }
-
-  /**
-   * Une échéance ne vise jamais un jour déjà révolu, dans le fuseau du profil.
-   *
-   * Aujourd'hui reste permis, même à une heure déjà passée : c'est encore
-   * « ce qu'il reste à faire aujourd'hui », pas un rendez-vous manqué.
-   * Une liste déjà en retard peut garder son jour — on en change le titre,
-   * pas la date — mais on ne lui en assigne pas un autre déjà révolu.
-   */
-  private async assertDueNotPast(
-    userId: string,
-    dueAt: string | null | undefined,
-    accessToken: string,
-    currentDueAt?: string | null,
-  ): Promise<void> {
-    if (dueAt === null || dueAt === undefined) return;
-
-    const timezone = await this.timezoneOf(userId, accessToken);
-    if (!isPastCalendarDay(dueAt, timezone)) return;
-    if (currentDueAt && isSameCalendarDay(dueAt, currentDueAt, timezone)) return;
-
-    throw httpError(400, "Une échéance ne peut pas être dans le passé.");
-  }
-
-  /**
-   * Même règle pour le jour d'une tâche : jamais un jour déjà révolu dans le
-   * fuseau du profil, sauf à garder celui qu'elle porte déjà.
-   *
-   * Les jours `AAAA-MM-JJ` se comparent comme des chaînes : l'ordre
-   * lexicographique y est celui du calendrier.
-   */
-  private async assertDayNotPast(
-    userId: string,
-    dueOn: string | null | undefined,
-    accessToken: string,
-    currentDueOn?: string | null,
-  ): Promise<void> {
-    if (dueOn === null || dueOn === undefined || dueOn === currentDueOn) return;
-
-    const timezone = await this.timezoneOf(userId, accessToken);
-    if (dueOn >= calendarDateIn(new Date(), timezone)) return;
-
-    throw httpError(400, "Une échéance ne peut pas être dans le passé.");
   }
 }
 

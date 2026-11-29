@@ -78,7 +78,7 @@ export function DueDialog({
   };
 
   const save = () => {
-    const due = parseDue(date, time, dueAt);
+    const due = parseDue(date, time);
     if (!due.ok) {
       setError(due.message);
       return;

@@ -310,17 +310,16 @@ describe("TaskService", () => {
       );
     });
 
-    it("refuse une échéance dont le jour civil est déjà révolu", async () => {
+    it("accepte une échéance dans un jour déjà révolu", async () => {
       const repo = makeRepository();
 
-      await expect(
-        makeService(repo).createList(
-          USER,
-          { title: "Courses", kind: "shopping", dueAt: "2020-01-01T00:00:00.000Z" },
-          TOKEN,
-        ),
-      ).rejects.toMatchObject({ status: 400 });
-      expect(repo.createList).not.toHaveBeenCalled();
+      await makeService(repo).createList(
+        USER,
+        { title: "Courses", kind: "shopping", dueAt: "2020-01-01T00:00:00.000Z" },
+        TOKEN,
+      );
+
+      expect(repo.createList).toHaveBeenCalled();
     });
 
     it("accepte une échéance aujourd'hui, même à une heure déjà passée", async () => {
@@ -749,20 +748,19 @@ describe("TaskService", () => {
       expect(rows[1]).toMatchObject({ title: "Semer", dueOn: "2026-09-14" });
     });
 
-    it("refuse une ligne nouvelle due un jour déjà passé", async () => {
+    it("accepte une ligne nouvelle due un jour déjà passé", async () => {
       const repo = makeRepository({
         findById: jest.fn().mockResolvedValue(makeList({ tasks: [makeTask()] })),
       });
 
-      await expect(
-        makeService(repo).replaceTasks(
-          USER,
-          LIST,
-          { items: [{ title: "Semer", depth: 0, dueOn: "2026-08-31" }] },
-          TOKEN,
-        ),
-      ).rejects.toMatchObject({ status: 400 });
-      expect(repo.replaceTasks).not.toHaveBeenCalled();
+      await makeService(repo).replaceTasks(
+        USER,
+        LIST,
+        { items: [{ title: "Semer", depth: 0, dueOn: "2026-08-31" }] },
+        TOKEN,
+      );
+
+      expect(repo.replaceTasks).toHaveBeenCalled();
     });
 
     it("garde l'échéance d'une ligne réécrite, que l'éditeur ne transporte pas", async () => {
@@ -936,13 +934,12 @@ describe("TaskService", () => {
       expect(events.update).not.toHaveBeenCalled();
     });
 
-    it("refuse de reculer l'échéance dans un jour déjà révolu", async () => {
+    it("accepte de reculer l'échéance dans un jour déjà révolu", async () => {
       const repo = makeRepository();
 
-      await expect(
-        makeService(repo).updateList(USER, LIST, { dueAt: "2020-01-01T00:00:00.000Z" }, TOKEN),
-      ).rejects.toMatchObject({ status: 400 });
-      expect(repo.updateList).not.toHaveBeenCalled();
+      await makeService(repo).updateList(USER, LIST, { dueAt: "2020-01-01T00:00:00.000Z" }, TOKEN);
+
+      expect(repo.updateList).toHaveBeenCalled();
     });
 
     it("laisse inchangée une échéance déjà passée quand on ne change pas de jour", async () => {
@@ -1186,13 +1183,12 @@ describe("TaskService", () => {
       );
     });
 
-    it("refuse une tâche due un jour déjà passé", async () => {
+    it("accepte une tâche due un jour déjà passé", async () => {
       const repo = makeRepository();
 
-      await expect(
-        makeService(repo).addTask(USER, LIST, { title: "Semer", dueOn: "2026-08-31" }, TOKEN),
-      ).rejects.toMatchObject({ status: 400 });
-      expect(repo.createTask).not.toHaveBeenCalled();
+      await makeService(repo).addTask(USER, LIST, { title: "Semer", dueOn: "2026-08-31" }, TOKEN);
+
+      expect(repo.createTask).toHaveBeenCalled();
     });
 
     it("accepte une tâche due aujourd'hui dans le fuseau du profil", async () => {
@@ -1261,15 +1257,14 @@ describe("TaskService", () => {
       );
     });
 
-    it("refuse de reporter une tâche à un jour déjà passé", async () => {
+    it("accepte de déplacer une tâche vers un jour déjà passé", async () => {
       const repo = makeRepository({
         findById: jest.fn().mockResolvedValue(makeList({ tasks: [makeTask()] })),
       });
 
-      await expect(
-        makeService(repo).updateTask(USER, LIST, "task-1", { dueOn: "2026-08-20" }, TOKEN),
-      ).rejects.toMatchObject({ status: 400 });
-      expect(repo.updateTask).not.toHaveBeenCalled();
+      await makeService(repo).updateTask(USER, LIST, "task-1", { dueOn: "2026-08-20" }, TOKEN);
+
+      expect(repo.updateTask).toHaveBeenCalled();
     });
 
     it("laisse une tâche en retard garder son jour quand on la renomme", async () => {

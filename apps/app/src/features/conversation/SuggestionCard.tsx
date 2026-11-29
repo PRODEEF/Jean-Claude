@@ -194,7 +194,12 @@ export function SuggestionCard({
           : { backgroundColor: palette.surfaceElevated, borderColor: palette.border },
       ]}
     >
-      <Text style={[styles.message, { color: palette.text }]}>{suggestion.message}</Text>
+      {/* Dans le volet de droite, la question est déjà dans la conversation : la répéter
+          au-dessus de la liste n'ajoute que du texte (Yann, 29 novembre). Seuls Valider et
+          Ignorer restent. */}
+      {flat && editableTaskLists ? null : (
+        <Text style={[styles.message, { color: palette.text }]}>{suggestion.message}</Text>
+      )}
 
       {/* Les gestes d'abord pour une liste : elle peut être longue, et Valider ne
           doit pas se trouver au bas d'un défilement. */}

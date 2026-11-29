@@ -8,7 +8,7 @@ import type {
   WorkspaceTaskList,
 } from "@jc/domain";
 import { httpError } from "../../core/http.js";
-import { hasWallTime, isPastCalendarDay, isSameCalendarDay } from "../../core/timezone.js";
+import { hasWallTime } from "../../core/timezone.js";
 import { familiesStayTogether, familyOrder } from "./task-families.js";
 import type {
   IWorkspaceListRepository,
@@ -244,11 +244,6 @@ export class WorkspaceListService {
     if (dueAt === null) return { dueAt: null, dueAllDay: null };
 
     const timezone = await this.lists.findTimezone(userId, accessToken);
-    const kept = currentDueAt !== null && isSameCalendarDay(dueAt, currentDueAt, timezone);
-    if (isPastCalendarDay(dueAt, timezone) && !kept) {
-      throw httpError(400, "Une échéance ne peut pas être dans le passé.");
-    }
-
     return { dueAt, dueAllDay: dueAllDay ?? !hasWallTime(dueAt, timezone) };
   }
 
