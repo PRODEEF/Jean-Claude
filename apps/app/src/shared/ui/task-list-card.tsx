@@ -255,10 +255,22 @@ export function TaskListCardHeader({
         className={cn(
           "flex-row items-center gap-x-2 gap-y-0.5",
           singleLine ? "flex-nowrap overflow-hidden" : "flex-wrap",
-          compact ? "pr-8" : "pr-10",
+          // Sur une seule ligne, la place du menu est une marge et non un remplissage : le
+          // rognage s'arrête avant le menu « ··· », que le texte ne recouvre plus.
+          singleLine ? (compact ? "mr-8" : "mr-10") : compact ? "pr-8" : "pr-10",
         )}
       >
-        <View className="min-w-0 max-w-full shrink flex-row items-center gap-1">{leading}</View>
+        <View
+          className={cn(
+            "min-w-0 max-w-full shrink flex-row items-center gap-1",
+            // Sur une seule ligne, le repli, la case et l'heure gardent leur place : sans ce
+            // plancher, type et dossier (affichés au survol) recouvraient l'heure d'une liste
+            // dans un volet étroit (Yann, 30 novembre). C'est la droite qui est rognée.
+            singleLine && "min-w-[120px]",
+          )}
+        >
+          {leading}
+        </View>
         <View
           className={cn(
             "flex-row items-center gap-x-2",
