@@ -753,6 +753,9 @@ function commitReorder(rows: Row[], sourceKey: string, insertBefore: number): Ro
   return pinned;
 }
 
+/** Taille d'un bouton de commande de ligne, au plus (celle de la ligne d'origine). */
+const BUTTON_SIZE = 32;
+
 function RowButton({
   icon,
   label,
@@ -764,6 +767,9 @@ function RowButton({
   disabled: boolean;
   onPress: () => void;
 }) {
+  // Jamais plus haut que la ligne : à un espacement resserré (Réglages › Apparence), un
+  // bouton de 32 pt agrandissait la ligne au survol et toute la liste sautait.
+  const size = Math.min(BUTTON_SIZE, useTaskRowHeight());
   return (
     <Pressable
       onPress={onPress}
@@ -772,7 +778,8 @@ function RowButton({
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ disabled }}
-      className={`size-8 items-center justify-center rounded-md ${disabled ? "opacity-30" : ""}`}
+      style={{ width: size, height: size }}
+      className={`items-center justify-center rounded-md ${disabled ? "opacity-30" : ""}`}
     >
       <Icon as={icon} size={14} className="text-muted-foreground" />
     </Pressable>
