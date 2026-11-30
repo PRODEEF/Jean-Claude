@@ -140,6 +140,8 @@ function makeProfile(overrides: Partial<ProfileRecord> = {}): ProfileRecord {
       remindByEmail: true,
       calendarDefaultView: "todo",
       fontScale: "normal",
+      conversationSpacing: "normal",
+      todoSpacing: "normal",
       language: "fr",
       timezone: "Europe/Paris",
       llmModel: null,
