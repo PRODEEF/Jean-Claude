@@ -238,9 +238,9 @@ export function TimeGrid({
                 accessibilityRole="button"
                 accessibilityLabel={`Ajouter un événement le ${formatDayLabel(column.day)}`}
                 onPress={(gesture) => {
-                  const y = pressOffsetY(gesture);
-                  if (y === null) onCreateAt(column.day);
-                  else onCreateAt(column.day, clampHour(Math.floor(y / HOUR_HEIGHT)) * 60);
+                  const hour = pressedHour(gesture);
+                  if (hour === null) onCreateAt(column.day);
+                  else onCreateAt(column.day, hour * 60);
                 }}
               />
 
@@ -383,6 +383,44 @@ function DraggablePressable({
       {children}
     </Pressable>
   );
+}
+
+/**
+ * Heure visée par l'appui dans une colonne, ou `null` si le geste ne la donne pas.
+ *
+ * Sur le web, l'heure se lit à la position de l'appui **rapportée à la hauteur de la
+ * colonne** (en pixels écran, mesurée sur l'élément lui-même), jamais à `offsetY`. Avec la
+ * taille de texte du compte, l'application est agrandie par `zoom` sur la page : `offsetY`
+ * sort alors multiplié par ce facteur, et l'heure proposée glissait de plus en plus loin du
+ * clic (Yann, 30 novembre : cliquer à 14 h 30 proposait 16 h à « Grand », 23 h à « Très
+ * grand »). Une fraction de la colonne ne dépend ni du zoom ni du navigateur.
+ */
+function pressedHour(gesture: GestureResponderEvent): number | null {
+  const native: object = gesture.nativeEvent;
+  if ("clientY" in native && typeof native.clientY === "number") {
+    const target: unknown = gesture.currentTarget;
+    if (
+      typeof target === "object" &&
+      target !== null &&
+      "getBoundingClientRect" in target &&
+      typeof target.getBoundingClientRect === "function"
+    ) {
+      const box: unknown = target.getBoundingClientRect();
+      if (
+        typeof box === "object" &&
+        box !== null &&
+        "top" in box &&
+        "height" in box &&
+        typeof box.top === "number" &&
+        typeof box.height === "number" &&
+        box.height > 0
+      ) {
+        return clampHour(Math.floor(((native.clientY - box.top) / box.height) * HOURS.length));
+      }
+    }
+  }
+  const y = pressOffsetY(gesture);
+  return y === null ? null : clampHour(Math.floor(y / HOUR_HEIGHT));
 }
 
 /**

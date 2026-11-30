@@ -4,6 +4,7 @@ import { fontSize, MIN_TOUCH_TARGET, radius, spacing } from "@jc/design";
 import { useBreakpoint } from "@/shared/hooks/use-breakpoint";
 import { FONT_FAMILY } from "@/shared/lib/fonts";
 import { useTheme } from "@/shared/providers/theme-provider";
+import { toPageSpace, viewportInPageSpace } from "@/shared/lib/page-zoom";
 
 /** Une entrée du menu. */
 export type ContextMenuItem = {
@@ -55,8 +56,12 @@ export function ContextMenu({ x, y, items, onClose }: ContextMenuProps) {
     items.length * itemHeight +
     items.filter((item) => item.destructive).length * SEPARATOR_HEIGHT +
     spacing.xs * 2;
-  const left = Math.max(EDGE, Math.min(x, window.width - MENU_WIDTH - EDGE));
-  const top = Math.max(EDGE, Math.min(y, window.height - height - EDGE));
+  // Position et fenêtre ramenées à l'espace de la page : la taille de texte du compte agrandit
+  // la page par `zoom`, et le menu s'éloignait du bouton qui l'ouvre.
+  const point = toPageSpace({ x, y });
+  const area = viewportInPageSpace(window);
+  const left = Math.max(EDGE, Math.min(point.x, area.width - MENU_WIDTH - EDGE));
+  const top = Math.max(EDGE, Math.min(point.y, area.height - height - EDGE));
 
   return (
     <Modal transparent visible animationType="none" onRequestClose={onClose}>
