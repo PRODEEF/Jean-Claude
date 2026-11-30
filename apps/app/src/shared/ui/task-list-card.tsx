@@ -236,7 +236,9 @@ export function TaskListCardHeader({
 
   const hide = revealOnHover && Platform.OS === "web" && !shown;
   // `group-hover` ne passe pas par react-native-web : le survol est écouté sur le nœud DOM.
-  const hidden = hide ? "opacity-0" : undefined;
+  // Sur une seule ligne, les éléments cachés ne réservent pas leur place : sans cela ils
+  // écraseraient le titre dans un volet étroit, qui s'afficherait vide.
+  const hidden = hide ? (singleLine ? "w-0 overflow-hidden opacity-0" : "opacity-0") : undefined;
 
   return (
     <View ref={root} className="relative">
