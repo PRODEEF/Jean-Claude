@@ -326,8 +326,8 @@ export function SettingsScreen() {
           </SettingRow>
 
           <SettingRow
-            label="Espacement de la conversation"
-            hint="L'écart entre les messages de la partie conversationnelle. « Normal » est l'espacement d'origine."
+            label="Espacement des lignes de la conversation"
+            hint="L'écart entre les lignes du texte des réponses : paragraphes et puces. « Normal » est l'espacement d'origine."
           >
             <Select
               value={profile?.preferences.conversationSpacing ?? "normal"}
@@ -335,13 +335,13 @@ export function SettingsScreen() {
               onChange={(value) => updateProfile.mutate({ conversationSpacing: value })}
               placeholder="Choisir un espacement"
               disabled={updateProfile.isPending}
-              accessibilityLabel="Espacement de la conversation"
+              accessibilityLabel="Espacement des lignes de la conversation"
             />
           </SettingRow>
 
           <SettingRow
-            label="Espacement de la Todo du calendrier"
-            hint="L'écart entre les jours et les moments de la Todo du calendrier. « Normal » est l'espacement d'origine."
+            label="Espacement des lignes de la Todo du calendrier"
+            hint="L'écart entre les lignes : titre, tâches et sous-tâches. « Normal » est l'espacement d'origine."
           >
             <Select
               value={profile?.preferences.todoSpacing ?? "normal"}
@@ -349,7 +349,7 @@ export function SettingsScreen() {
               onChange={(value) => updateProfile.mutate({ todoSpacing: value })}
               placeholder="Choisir un espacement"
               disabled={updateProfile.isPending}
-              accessibilityLabel="Espacement de la Todo du calendrier"
+              accessibilityLabel="Espacement des lignes de la Todo du calendrier"
             />
           </SettingRow>
 

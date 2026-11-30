@@ -1,4 +1,12 @@
-import { useEffect, useRef, useState, type ReactNode, type Ref } from "react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type Ref,
+} from "react";
 import { Platform, Pressable, View, type GestureResponderEvent } from "react-native";
 import {
   Check,
@@ -301,9 +309,20 @@ export function TaskListCardBody({ children, desktop }: { children: ReactNode; d
   return <View className={cn("gap-0.5", desktop ? "pt-1.5" : "pt-2")}>{children}</View>;
 }
 
+/**
+ * Hauteur d'une ligne de tâche. Réglable par zone (Réglages › Apparence › espacement des
+ * lignes de la Todo du calendrier) : la zone pose sa valeur, les autres gardent
+ * `TASK_ROW_HEIGHT`.
+ */
+const TaskRowHeightContext = createContext(TASK_ROW_HEIGHT);
+export const TaskRowHeightProvider = TaskRowHeightContext.Provider;
+export function useTaskRowHeight(): number {
+  return useContext(TaskRowHeightContext);
+}
+
 /** Mesures d'une ligne : sa hauteur, et son retrait quand c'est une sous-tâche. */
-export function taskRowStyle(depth: 0 | 1) {
-  return { paddingLeft: TASK_AXIS_OFFSET + depth * TASK_INDENT, minHeight: TASK_ROW_HEIGHT };
+export function taskRowStyle(depth: 0 | 1, height: number = TASK_ROW_HEIGHT) {
+  return { paddingLeft: TASK_AXIS_OFFSET + depth * TASK_INDENT, minHeight: height };
 }
 
 /**
@@ -322,13 +341,14 @@ export function TaskRowGrip({
   gripRef: Ref<View>;
   label: string;
 }) {
+  const rowHeight = useTaskRowHeight();
   if (Platform.OS !== "web") return null;
 
   return draggable ? (
     <View
       ref={gripRef}
       accessibilityLabel={label}
-      style={{ minWidth: TASK_ROW_HEIGHT / 2, minHeight: TASK_ROW_HEIGHT }}
+      style={{ minWidth: TASK_ROW_HEIGHT / 2, minHeight: rowHeight }}
       className="items-center justify-center"
     >
       <Icon as={GripVertical} size={14} className="text-muted-foreground" />
@@ -350,6 +370,7 @@ export function TaskRowCheckbox({
   label: string;
   onPress: () => void;
 }) {
+  const rowHeight = useTaskRowHeight();
   return (
     <Pressable
       onPress={onPress}
@@ -358,7 +379,7 @@ export function TaskRowCheckbox({
       accessibilityState={{ checked: done, disabled: pending }}
       accessibilityLabel={label}
       hitSlop={8}
-      style={{ minWidth: TASK_ROW_HEIGHT / 2, minHeight: TASK_ROW_HEIGHT }}
+      style={{ minWidth: TASK_ROW_HEIGHT / 2, minHeight: rowHeight }}
       className="items-center justify-center"
     >
       <View
@@ -380,9 +401,10 @@ export function TaskRowCheckbox({
 
 /** Case pâle de la ligne vierge du bas, celle où l'on écrit. */
 export function TaskRowBlankCheckbox() {
+  const rowHeight = useTaskRowHeight();
   return (
     <View
-      style={{ minWidth: TASK_ROW_HEIGHT / 2, minHeight: TASK_ROW_HEIGHT }}
+      style={{ minWidth: TASK_ROW_HEIGHT / 2, minHeight: rowHeight }}
       className="items-center justify-center"
     >
       <View

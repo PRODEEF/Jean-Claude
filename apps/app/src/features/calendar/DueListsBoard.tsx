@@ -16,7 +16,6 @@ import {
 } from "@jc/domain";
 import { formatFullDay, formatTime, isSameDay } from "@/shared/lib/dates";
 import { useBreakpoint } from "@/shared/hooks/use-breakpoint";
-import { useSpacingFactor } from "@/shared/hooks/use-spacing";
 import { FONT_FAMILY } from "@/shared/lib/fonts";
 import { useTheme } from "@/shared/providers/theme-provider";
 import { TaskRowCheckbox } from "@/shared/ui/task-list-card";
@@ -36,20 +35,20 @@ import { useListDragHandle, useMomentDropZone, type DayDrag } from "./lib/list-d
 /** Heure proposée à un événement créé sur « Journée » puis rendu précis : 9 h. */
 const DEFAULT_CREATE_MINUTE = 9 * 60;
 /**
- * Écart de base entre deux journées de la Todo : trois fois celui d'avant (64 pt sur grand
- * écran, 80 pt sur téléphone), à la demande de Yann le 30 novembre. Le réglage
- * d'espacement (Réglages › Apparence) s'applique par-dessus.
+ * Écart entre deux journées de la Todo : fixe, non réglable (Yann, 30 novembre : le même
+ * partout, et moins grand que les 192 pt de la V0.00.23). 96 pt sur grand écran, 120 pt sur
+ * téléphone.
  */
-const DAY_GAP_DESKTOP = 192;
-const DAY_GAP_COMPACT = 240;
+const DAY_GAP_DESKTOP = 96;
+const DAY_GAP_COMPACT = 120;
 
 /**
  * Écart entre deux journées, en points. Un seul calcul pour les deux endroits où deux
  * journées se suivent : dans un bloc (`DueListsBoard`) et d'un bloc à l'autre (`TodoView`) ;
  * sans cela l'écart changeait au passage d'un mois ou du jour de départ (Yann, 30 novembre).
  */
-export function dayGap(desktop: boolean, spacingFactor: number): number {
-  return (desktop ? DAY_GAP_DESKTOP : DAY_GAP_COMPACT) * spacingFactor;
+export function dayGap(desktop: boolean): number {
+  return desktop ? DAY_GAP_DESKTOP : DAY_GAP_COMPACT;
 }
 /** Début du matin pour la recherche d'un créneau libre — le matin n'a pas de borne de réglage. */
 const MORNING_FROM_HOUR = 8;
@@ -92,7 +91,6 @@ export function DueListsBoard({ days, lists, events, onOpenEvent }: DueListsBoar
   const { data: savedLists } = useTaskLists();
   const folders = useFolderChoices();
   const { updateList, updateTask, createList } = useTaskActions();
-  const spacingFactor = useSpacingFactor("todo");
   const [moveFailure, setMoveFailure] = useState<string | null>(null);
 
   /**
@@ -214,7 +212,7 @@ export function DueListsBoard({ days, lists, events, onOpenEvent }: DueListsBoar
   return (
     // Douze fois l'écart d'origine (16 et 20 pt) : les journées se lisaient collées
     // (demandes de Yann, 24 et 25 novembre, puis ×3 le 30 novembre).
-    <View style={{ gap: dayGap(desktop, spacingFactor) }}>
+    <View style={{ gap: dayGap(desktop) }}>
       {moveFailure ? <Text className="text-destructive text-sm">{moveFailure}</Text> : null}
       {days.map((day) => {
         const dayEvents = events
@@ -237,7 +235,7 @@ export function DueListsBoard({ days, lists, events, onOpenEvent }: DueListsBoar
         return (
           // Pas de cadre autour de la journée : seul le fond de son titre la
           // distingue — gris, et bleu pour aujourd'hui (demande de Yann, 23 novembre).
-          <View key={day.toISOString()} style={{ gap: 8 * spacingFactor }}>
+          <View key={day.toISOString()} className="gap-2">
             <View
               className={`h-9 flex-row items-center justify-between gap-2 rounded-lg px-3 ${
                 isToday ? "bg-primary" : "bg-border"
@@ -272,7 +270,6 @@ export function DueListsBoard({ days, lists, events, onOpenEvent }: DueListsBoar
               <MomentSection
                 key={group.moment.key}
                 desktop={desktop}
-                spacingFactor={spacingFactor}
                 accepts={(drag) => canMoveTo(drag, day, group.moment.key)}
                 onDrop={(drag) => move(drag, day, group.moment.key)}
               >
@@ -434,20 +431,18 @@ function QuickAddRow({ empty, onAdd }: { empty: boolean; onAdd: (title: string) 
 /** Un moment d'un jour, cible de dépôt d'une liste. */
 function MomentSection({
   desktop,
-  spacingFactor,
   accepts,
   onDrop,
   children,
 }: {
   desktop: boolean;
-  spacingFactor: number;
   accepts: (drag: DayDrag) => boolean;
   onDrop: (drag: DayDrag) => void;
   children: React.ReactNode;
 }) {
   const zoneRef = useMomentDropZone(true, accepts, onDrop);
   return (
-    <View ref={zoneRef} style={{ gap: (desktop ? 4 : 8) * spacingFactor }}>
+    <View ref={zoneRef} className={desktop ? "gap-1" : "gap-2"}>
       {children}
     </View>
   );
