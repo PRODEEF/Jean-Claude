@@ -35,7 +35,9 @@ import { Icon } from "@/shared/ui/icon";
 import { Switch } from "@/shared/ui/switch";
 import { Text } from "@/shared/ui/text";
 import { addMonths, isSameDay, monthLabel, startOfDay } from "@/shared/lib/dates";
-import { DueListsBoard } from "./DueListsBoard";
+import { useBreakpoint } from "@/shared/hooks/use-breakpoint";
+import { useSpacingFactor } from "@/shared/hooks/use-spacing";
+import { DueListsBoard, dayGap } from "./DueListsBoard";
 import { useCalendarEvents, useListOccurrences } from "./hooks/use-calendar-events";
 import { rangeOf } from "./lib/range";
 
@@ -75,6 +77,7 @@ export const TodoView = forwardRef<
   ref,
 ) {
   const scroll = useRef<ScrollView>(null);
+  const betweenDays = dayGap(useBreakpoint() === "expanded", useSpacingFactor("todo"));
   const [todoSpan, setTodoSpan] = useState<TodoSpan>(() => {
     const opening = todoSpanFor(initialMonth, new Date());
     return focusDay ? { ...opening, focus: startOfDay(focusDay) } : opening;
@@ -274,13 +277,17 @@ export const TodoView = forwardRef<
         // Un bloc par mois (et un pour le jour de départ) : le mois en haut
         // de l'écran donne le libellé du bandeau, et on remonte le temps en
         // défilant. Chaque bloc commence à son premier jour : son titre dit le mois.
-        todoChunkList.map((chunk) => {
+        todoChunkList.map((chunk, index) => {
           const first = chunk[0];
           if (!first) return null;
           return (
             <View
               key={first.getTime()}
               className="gap-3"
+              // Même écart entre deux blocs qu'entre deux jours d'un bloc : l'écart du
+              // conteneur (`spacing.lg`) est complété. Un `marginTop` plutôt qu'un conteneur
+              // de plus : la position du bloc, mesurée pour le défilement, reste celle du contenu.
+              style={index > 0 ? { marginTop: Math.max(0, betweenDays - spacing.lg) } : undefined}
               ref={(node) => {
                 if (node) chunkNodes.current.set(first.getTime(), { node, first });
                 else chunkNodes.current.delete(first.getTime());
