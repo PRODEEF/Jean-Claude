@@ -42,6 +42,15 @@ const DEFAULT_CREATE_MINUTE = 9 * 60;
  */
 const DAY_GAP_DESKTOP = 192;
 const DAY_GAP_COMPACT = 240;
+
+/**
+ * Écart entre deux journées, en points. Un seul calcul pour les deux endroits où deux
+ * journées se suivent : dans un bloc (`DueListsBoard`) et d'un bloc à l'autre (`TodoView`) ;
+ * sans cela l'écart changeait au passage d'un mois ou du jour de départ (Yann, 30 novembre).
+ */
+export function dayGap(desktop: boolean, spacingFactor: number): number {
+  return (desktop ? DAY_GAP_DESKTOP : DAY_GAP_COMPACT) * spacingFactor;
+}
 /** Début du matin pour la recherche d'un créneau libre — le matin n'a pas de borne de réglage. */
 const MORNING_FROM_HOUR = 8;
 
@@ -205,7 +214,7 @@ export function DueListsBoard({ days, lists, events, onOpenEvent }: DueListsBoar
   return (
     // Douze fois l'écart d'origine (16 et 20 pt) : les journées se lisaient collées
     // (demandes de Yann, 24 et 25 novembre, puis ×3 le 30 novembre).
-    <View style={{ gap: (desktop ? DAY_GAP_DESKTOP : DAY_GAP_COMPACT) * spacingFactor }}>
+    <View style={{ gap: dayGap(desktop, spacingFactor) }}>
       {moveFailure ? <Text className="text-destructive text-sm">{moveFailure}</Text> : null}
       {days.map((day) => {
         const dayEvents = events
