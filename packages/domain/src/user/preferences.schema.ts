@@ -245,6 +245,23 @@ export const FONT_SCALE_FACTORS: Record<FontScale, number> = {
 };
 
 /**
+ * Espacement d'une zone d'échange avec Jean-Claude (Réglages › Apparence) : cinq crans,
+ * « normal » étant l'espacement d'origine de l'application (Yann, 30 novembre).
+ */
+export const SPACING_LEVELS = ["tiny", "small", "normal", "large", "xlarge"] as const;
+export const spacingSchema = z.enum(SPACING_LEVELS);
+export type Spacing = z.infer<typeof spacingSchema>;
+
+/** Facteur appliqué aux écarts de la zone pour chaque cran. */
+export const SPACING_FACTORS: Record<Spacing, number> = {
+  tiny: 0.5,
+  small: 0.75,
+  normal: 1,
+  large: 1.5,
+  xlarge: 2,
+};
+
+/**
  * Langues proposées pour l'assistant. Le français reste la langue de
  * l'interface tant qu'elle n'est pas traduite : aujourd'hui le réglage porte
  * sur ce que l'assistant répond.
@@ -299,6 +316,10 @@ export const userPreferencesSchema = z.object({
   calendarDefaultView: calendarViewSchema.default("todo"),
   /** Taille du texte de l'application. */
   fontScale: fontScaleSchema.default("normal"),
+  /** Espacement de la partie conversationnelle. */
+  conversationSpacing: spacingSchema.default("normal"),
+  /** Espacement de la Todo du calendrier. */
+  todoSpacing: spacingSchema.default("normal"),
   /** Langue dans laquelle l'assistant répond. */
   language: languageSchema.default("fr"),
 });
@@ -379,6 +400,10 @@ export const updateUserProfileSchema = z
     calendarDefaultView: calendarViewSchema,
     /** Taille du texte de l'application. */
     fontScale: fontScaleSchema,
+    /** Espacement de la partie conversationnelle. */
+    conversationSpacing: spacingSchema,
+    /** Espacement de la Todo du calendrier. */
+    todoSpacing: spacingSchema,
     /** Langue dans laquelle l'assistant répond. */
     language: languageSchema,
   })

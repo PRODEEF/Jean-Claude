@@ -18,6 +18,7 @@ import type { Conversation, Message, MessageInputMode, Suggestion } from "@jc/do
 import { fontSize, fontWeight, MIN_TOUCH_TARGET, radius, spacing } from "@jc/design";
 import { FONT_FAMILY } from "@/shared/lib/fonts";
 import { useBreakpoint } from "@/shared/hooks/use-breakpoint";
+import { useSpacingFactor } from "@/shared/hooks/use-spacing";
 import { useDetailPane } from "@/shared/providers/detail-pane";
 import { useTheme } from "@/shared/providers/theme-provider";
 import { Markdown } from "@/shared/ui/Markdown";
@@ -89,6 +90,8 @@ export function ConversationThread({
   // écrans : sans cela, le shell et le fil borneraient chacun à leur façon.
   const column = contentColumn(useBreakpoint() === "compact", READING_MAX_WIDTH);
   const router = useRouter();
+  // Écart entre les messages : réglable (Réglages › Apparence), « normal » est l'origine.
+  const spacingFactor = useSpacingFactor("conversation");
   const [draft, setDraft] = useState("");
   const listRef = useRef<FlatList<ThreadItem>>(null);
   const inputRef = useRef<TextInput>(null);
@@ -357,7 +360,7 @@ export function ConversationThread({
           data={items}
           keyExtractor={(item) => item.id}
           renderItem={renderItem}
-          contentContainerStyle={[styles.list, column]}
+          contentContainerStyle={[styles.list, column, { gap: spacing.md * spacingFactor }]}
           onContentSizeChange={scrollToEndSoon}
           // La carte de question se pose entre le fil et la saisie : elle ne
           // change pas la hauteur du contenu, seulement celle de la fenêtre.
