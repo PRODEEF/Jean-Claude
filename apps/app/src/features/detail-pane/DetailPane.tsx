@@ -88,7 +88,14 @@ export function DetailPane() {
       className="border-border bg-background border-l"
       // Agrandi, le volet prend toute la place laissée par la barre latérale :
       // la largeur choisie à la main est gardée pour quand il se réduit.
-      style={expanded ? { flex: 1 } : { width: paneWidth }}
+      // Réduit, le volet se pose par-dessus le centre au lieu de le comprimer : agrandi à la
+      // main, il recouvre le calendrier ou la conversation, qui gardent leur largeur
+      // (Yann, 30 novembre).
+      style={
+        expanded
+          ? { flex: 1 }
+          : { position: "absolute", top: 0, bottom: 0, right: 0, width: paneWidth, zIndex: 20 }
+      }
       accessibilityLabel="Détail"
     >
       {expanded ? null : <ResizeHandle width={paneWidth} maxWidth={maxWidth} onResize={setWidth} />}
