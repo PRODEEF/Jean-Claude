@@ -21,6 +21,7 @@ import { Button } from "@/shared/ui/button";
 import { Icon } from "@/shared/ui/icon";
 import { NativeOnlyAnimatedView } from "@/shared/ui/native-only-animated-view";
 import { Text } from "@/shared/ui/text";
+import { toPageSpace, viewportInPageSpace } from "@/shared/lib/page-zoom";
 
 /** Sur iOS, la fenêtre doit sortir de la hiérarchie de l'écran pour couvrir la barre d'état. */
 const FullWindowOverlay = Platform.OS === "ios" ? RNFullWindowOverlay : Fragment;
@@ -125,7 +126,11 @@ export function Modal({
   const compact = useBreakpoint() === "compact";
   const viewport = useWindowDimensions();
   // Sur le web seulement : une feuille de téléphone n'a pas de « côté ».
-  const beside = Platform.OS === "web" && !compact && anchor ? placeBeside(anchor, viewport) : null;
+  // Appui et fenêtre ramenés à l'espace de la page (taille de texte du compte : voir `page-zoom.ts`).
+  const beside =
+    Platform.OS === "web" && !compact && anchor
+      ? placeBeside(toPageSpace(anchor), viewportInPageSpace(viewport))
+      : null;
   const insets = useSafeAreaInsets();
   const { cssVariables } = useTheme();
 
