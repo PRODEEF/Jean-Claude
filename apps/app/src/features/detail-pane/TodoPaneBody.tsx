@@ -1,67 +1,39 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { View } from "react-native";
-import type { CalendarEntry, CalendarRange } from "@jc/domain";
-import { addDays, datedLists, projectOccurrences, startOfDay } from "@jc/domain";
-import { useTaskLists } from "@/shared/hooks/use-task-lists";
-import { DueListsBoard } from "@/features/calendar/DueListsBoard";
+import type { CalendarEntry } from "@jc/domain";
+import { startOfDay } from "@jc/domain";
 import { EventDetailDialog } from "@/features/calendar/EventDetailDialog";
 import { EventFormDialog, type EventDialogTarget } from "@/features/calendar/EventFormDialog";
-import {
-  useCalendarEvents,
-  useListOccurrences,
-} from "@/features/calendar/hooks/use-calendar-events";
+import { TodoView } from "@/features/calendar/TodoView";
+import { usePaneViewportHeight } from "./pane-viewport";
 
-/** Une semaine à partir du jour visé : de quoi situer la tâche sans noyer le volet. */
-const PANE_TODO_DAYS = 7;
+/** Hauteur minimale : en deçà, le volet ne montrerait pas même un jour. */
+const MIN_BODY_HEIGHT = 320;
+/** Marge intérieure du corps du volet (haut et bas), celle de son défilement. */
+const BODY_PADDING = 24;
 
 /**
- * La vue « Calendrier – Todo » dans le volet de droite : les jours à partir de
- * `from`, avec leurs moments (matin, après-midi, soir) et les listes qu'on
- * retrouve ensuite dans l'onglet Todo du calendrier (Yann, 26 novembre : cliquer
- * une tâche du calendrier, ou voir une proposition, ouvre cette vue plutôt que
- * « Mes listes »).
+ * La vue « Calendrier – Todo » dans le volet de droite : exactement celle de l'onglet
+ * Todo du calendrier (`TodoView`), ouverte sur le jour visé (Yann, 30 novembre : les
+ * deux vues doivent être les mêmes — défilement vers le passé, mois, jours sans liste).
  *
- * `above` : ce qui se pose au-dessus des jours — la carte d'une proposition à
- * valider.
+ * `above` : ce qui se pose au-dessus des jours — la carte d'une proposition à valider.
  */
 export function TodoPaneBody({ from, above }: { from: Date; above?: ReactNode }) {
-  const firstDay = startOfDay(from).getTime();
-  const days = useMemo(
-    () => Array.from({ length: PANE_TODO_DAYS }, (_, index) => addDays(new Date(firstDay), index)),
-    [firstDay],
-  );
-  const range: CalendarRange = useMemo(
-    () => ({
-      from: new Date(firstDay).toISOString(),
-      to: addDays(new Date(firstDay), PANE_TODO_DAYS).toISOString(),
-    }),
-    [firstDay],
-  );
-
-  const { data: storedLists } = useTaskLists();
-  const { data: occurrences } = useListOccurrences(range, true);
-  const { data: fetched } = useCalendarEvents(range, true);
-
-  // Même composition que l'onglet Todo du calendrier : les séries sont dépliées à
-  // chacune de leurs dates, et un rendez-vous que porte une liste s'affiche avec elle.
-  const lists = useMemo(
-    () => datedLists(storedLists ? projectOccurrences(storedLists, occurrences) : []),
-    [storedLists, occurrences],
-  );
-  const events = useMemo(() => {
-    const linked = new Set(
-      (storedLists ?? []).flatMap((list) => [list.eventId, list.sourceEventId]),
-    );
-    return (fetched ?? []).filter((event) => !linked.has(event.id));
-  }, [fetched, storedLists]);
-
+  const viewport = usePaneViewportHeight();
   const [detail, setDetail] = useState<CalendarEntry | null>(null);
   const [editing, setEditing] = useState<EventDialogTarget | null>(null);
 
   return (
-    <View className="gap-6">
-      {above}
-      <DueListsBoard days={days} lists={lists} events={events} onOpenEvent={setDetail} />
+    <View style={{ height: Math.max(MIN_BODY_HEIGHT, viewport - BODY_PADDING) }}>
+      {/* Remontée à neuf quand on vise un autre jour : la vue repart de ce jour. */}
+      <TodoView
+        key={startOfDay(from).getTime()}
+        initialMonth={from}
+        focusDay={from}
+        onOpenEvent={setDetail}
+        {...(above ? { above } : {})}
+      />
       <EventDetailDialog
         event={detail}
         onClose={() => setDetail(null)}
