@@ -315,9 +315,15 @@ function TodoListPaneBody({
   anchorRef: RefObject<View | null>;
 }) {
   const { data: lists } = useTaskLists();
-  if (!lists) return null;
+  const found = occurrenceAt ?? lists?.find((list) => list.id === listId)?.dueAt ?? null;
+  // Le dernier jour connu de la liste : supprimée, elle n'a plus de date, mais la vue Todo
+  // reste ouverte sur son jour au lieu de céder la place à « Cette liste n'existe plus »
+  // (Yann, 30 novembre : supprimer une liste faisait disparaître la Todo du volet).
+  const [remembered, setRemembered] = useState<string | null>(found);
+  if (found !== null && found !== remembered) setRemembered(found);
 
-  const start = occurrenceAt ?? lists.find((list) => list.id === listId)?.dueAt ?? null;
+  if (!lists) return null;
+  const start = found ?? remembered;
   if (start === null) return <ListPaneBody content={content} anchorRef={anchorRef} />;
 
   return <TodoPaneBody from={new Date(start)} />;

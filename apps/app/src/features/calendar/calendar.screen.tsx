@@ -123,6 +123,12 @@ export function CalendarScreen() {
   const { data, isPending, isError } = useCalendarEvents(range);
   const { data: storedLists } = useTaskLists();
   const { data: occurrences } = useListOccurrences(range);
+  // La grille horaire n'apparaît qu'une fois ses trois lectures arrivées pour la période
+  // affichée (rendez-vous, listes, dates des séries). Avant, elle se dessinait vide puis se
+  // décalait vers le bas à chaque lecture qui arrivait — le bandeau des listes sans heure se
+  // posait au-dessus des heures — et l'utilisateur voyait « 9h » descendre doucement (Yann,
+  // 30 novembre). Les périodes déjà vues reviennent du cache : la grille s'affiche aussitôt.
+  const gridReady = data !== undefined && storedLists !== undefined && occurrences !== undefined;
   // Une liste qui se répète se lit à chacune de ses dates : tout ce qui suit lit
   // ces copies, pas la liste de base (fusion rendez-vous / todo, étape 5).
   const allLists = useMemo(
@@ -454,7 +460,7 @@ export function CalendarScreen() {
               </ScrollView>
             ) : null}
 
-            {view === "day" || view === "week" ? (
+            {(view === "day" || view === "week") && gridReady ? (
               <TimeGrid
                 days={days}
                 events={events}
