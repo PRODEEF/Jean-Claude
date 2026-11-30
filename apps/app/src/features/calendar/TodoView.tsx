@@ -35,7 +35,11 @@ import { Icon } from "@/shared/ui/icon";
 import { Switch } from "@/shared/ui/switch";
 import { Text } from "@/shared/ui/text";
 import { addMonths, isSameDay, monthLabel, startOfDay } from "@/shared/lib/dates";
-import { DueListsBoard } from "./DueListsBoard";
+import { useBreakpoint } from "@/shared/hooks/use-breakpoint";
+import { useSpacingFactor } from "@/shared/hooks/use-spacing";
+import { TaskRowHeightProvider } from "@/shared/ui/task-list-card";
+import { TASK_ROW_HEIGHT } from "@/shared/lib/tasks";
+import { DueListsBoard, dayGap } from "./DueListsBoard";
 import { useCalendarEvents, useListOccurrences } from "./hooks/use-calendar-events";
 import { rangeOf } from "./lib/range";
 
@@ -75,6 +79,9 @@ export const TodoView = forwardRef<
   ref,
 ) {
   const scroll = useRef<ScrollView>(null);
+  const betweenDays = dayGap(useBreakpoint() === "expanded");
+  // Espacement des lignes (Réglages › Apparence) : la hauteur d'une ligne de tâche.
+  const rowHeight = TASK_ROW_HEIGHT * useSpacingFactor("todo");
   const [todoSpan, setTodoSpan] = useState<TodoSpan>(() => {
     const opening = todoSpanFor(initialMonth, new Date());
     return focusDay ? { ...opening, focus: startOfDay(focusDay) } : opening;
@@ -250,78 +257,84 @@ export const TodoView = forwardRef<
   useImperativeHandle(ref, () => ({ goTo: resetTodo }));
 
   return (
-    <ScrollView
-      ref={scroll}
-      style={{ flex: 1 }}
-      scrollEventThrottle={50}
-      onScroll={onTodoScroll}
-      onContentSizeChange={onTodoContentSize}
-      contentContainerStyle={[columnStyle, { paddingVertical: spacing.lg, gap: spacing.lg }]}
-    >
-      {above}
-      <View className="flex-row items-center justify-end gap-2">
-        <Text className="text-muted-foreground text-xs">Jours sans liste</Text>
-        <Switch
-          value={!hideEmptyDays}
-          onValueChange={(value) => setHideEmptyDays(!value)}
-          accessibilityLabel="Afficher les jours sans liste"
-        />
-      </View>
+    <TaskRowHeightProvider value={rowHeight}>
+      <ScrollView
+        ref={scroll}
+        style={{ flex: 1 }}
+        scrollEventThrottle={50}
+        onScroll={onTodoScroll}
+        onContentSizeChange={onTodoContentSize}
+        contentContainerStyle={[columnStyle, { paddingVertical: spacing.lg, gap: spacing.lg }]}
+      >
+        {above}
+        <View className="flex-row items-center justify-end gap-2">
+          <Text className="text-muted-foreground text-xs">Jours sans liste</Text>
+          <Switch
+            value={!hideEmptyDays}
+            onValueChange={(value) => setHideEmptyDays(!value)}
+            accessibilityLabel="Afficher les jours sans liste"
+          />
+        </View>
 
-      {hideEmptyDays && todoShownDays.length === 0 ? (
-        <Text className="text-muted-foreground text-sm">Rien de prévu sur cette période.</Text>
-      ) : (
-        // Un bloc par mois (et un pour le jour de départ) : le mois en haut
-        // de l'écran donne le libellé du bandeau, et on remonte le temps en
-        // défilant. Chaque bloc commence à son premier jour : son titre dit le mois.
-        todoChunkList.map((chunk) => {
-          const first = chunk[0];
-          if (!first) return null;
-          return (
-            <View
-              key={first.getTime()}
-              className="gap-3"
-              ref={(node) => {
-                if (node) chunkNodes.current.set(first.getTime(), { node, first });
-                else chunkNodes.current.delete(first.getTime());
-              }}
-              onLayout={(event) => onChunkLayout(first, event)}
-            >
-              {first.getDate() === 1 ? (
-                <Text className="text-muted-foreground text-xs font-semibold uppercase">
-                  {monthLabel(first)}
-                </Text>
-              ) : null}
-              <DueListsBoard
-                days={chunk}
-                lists={allDatedLists}
-                events={standaloneEvents}
-                onOpenEvent={onOpenEvent}
-              />
-            </View>
-          );
-        })
-      )}
+        {hideEmptyDays && todoShownDays.length === 0 ? (
+          <Text className="text-muted-foreground text-sm">Rien de prévu sur cette période.</Text>
+        ) : (
+          // Un bloc par mois (et un pour le jour de départ) : le mois en haut
+          // de l'écran donne le libellé du bandeau, et on remonte le temps en
+          // défilant. Chaque bloc commence à son premier jour : son titre dit le mois.
+          todoChunkList.map((chunk, index) => {
+            const first = chunk[0];
+            if (!first) return null;
+            return (
+              <View
+                key={first.getTime()}
+                className="gap-3"
+                // Même écart entre deux blocs qu'entre deux jours d'un bloc : l'écart du
+                // conteneur (`spacing.lg`) est complété. Un `marginTop` plutôt qu'un conteneur
+                // de plus : la position du bloc, mesurée pour le défilement, reste celle du contenu.
+                style={index > 0 ? { marginTop: Math.max(0, betweenDays - spacing.lg) } : undefined}
+                ref={(node) => {
+                  if (node) chunkNodes.current.set(first.getTime(), { node, first });
+                  else chunkNodes.current.delete(first.getTime());
+                }}
+                onLayout={(event) => onChunkLayout(first, event)}
+              >
+                {first.getDate() === 1 ? (
+                  <Text className="text-muted-foreground text-xs font-semibold uppercase">
+                    {monthLabel(first)}
+                  </Text>
+                ) : null}
+                <DueListsBoard
+                  days={chunk}
+                  lists={allDatedLists}
+                  events={standaloneEvents}
+                  onOpenEvent={onOpenEvent}
+                />
+              </View>
+            );
+          })
+        )}
 
-      {/* Au bout, le mois suivant s'ajoute à la suite : on ne remonte pas
+        {/* Au bout, le mois suivant s'ajoute à la suite : on ne remonte pas
               jusqu'aux flèches pour aller plus loin. */}
-      <View className="flex-row items-center justify-end gap-2 pt-2">
-        <Button
-          variant="outline"
-          size="sm"
-          onPress={() =>
-            setTodoSpan((span) => ({
-              ...span,
-              toMonth: addMonths(span.toMonth, 1),
-            }))
-          }
-          accessibilityRole="button"
-          accessibilityLabel={`Afficher ${monthLabel(addMonths(todoSpan.toMonth, 1))}`}
-        >
-          <Text>{monthLabel(addMonths(todoSpan.toMonth, 1))}</Text>
-          <Icon as={ChevronRight} className="size-4" />
-        </Button>
-      </View>
-    </ScrollView>
+        <View className="flex-row items-center justify-end gap-2 pt-2">
+          <Button
+            variant="outline"
+            size="sm"
+            onPress={() =>
+              setTodoSpan((span) => ({
+                ...span,
+                toMonth: addMonths(span.toMonth, 1),
+              }))
+            }
+            accessibilityRole="button"
+            accessibilityLabel={`Afficher ${monthLabel(addMonths(todoSpan.toMonth, 1))}`}
+          >
+            <Text>{monthLabel(addMonths(todoSpan.toMonth, 1))}</Text>
+            <Icon as={ChevronRight} className="size-4" />
+          </Button>
+        </View>
+      </ScrollView>
+    </TaskRowHeightProvider>
   );
 });

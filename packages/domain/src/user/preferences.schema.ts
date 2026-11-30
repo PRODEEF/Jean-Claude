@@ -245,20 +245,22 @@ export const FONT_SCALE_FACTORS: Record<FontScale, number> = {
 };
 
 /**
- * Espacement d'une zone d'échange avec Jean-Claude (Réglages › Apparence) : cinq crans,
- * « normal » étant l'espacement d'origine de l'application (Yann, 30 novembre).
+ * Espacement des lignes d'une zone d'échange avec Jean-Claude (Réglages › Apparence) :
+ * cinq crans, « normal » étant l'espacement d'origine de l'application. C'est l'écart
+ * entre les lignes — titre, tâches, sous-tâches ; paragraphes et puces d'une réponse —
+ * et non l'écart entre deux jours ni entre deux messages (Yann, 30 novembre).
  */
 export const SPACING_LEVELS = ["tiny", "small", "normal", "large", "xlarge"] as const;
 export const spacingSchema = z.enum(SPACING_LEVELS);
 export type Spacing = z.infer<typeof spacingSchema>;
 
-/** Facteur appliqué aux écarts de la zone pour chaque cran. */
+/** Facteur appliqué à l'écart entre les lignes de la zone pour chaque cran. */
 export const SPACING_FACTORS: Record<Spacing, number> = {
-  tiny: 0.5,
-  small: 0.75,
+  tiny: 0.7,
+  small: 0.85,
   normal: 1,
-  large: 1.5,
-  xlarge: 2,
+  large: 1.25,
+  xlarge: 1.5,
 };
 
 /**
