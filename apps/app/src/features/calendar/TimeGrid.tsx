@@ -112,10 +112,24 @@ export function TimeGrid({
 
   return (
     <View className="border-border min-h-0 flex-1 overflow-hidden rounded-xl border">
+      {/* Les séparateurs de colonnes sont tracés une seule fois, sur toute la hauteur, et non
+          ligne par ligne (en-tête, journée, listes, heures) : chaque ligne arrondissait son
+          trait à sa façon et la ligne verticale faisait une marche à chaque jonction (Yann,
+          30 novembre). Les colonnes de chaque ligne partagent les mêmes largeurs : le trait
+          tombe entre elles. */}
+      <View
+        pointerEvents="none"
+        style={{ position: "absolute", top: 0, bottom: 0, left: GUTTER_WIDTH, right: 0 }}
+        className="flex-row"
+      >
+        {days.map((day) => (
+          <View key={day.toISOString()} className="border-border flex-1 border-l" />
+        ))}
+      </View>
       <View className="border-border flex-row border-b">
         <View style={{ width: GUTTER_WIDTH }} />
         {days.map((day) => (
-          <View key={day.toISOString()} className="border-border flex-1 items-center border-l py-2">
+          <View key={day.toISOString()} className="flex-1 items-center py-2">
             <Text
               className={`text-xs ${
                 isSameDay(day, today) ? "text-primary font-semibold" : "text-muted-foreground"
@@ -133,10 +147,7 @@ export function TimeGrid({
             <Text className="text-muted-foreground text-[10px]">journée</Text>
           </View>
           {perDay.map((column) => (
-            <View
-              key={column.day.toISOString()}
-              className="border-border min-h-8 flex-1 gap-0.5 border-l p-0.5"
-            >
+            <View key={column.day.toISOString()} className="min-h-8 flex-1 gap-0.5 p-0.5">
               {column.allDay.map((event) => (
                 <Pressable
                   key={event.id}
@@ -172,7 +183,7 @@ export function TimeGrid({
               key={column.day.toISOString()}
               day={column.day}
               today={today}
-              className="border-border min-h-8 flex-1 gap-0.5 border-l p-0.5"
+              className="min-h-8 flex-1 gap-0.5 p-0.5"
               onDropList={(listId) => onMoveList(listId, column.day, { kind: "anytime" })}
             >
               {column.lists.slice(0, MAX_TASKS_PER_COLUMN).map((list) => (
@@ -215,7 +226,7 @@ export function TimeGrid({
               key={column.day.toISOString()}
               day={column.day}
               today={today}
-              className="border-border flex-1 border-l"
+              className="flex-1"
               onDropList={(listId, offsetY) =>
                 onMoveList(listId, column.day, {
                   kind: "slot",
