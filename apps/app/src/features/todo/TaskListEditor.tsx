@@ -13,12 +13,17 @@ import { dateOfCalendarDay } from "@jc/domain";
 import { formatDayLabel, formatFullDay } from "@/shared/lib/dates";
 import { FONT_FAMILY } from "@/shared/lib/fonts";
 import { cn } from "@/shared/lib/utils";
-import { TASK_ROW_HEIGHT, titleMatchesQuery } from "@/shared/lib/tasks";
+import { titleMatchesQuery } from "@/shared/lib/tasks";
 import { useReplaceTasks, useTaskActions } from "@/shared/hooks/use-task-lists";
 import { Icon } from "@/shared/ui/icon";
 import { Text } from "@/shared/ui/text";
 import { useTheme } from "@/shared/providers/theme-provider";
-import { TaskRowCheckbox, TaskRowGrip, taskRowStyle } from "@/shared/ui/task-list-card";
+import {
+  TaskRowCheckbox,
+  TaskRowGrip,
+  taskRowStyle,
+  useTaskRowHeight,
+} from "@/shared/ui/task-list-card";
 import { reorderTaskRows, taskDropIndex, useTaskRowDrag } from "./task-row-drag";
 
 /** Délai avant d'enregistrer une frappe. Un mot se tape plus vite que ça. */
@@ -632,11 +637,12 @@ function EditorRow({
   const showControls = active || hovered || lingering;
 
   const marked = insertBefore === index;
+  const rowHeight = useTaskRowHeight();
 
   return (
     <View
       ref={rowRef}
-      style={taskRowStyle(row.depth)}
+      style={taskRowStyle(row.depth, rowHeight)}
       className={`relative flex-row items-center gap-2 rounded-md ${matched ? "bg-accent-soft" : ""}`}
     >
       {marked ? <View className="bg-primary absolute inset-x-0 top-0 h-0.5" /> : null}
@@ -680,7 +686,7 @@ function EditorRow({
             dateOfCalendarDay(task.dueOn),
           )}. Modifier l'échéance`}
           hitSlop={8}
-          style={{ minHeight: TASK_ROW_HEIGHT }}
+          style={{ minHeight: rowHeight }}
           className="justify-center"
         >
           <Text className="text-muted-foreground text-xs">

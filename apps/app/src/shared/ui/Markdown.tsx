@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { createContext, useContext, useMemo } from "react";
 import { Linking, Platform, ScrollView, StyleSheet, Text, View } from "react-native";
 import { fontSize, fontWeight, radius, spacing } from "@jc/design";
 import { FONT_FAMILY } from "@/shared/lib/fonts";
@@ -8,6 +8,7 @@ import {
   type MarkdownBlock,
   type ListItem,
 } from "@/shared/lib/markdown";
+import { useSpacingFactor } from "@/shared/hooks/use-spacing";
 import { useTheme } from "@/shared/providers/theme-provider";
 
 export type MarkdownProps = {
@@ -22,14 +23,42 @@ export type MarkdownProps = {
  */
 export function Markdown({ children }: MarkdownProps) {
   const blocks = useMemo(() => parseMarkdown(children), [children]);
+  const metrics = useLineMetrics();
 
   return (
-    <View style={styles.root}>
-      {blocks.map((block, index) => (
-        <Block key={index} block={block} />
-      ))}
-    </View>
+    <LineMetricsContext.Provider value={metrics}>
+      <View style={[styles.root, { gap: metrics.blockGap }]}>
+        {blocks.map((block, index) => (
+          <Block key={index} block={block} />
+        ))}
+      </View>
+    </LineMetricsContext.Provider>
   );
+}
+
+/**
+ * Espacement des lignes d'une réponse (Réglages › Apparence › conversation) : l'écart entre
+ * blocs, entre puces et la hauteur d'une ligne de texte. À « normal », les valeurs
+ * d'origine.
+ */
+type LineMetrics = { blockGap: number; itemGap: number; lineHeight: number };
+const DEFAULT_LINE_HEIGHT = 22;
+const DEFAULT_METRICS: LineMetrics = {
+  blockGap: spacing.sm,
+  itemGap: spacing.xs,
+  lineHeight: DEFAULT_LINE_HEIGHT,
+};
+const LineMetricsContext = createContext<LineMetrics>(DEFAULT_METRICS);
+
+function useLineMetrics(): LineMetrics {
+  const factor = useSpacingFactor("conversation");
+  return {
+    blockGap: spacing.sm * factor,
+    itemGap: spacing.xs * factor,
+    // La hauteur de ligne suit la moitié de l'écart choisi : un texte à 70 % de hauteur
+    // se chevaucherait.
+    lineHeight: Math.round(DEFAULT_LINE_HEIGHT * (1 + (factor - 1) * 0.5)),
+  };
 }
 
 /** Taille et graisse d'un titre selon son niveau. */
@@ -46,6 +75,7 @@ const MONOSPACE = Platform.select({ ios: "Menlo", android: "monospace", default:
 
 function Block({ block }: { block: MarkdownBlock }) {
   const { palette } = useTheme();
+  const metrics = useContext(LineMetricsContext);
 
   switch (block.type) {
     case "heading": {
@@ -62,7 +92,7 @@ function Block({ block }: { block: MarkdownBlock }) {
 
     case "paragraph":
       return (
-        <Text style={[styles.paragraph, { color: palette.text }]}>
+        <Text style={[styles.paragraph, { color: palette.text, lineHeight: metrics.lineHeight }]}>
           <Inline nodes={block.content} />
         </Text>
       );
@@ -92,7 +122,7 @@ function Block({ block }: { block: MarkdownBlock }) {
 
     case "list":
       return (
-        <View style={styles.list}>
+        <View style={[styles.list, { gap: metrics.itemGap }]}>
           {block.items.map((item, index) => (
             <Item key={index} item={item} ordered={block.ordered} position={index + 1} />
           ))}
@@ -106,16 +136,23 @@ function Block({ block }: { block: MarkdownBlock }) {
 
 function Item({ item, ordered, position }: { item: ListItem; ordered: boolean; position: number }) {
   const { palette } = useTheme();
+  const metrics = useContext(LineMetricsContext);
 
   return (
-    <View style={styles.item}>
+    <View style={[styles.item, { gap: metrics.itemGap }]}>
       <View style={styles.itemRow}>
         {/* Largeur fixe pour la puce : sans elle, « 10. » décalerait sa ligne
             par rapport à « 9. » et la colonne de texte ondulerait. */}
-        <Text style={[styles.bullet, { color: palette.textMuted }]}>
+        <Text style={[styles.bullet, { color: palette.textMuted, lineHeight: metrics.lineHeight }]}>
           {ordered ? `${position}.` : "•"}
         </Text>
-        <Text style={[styles.paragraph, styles.itemText, { color: palette.text }]}>
+        <Text
+          style={[
+            styles.paragraph,
+            styles.itemText,
+            { color: palette.text, lineHeight: metrics.lineHeight },
+          ]}
+        >
           <Inline nodes={item.content} />
         </Text>
       </View>
