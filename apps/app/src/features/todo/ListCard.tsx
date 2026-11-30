@@ -271,6 +271,7 @@ export function ListCard({
         <TaskListCardHeader
           compact={flat}
           revealOnHover={flat}
+          singleLine={flat && desktop}
           title={list.title}
           shopping={shopping}
           folderName={folderName}
@@ -433,6 +434,7 @@ export function ListCard({
               onOpenTask={onOpenTask}
               {...(visibleTaskIds ? { visibleTaskIds } : {})}
               {...(dueOnForNew ? { dueOnForNew } : {})}
+              {...(flat ? { addPlaceholder: "..." } : {})}
             />
           </TaskListCardBody>
         </CollapsibleContent>

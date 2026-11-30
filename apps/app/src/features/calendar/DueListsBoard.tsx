@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Platform, Pressable, View } from "react-native";
+import { Platform, Pressable, TextInput, View } from "react-native";
 import { Plus } from "lucide-react-native";
 import type { CalendarEntry, MomentKey, Task, TaskList, TaskListWithTasks } from "@jc/domain";
 import {
@@ -16,6 +16,10 @@ import {
 } from "@jc/domain";
 import { formatFullDay, formatTime, isSameDay } from "@/shared/lib/dates";
 import { useBreakpoint } from "@/shared/hooks/use-breakpoint";
+import { useSpacingFactor } from "@/shared/hooks/use-spacing";
+import { FONT_FAMILY } from "@/shared/lib/fonts";
+import { useTheme } from "@/shared/providers/theme-provider";
+import { TaskRowCheckbox } from "@/shared/ui/task-list-card";
 import { useDayPartBounds } from "@/shared/hooks/use-profile";
 import { useFolderChoices, type FolderChoice } from "@/shared/hooks/use-folder-choices";
 import { useTaskActions, useTaskLists } from "@/shared/hooks/use-task-lists";
@@ -31,6 +35,13 @@ import { useListDragHandle, useMomentDropZone, type DayDrag } from "./lib/list-d
 
 /** Heure proposée à un événement créé sur « Journée » puis rendu précis : 9 h. */
 const DEFAULT_CREATE_MINUTE = 9 * 60;
+/**
+ * Écart de base entre deux journées de la Todo : trois fois celui d'avant (64 pt sur grand
+ * écran, 80 pt sur téléphone), à la demande de Yann le 30 novembre. Le réglage
+ * d'espacement (Réglages › Apparence) s'applique par-dessus.
+ */
+const DAY_GAP_DESKTOP = 192;
+const DAY_GAP_COMPACT = 240;
 /** Début du matin pour la recherche d'un créneau libre — le matin n'a pas de borne de réglage. */
 const MORNING_FROM_HOUR = 8;
 
@@ -71,7 +82,8 @@ export function DueListsBoard({ days, lists, events, onOpenEvent }: DueListsBoar
   // échéance remplacée par ce jour.
   const { data: savedLists } = useTaskLists();
   const folders = useFolderChoices();
-  const { updateList, updateTask } = useTaskActions();
+  const { updateList, updateTask, createList } = useTaskActions();
+  const spacingFactor = useSpacingFactor("todo");
   const [moveFailure, setMoveFailure] = useState<string | null>(null);
 
   /**
@@ -101,6 +113,51 @@ export function DueListsBoard({ days, lists, events, onOpenEvent }: DueListsBoar
   const fail = () => setMoveFailure("Le déplacement a échoué. Réessayez dans un instant.");
 
   /**
+   * Crée une tâche principale — une liste — depuis la ligne de saisie d'un moment : on
+   * écrit le titre, rien d'autre (§13.4.1). L'heure est celle qui suit ce que le moment
+   * porte déjà : après la dernière liste ou le dernier rendez-vous, au premier créneau
+   * d'une heure libre (Yann, 30 novembre).
+   */
+  const addMainTask = (
+    title: string,
+    day: Date,
+    moment: MomentKey,
+    inMoment: { lists: TaskListWithTasks[]; events: CalendarEntry[] },
+  ) => {
+    setMoveFailure(null);
+    const failed = () => setMoveFailure("L'ajout a échoué. Réessayez dans un instant.");
+    if (moment === "anytime") {
+      createList.mutate(
+        { title, kind: "todo", dueAt: startOfDay(day).toISOString(), dueAllDay: true },
+        { onError: failed },
+      );
+      return;
+    }
+
+    const fromHour =
+      moment === "morning"
+        ? MORNING_FROM_HOUR
+        : moment === "afternoon"
+          ? bounds.afternoonFrom
+          : bounds.eveningFrom;
+    const dayEvents = events.filter((event) => isSameDay(new Date(event.startsAt), day));
+    const afterExisting = busyIntervalsOfDay(day, inMoment.lists, inMoment.events).reduce(
+      (latest, interval) => Math.max(latest, interval.to),
+      fromHour * 60,
+    );
+    const minute = firstFreeSlot(
+      busyIntervalsOfDay(day, lists, dayEvents),
+      Math.max(afterExisting, isSameDay(day, today) ? (today.getHours() + 1) * 60 : 0),
+    );
+    const due = startOfDay(day);
+    due.setHours(0, minute, 0, 0);
+    createList.mutate(
+      { title, kind: "todo", dueAt: due.toISOString(), dueAllDay: false },
+      { onError: failed },
+    );
+  };
+
+  /**
    * Dépose une liste ou une tâche sur un moment d'un jour. Seule l'échéance
    * d'une liste enregistrée se déplace : l'entrée recomposée pour le jour de
    * certaines de ses tâches n'a pas d'échéance à elle. Une tâche, elle, n'a
@@ -124,11 +181,10 @@ export function DueListsBoard({ days, lists, events, onOpenEvent }: DueListsBoar
     );
   };
 
-  /** Pas vers un jour révolu, pas vers la place qu'on occupe déjà. */
+  /** Pas vers la place qu'on occupe déjà. Un jour passé est permis (Yann, 29 novembre). */
   const canMoveTo = (drag: DayDrag, day: Date, moment: MomentKey) => {
     const saved = savedLists?.find((candidate) => candidate.id === drag.listId);
     if (!saved) return false;
-    if (startOfDay(day).getTime() < startOfDay(new Date()).getTime()) return false;
 
     if (drag.kind === "task") {
       const task = saved.tasks.find((candidate) => candidate.id === drag.taskId);
@@ -147,9 +203,9 @@ export function DueListsBoard({ days, lists, events, onOpenEvent }: DueListsBoar
           .find((task) => task.id === openedTask.id) ?? null);
 
   return (
-    // Quatre fois l'écart d'origine (16 et 20 pt) : les journées se lisaient
-    // collées (demandes de Yann, 24 puis 25 novembre).
-    <View className={desktop ? "gap-16" : "gap-20"}>
+    // Douze fois l'écart d'origine (16 et 20 pt) : les journées se lisaient collées
+    // (demandes de Yann, 24 et 25 novembre, puis ×3 le 30 novembre).
+    <View style={{ gap: (desktop ? DAY_GAP_DESKTOP : DAY_GAP_COMPACT) * spacingFactor }}>
       {moveFailure ? <Text className="text-destructive text-sm">{moveFailure}</Text> : null}
       {days.map((day) => {
         const dayEvents = events
@@ -172,7 +228,7 @@ export function DueListsBoard({ days, lists, events, onOpenEvent }: DueListsBoar
         return (
           // Pas de cadre autour de la journée : seul le fond de son titre la
           // distingue — gris, et bleu pour aujourd'hui (demande de Yann, 23 novembre).
-          <View key={day.toISOString()} className="gap-2">
+          <View key={day.toISOString()} style={{ gap: 8 * spacingFactor }}>
             <View
               className={`h-9 flex-row items-center justify-between gap-2 rounded-lg px-3 ${
                 isToday ? "bg-primary" : "bg-border"
@@ -207,6 +263,7 @@ export function DueListsBoard({ days, lists, events, onOpenEvent }: DueListsBoar
               <MomentSection
                 key={group.moment.key}
                 desktop={desktop}
+                spacingFactor={spacingFactor}
                 accepts={(drag) => canMoveTo(drag, day, group.moment.key)}
                 onDrop={(drag) => move(drag, day, group.moment.key)}
               >
@@ -249,6 +306,20 @@ export function DueListsBoard({ days, lists, events, onOpenEvent }: DueListsBoar
                     />
                   );
                 })}
+                {/* Vide, le moment ne montre qu'une case et « … » : rien à ajouter « à la
+                    suite » de rien. Rempli, la ligne propose d'ajouter une tâche principale. */}
+                <QuickAddRow
+                  empty={
+                    group.lists.length === 0 &&
+                    !dayEvents.some((event) => eventMoment(event) === group.moment.key)
+                  }
+                  onAdd={(title) =>
+                    addMainTask(title, day, group.moment.key, {
+                      lists: group.lists,
+                      events: dayEvents.filter((event) => eventMoment(event) === group.moment.key),
+                    })
+                  }
+                />
               </MomentSection>
             ))}
           </View>
@@ -318,21 +389,56 @@ function EventLine({ event, onPress }: { event: CalendarEntry; onPress: () => vo
   );
 }
 
+/**
+ * Ligne de saisie d'une tâche principale, au bas d'un moment : une case et un champ vide.
+ * Entrée crée la tâche, qui prend l'heure suivant celles du moment (voir `addMainTask`).
+ */
+function QuickAddRow({ empty, onAdd }: { empty: boolean; onAdd: (title: string) => void }) {
+  const { palette } = useTheme();
+  const [title, setTitle] = useState("");
+
+  const submit = () => {
+    const written = title.trim();
+    if (written.length === 0) return;
+    onAdd(written);
+    setTitle("");
+  };
+
+  return (
+    <View className="flex-row items-center gap-2 px-2">
+      <TaskRowCheckbox done={false} pending label="Nouvelle tâche" onPress={() => undefined} />
+      <TextInput
+        value={title}
+        onChangeText={setTitle}
+        onSubmitEditing={submit}
+        submitBehavior="submit"
+        placeholder={empty ? "..." : "Ajouter une tâche"}
+        placeholderTextColor={palette.textMuted}
+        accessibilityLabel="Ajouter une tâche à ce moment"
+        style={{ fontFamily: FONT_FAMILY, color: palette.text }}
+        className={`flex-1 text-sm ${Platform.select({ web: "outline-none" }) ?? ""}`}
+      />
+    </View>
+  );
+}
+
 /** Un moment d'un jour, cible de dépôt d'une liste. */
 function MomentSection({
   desktop,
+  spacingFactor,
   accepts,
   onDrop,
   children,
 }: {
   desktop: boolean;
+  spacingFactor: number;
   accepts: (drag: DayDrag) => boolean;
   onDrop: (drag: DayDrag) => void;
   children: React.ReactNode;
 }) {
   const zoneRef = useMomentDropZone(true, accepts, onDrop);
   return (
-    <View ref={zoneRef} className={desktop ? "gap-1" : "gap-2"}>
+    <View ref={zoneRef} style={{ gap: (desktop ? 4 : 8) * spacingFactor }}>
       {children}
     </View>
   );

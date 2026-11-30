@@ -19,13 +19,16 @@ import { isTaskSubset } from "@/features/calendar/DueListsBoard";
 import { useListDragHandle, useMomentDropZone } from "@/features/calendar/lib/list-drag";
 import { useTaskActions } from "@/shared/hooks/use-task-lists";
 import { SuggestionPaneBody } from "@/features/conversation/SuggestionPaneBody";
+import { PaneViewportContext } from "./pane-viewport";
 import { TodoPaneBody } from "./TodoPaneBody";
 
-/** En deçà, l'en-tête d'une liste se tronque ; au-delà, le milieu n'est plus lisible. */
+/** En deçà, l'en-tête d'une liste se tronque. */
 const PANE_MIN_WIDTH = 360;
-const PANE_MAX_WIDTH = 720;
-/** Part de la fenêtre qu'il faut laisser au milieu, quelle que soit la largeur demandée. */
-const CENTER_MIN_WIDTH = 480;
+/**
+ * Marge laissée à gauche quand le volet est tiré au plus large : plus de plafond fixe
+ * (Yann, 30 novembre), le volet recouvre presque toute la fenêtre.
+ */
+const PANE_EDGE_MARGIN = 48;
 /** Listes passées montrées d'emblée dans le volet, comme dans « Mes listes » au milieu. */
 const PANE_PAST_SLICE = 10;
 /**
@@ -51,6 +54,8 @@ export function DetailPane() {
   // La carte visée (ou proposée) : le volet la replace tant que la mise en page bouge.
   const anchor = useRef<View>(null);
   const openedAt = useRef(0);
+  // Hauteur visible du corps : la vue Todo du volet défile elle-même et en a besoin.
+  const [viewportHeight, setViewportHeight] = useState(0);
   const reanchor = () => {
     if (Date.now() - openedAt.current > ANCHOR_WINDOW_MS) return;
     // Mesurée depuis le contenu du volet, pas depuis la fenêtre visible : sinon le
@@ -75,12 +80,8 @@ export function DetailPane() {
   }, [content]);
   if (!content) return null;
 
-  // Le volet ne mange jamais le milieu : sur une fenêtre étroite, le plafond
-  // descend avec elle plutôt que de laisser le calendrier illisible.
-  const maxWidth = Math.max(
-    PANE_MIN_WIDTH,
-    Math.min(PANE_MAX_WIDTH, windowWidth - CENTER_MIN_WIDTH),
-  );
+  // Recouvrant le centre, le volet peut être tiré presque jusqu'au bord gauche de la fenêtre.
+  const maxWidth = Math.max(PANE_MIN_WIDTH, windowWidth - PANE_EDGE_MARGIN);
   const paneWidth = Math.min(maxWidth, Math.max(PANE_MIN_WIDTH, width));
 
   return (
@@ -88,7 +89,14 @@ export function DetailPane() {
       className="border-border bg-background border-l"
       // Agrandi, le volet prend toute la place laissée par la barre latérale :
       // la largeur choisie à la main est gardée pour quand il se réduit.
-      style={expanded ? { flex: 1 } : { width: paneWidth }}
+      // Réduit, le volet se pose par-dessus le centre au lieu de le comprimer : agrandi à la
+      // main, il recouvre le calendrier ou la conversation, qui gardent leur largeur
+      // (Yann, 30 novembre).
+      style={
+        expanded
+          ? { flex: 1 }
+          : { position: "absolute", top: 0, bottom: 0, right: 0, width: paneWidth, zIndex: 20 }
+      }
       accessibilityLabel="Détail"
     >
       {expanded ? null : <ResizeHandle width={paneWidth} maxWidth={maxWidth} onResize={setWidth} />}
@@ -135,6 +143,7 @@ export function DetailPane() {
       </View>
       <ScrollView
         ref={scroll}
+        onLayout={(event) => setViewportHeight(event.nativeEvent.layout.height)}
         // Seule la taille du contenu est signalée sur le web, pas la position
         // d'une carte : c'est elle qui dit que quelque chose a grandi au-dessus.
         onContentSizeChange={reanchor}
@@ -145,7 +154,9 @@ export function DetailPane() {
           ...(expanded ? { maxWidth: 880, width: "100%", alignSelf: "center" as const } : {}),
         }}
       >
-        <PaneBody content={content} anchorRef={anchor} />
+        <PaneViewportContext.Provider value={viewportHeight}>
+          <PaneBody content={content} anchorRef={anchor} />
+        </PaneViewportContext.Provider>
       </ScrollView>
     </View>
   );

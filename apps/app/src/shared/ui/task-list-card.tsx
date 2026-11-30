@@ -95,7 +95,14 @@ export function TaskListCardHeader({
   repeat,
   compact = false,
   revealOnHover = false,
+  singleLine = false,
 }: {
+  /**
+   * Tout sur une seule ligne, rognée par la droite quand la place manque : dans le volet
+   * de droite, l'échéance ne descend plus sous le titre (Yann, 30 novembre). Le menu reste
+   * posé à droite, hors du rognage.
+   */
+  singleLine?: boolean;
   /**
    * Type, dossier, heure et date n'apparaissent qu'au survol de l'en-tête (demande de
    * Yann, 27 novembre : épurer la Todo du calendrier). Ils restent là, invisibles :
@@ -229,19 +236,28 @@ export function TaskListCardHeader({
 
   const hide = revealOnHover && Platform.OS === "web" && !shown;
   // `group-hover` ne passe pas par react-native-web : le survol est écouté sur le nœud DOM.
-  const hidden = hide ? "opacity-0" : undefined;
+  // Sur une seule ligne, les éléments cachés ne réservent pas leur place : sans cela ils
+  // écraseraient le titre dans un volet étroit, qui s'afficherait vide.
+  const hidden = hide ? (singleLine ? "w-0 overflow-hidden opacity-0" : "opacity-0") : undefined;
 
   return (
     <View ref={root} className="relative">
       {/* Réserve à droite la place du menu, qui est posé par-dessus. */}
       <View
         className={cn(
-          "flex-row flex-wrap items-center gap-x-2 gap-y-0.5",
+          "flex-row items-center gap-x-2 gap-y-0.5",
+          singleLine ? "flex-nowrap overflow-hidden" : "flex-wrap",
           compact ? "pr-8" : "pr-10",
         )}
       >
         <View className="min-w-0 max-w-full shrink flex-row items-center gap-1">{leading}</View>
-        <View className={cn("min-w-0 shrink flex-row items-center gap-x-2", hidden)}>
+        <View
+          className={cn(
+            "flex-row items-center gap-x-2",
+            singleLine ? "shrink-0" : "min-w-0 shrink",
+            hidden,
+          )}
+        >
           {type}
           {folder}
           {timeSlot}

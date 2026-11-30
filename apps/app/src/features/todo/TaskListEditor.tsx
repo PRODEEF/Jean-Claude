@@ -49,6 +49,12 @@ export type TaskListEditorProps = {
    * l'échéance de la liste. Sans lui, elles la rejoindraient.
    */
   dueOnForNew?: string;
+  /**
+   * Texte de la dernière ligne, vide, qui ajoute une sous-tâche. Absent, « Ajouter une
+   * tâche » : dans la Todo du calendrier, « … » suffit (Yann, 30 novembre), la ligne
+   * « Ajouter une tâche » de la journée étant celle des tâches principales.
+   */
+  addPlaceholder?: string;
 };
 
 /**
@@ -78,6 +84,7 @@ export const TaskListEditor = memo(function TaskListEditor({
   onOpenTask,
   visibleTaskIds,
   dueOnForNew,
+  addPlaceholder,
 }: TaskListEditorProps) {
   const { palette } = useTheme();
   const { updateTask } = useTaskActions();
@@ -399,6 +406,7 @@ export const TaskListEditor = memo(function TaskListEditor({
           listId={list.id}
           listTitle={list.title}
           kind={list.kind}
+          {...(addPlaceholder !== undefined ? { addPlaceholder } : {})}
           isLast={index === rows.length - 1}
           active={focusedKey === row.key}
           matched={titleMatchesQuery(row.title, query)}
@@ -529,6 +537,7 @@ function EditorRow({
   listId,
   listTitle,
   kind,
+  addPlaceholder,
   isLast,
   active,
   matched,
@@ -557,6 +566,7 @@ function EditorRow({
   listId: string;
   listTitle: string;
   kind: TaskListWithTasks["kind"];
+  addPlaceholder?: string;
   isLast: boolean;
   active: boolean;
   matched: boolean;
@@ -649,7 +659,7 @@ function EditorRow({
         submitBehavior="submit"
         onFocus={onFocus}
         onBlur={onBlur}
-        placeholder={isLast ? placeholder(kind) : ""}
+        placeholder={isLast ? (addPlaceholder ?? placeholder(kind)) : ""}
         placeholderTextColor={placeholderColor}
         accessibilityLabel={`Ligne ${index + 1} de ${listTitle}`}
         style={{

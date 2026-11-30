@@ -21,6 +21,7 @@ import {
   type AssistantScope,
   type CalendarViewChoice,
   type FontScale,
+  type Spacing,
   type Theme,
 } from "@jc/domain";
 import { FeedbackDialog } from "@/features/feedback/FeedbackDialog";
@@ -54,6 +55,14 @@ const CALENDAR_VIEWS: { value: CalendarViewChoice; label: string }[] = [
 ];
 
 const FONT_SCALE_OPTIONS: { value: FontScale; label: string }[] = [
+  { value: "small", label: "Petit" },
+  { value: "normal", label: "Normal" },
+  { value: "large", label: "Grand" },
+  { value: "xlarge", label: "Très grand" },
+];
+
+const SPACING_OPTIONS: { value: Spacing; label: string }[] = [
+  { value: "tiny", label: "Très petit" },
   { value: "small", label: "Petit" },
   { value: "normal", label: "Normal" },
   { value: "large", label: "Grand" },
@@ -313,6 +322,34 @@ export function SettingsScreen() {
               options={FONT_SCALE_OPTIONS}
               value={profile?.preferences.fontScale ?? "normal"}
               onChange={(value) => updateProfile.mutate({ fontScale: value })}
+            />
+          </SettingRow>
+
+          <SettingRow
+            label="Espacement de la conversation"
+            hint="L'écart entre les messages de la partie conversationnelle. « Normal » est l'espacement d'origine."
+          >
+            <Select
+              value={profile?.preferences.conversationSpacing ?? "normal"}
+              options={SPACING_OPTIONS}
+              onChange={(value) => updateProfile.mutate({ conversationSpacing: value })}
+              placeholder="Choisir un espacement"
+              disabled={updateProfile.isPending}
+              accessibilityLabel="Espacement de la conversation"
+            />
+          </SettingRow>
+
+          <SettingRow
+            label="Espacement de la Todo du calendrier"
+            hint="L'écart entre les jours et les moments de la Todo du calendrier. « Normal » est l'espacement d'origine."
+          >
+            <Select
+              value={profile?.preferences.todoSpacing ?? "normal"}
+              options={SPACING_OPTIONS}
+              onChange={(value) => updateProfile.mutate({ todoSpacing: value })}
+              placeholder="Choisir un espacement"
+              disabled={updateProfile.isPending}
+              accessibilityLabel="Espacement de la Todo du calendrier"
             />
           </SettingRow>
 

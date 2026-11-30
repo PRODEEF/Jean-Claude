@@ -4,6 +4,7 @@ import {
   type AssistantScope,
   type CalendarViewChoice,
   type FontScale,
+  type Spacing,
   type Language,
   type Theme,
 } from "@jc/domain";
@@ -30,6 +31,8 @@ type ProfileRow = {
   remind_by_email: boolean;
   calendar_default_view: CalendarViewChoice;
   font_scale: FontScale;
+  conversation_spacing: Spacing;
+  todo_spacing: Spacing;
   language: Language;
   created_at: string;
   /**
@@ -70,6 +73,8 @@ function toEntity(row: ProfileRow): ProfileRecord {
       remindByEmail: row.remind_by_email,
       calendarDefaultView: row.calendar_default_view,
       fontScale: row.font_scale,
+      conversationSpacing: row.conversation_spacing,
+      todoSpacing: row.todo_spacing,
       language: row.language,
       dayPartBounds: {
         afternoonFrom: row.day_part_afternoon_from,
@@ -83,7 +88,7 @@ function toEntity(row: ProfileRow): ProfileRecord {
 }
 
 const COLUMNS =
-  "id, display_name, memory, onboarding_completed_at, assistant_name, assistant_color, theme, timezone, llm_model, assistant_scope, flat_banner, day_part_afternoon_from, day_part_evening_from, remind_in_channel, remind_by_email, calendar_default_view, font_scale, language, created_at, admins(user_id)";
+  "id, display_name, memory, onboarding_completed_at, assistant_name, assistant_color, theme, timezone, llm_model, assistant_scope, flat_banner, day_part_afternoon_from, day_part_evening_from, remind_in_channel, remind_by_email, calendar_default_view, font_scale, conversation_spacing, todo_spacing, language, created_at, admins(user_id)";
 
 export const userRepository: IUserRepository = {
   async findById(userId, accessToken) {
@@ -118,6 +123,9 @@ export const userRepository: IUserRepository = {
     if (patch.calendarDefaultView !== undefined)
       payload["calendar_default_view"] = patch.calendarDefaultView;
     if (patch.fontScale !== undefined) payload["font_scale"] = patch.fontScale;
+    if (patch.conversationSpacing !== undefined)
+      payload["conversation_spacing"] = patch.conversationSpacing;
+    if (patch.todoSpacing !== undefined) payload["todo_spacing"] = patch.todoSpacing;
     if (patch.language !== undefined) payload["language"] = patch.language;
     if (patch.dayPartBounds !== undefined) {
       payload["day_part_afternoon_from"] = patch.dayPartBounds.afternoonFrom;
