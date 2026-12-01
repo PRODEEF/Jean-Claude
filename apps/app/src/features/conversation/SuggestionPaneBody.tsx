@@ -13,6 +13,7 @@ import { Text } from "@/shared/ui/text";
 import { useDetailPane } from "@/shared/providers/detail-pane";
 import { useSuggestions } from "./hooks/use-suggestions";
 import { ResolvedSuggestionNote, SuggestionCard } from "./SuggestionCard";
+import type { ProposedList } from "@/features/calendar/ProposedLists";
 
 /**
  * Une proposition de l'assistant, dans le volet de droite : la même carte que
@@ -39,7 +40,7 @@ export function SuggestionPaneBody({
    * Place la carte d'une proposition datée (liste, rendez-vous récurrent,
    * rendez-vous) dans « Calendrier – Todo », à partir de sa date.
    */
-  placeInTodo?: (card: ReactNode, startsAt: string) => ReactNode;
+  placeInTodo?: (card: ReactNode, startsAt: string, lists?: ProposedList[]) => ReactNode;
 }) {
   const { pending, resolved, resolve } = useSuggestions(conversationId);
   const pane = useDetailPane();
@@ -53,10 +54,12 @@ export function SuggestionPaneBody({
     return <ResolvedSuggestionNote suggestion={suggestion} />;
   }
 
-  const card = (
+  const lists = proposedLists(suggestion);
+  const renderCard = (actionsOnly: boolean) => (
     <View>
       <SuggestionCard
         flat
+        actionsOnly={actionsOnly}
         suggestion={suggestion}
         pendingAction={
           resolve.isPending && resolve.variables?.id === suggestion.id
@@ -86,13 +89,39 @@ export function SuggestionPaneBody({
       />
     </View>
   );
+  const card = renderCard(false);
 
   const startsAt = proposedDueAt(suggestion);
-  if (startsAt !== null && placeInTodo) return <>{placeInTodo(card, startsAt)}</>;
+  if (startsAt !== null && placeInTodo) {
+    return (
+      <>{lists ? placeInTodo(renderCard(true), startsAt, lists) : placeInTodo(card, startsAt)}</>
+    );
+  }
   if (suggestion.kind === "create_task_list" && placeInLists) {
     return <>{placeInLists(card, startsAt)}</>;
   }
   return card;
+}
+
+/**
+ * Les listes datées d'une todoliste proposée, telles qu'elles s'écriront dans la Todo.
+ * `undefined` pour les autres propositions, ou si une liste n'a pas de date : la carte
+ * reste alors au-dessus des jours.
+ */
+function proposedLists(suggestion: Suggestion): ProposedList[] | undefined {
+  if (suggestion.kind !== "create_task_list") return undefined;
+  const proposed = createTaskListsPayloadSchema.safeParse(suggestion.payload);
+  if (!proposed.success) return undefined;
+  const lists: ProposedList[] = [];
+  for (const list of proposed.data.lists) {
+    if (list.dueAt === null) return undefined;
+    lists.push({
+      title: list.title,
+      dueAt: list.dueAt,
+      items: list.items.map((item) => item.title),
+    });
+  }
+  return lists;
 }
 
 /** Les propositions dont la validation ouvre le volet sur ce qu'elles ont créé. */
