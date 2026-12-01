@@ -114,6 +114,8 @@ export type AppSidebarProps = {
   rail?: boolean;
   /** Rouvre la barre depuis la bande. */
   onExpand?: () => void;
+  /** La barre complète est ouverte à côté de la bande : le premier bouton la referme. */
+  railExpanded?: boolean;
 };
 
 /** Mails, calendrier puis listes : l'ordre de l'en-tête de la barre. */
@@ -137,6 +139,7 @@ export function AppSidebar({
   onCollapse,
   rail = false,
   onExpand,
+  railExpanded = false,
 }: AppSidebarProps) {
   const { displayName, initials } = useCurrentUser();
   const { signOut } = useAuth();
@@ -318,8 +321,9 @@ export function AppSidebar({
         <View className="flex-1 items-center gap-1 py-3">
           <RailButton
             icon={PanelLeft}
-            label="Afficher la navigation"
-            onPress={() => onExpand?.()}
+            label={railExpanded ? "Masquer la navigation" : "Afficher la navigation"}
+            active={railExpanded}
+            onPress={() => (railExpanded ? onCollapse?.() : onExpand?.())}
           />
           <RailButton
             icon={Search}

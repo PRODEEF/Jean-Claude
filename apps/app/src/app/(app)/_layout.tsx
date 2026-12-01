@@ -67,6 +67,16 @@ export default function AppLayout() {
       <View className="flex-1 flex-row">
         {/* Le tiroir ne reçoit pas `onResize` : superposé au contenu et refermé
             à la première navigation, il n'a pas de largeur à négocier. */}
+        {/* Sur ordinateur, la bande d'icônes reste toujours à gauche ; un appui
+            ouvre à côté d'elle la barre complète (Yann, 1er décembre). */}
+        {docked ? (
+          <AppSidebar
+            rail
+            railExpanded={visible}
+            onExpand={() => setPreference(true)}
+            onCollapse={() => setPreference(false)}
+          />
+        ) : null}
         {docked && visible ? (
           <AppSidebar
             width={sidebarWidth}
@@ -74,9 +84,6 @@ export default function AppLayout() {
             onCollapse={() => setPreference(false)}
           />
         ) : null}
-        {/* Repliée sur ordinateur, la barre reste en bande d'icônes : on ne
-            perd ni la navigation ni les sections, qui rouvrent la barre. */}
-        {docked && !visible ? <AppSidebar rail onExpand={() => setPreference(true)} /> : null}
         <SidebarChromeProvider collapsed={!visible && !docked}>
           {/* Le volet de droite n'existe que sur grand écran : sur téléphone, il
              deviendra une page à part, et en attendant l'écran garde son geste. */}
