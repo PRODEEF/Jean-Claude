@@ -79,6 +79,7 @@ export default function AppLayout() {
         ) : null}
         {docked && visible ? (
           <AppSidebar
+            besideRail
             width={sidebarWidth}
             onResize={setSidebarWidth}
             onCollapse={() => setPreference(false)}
