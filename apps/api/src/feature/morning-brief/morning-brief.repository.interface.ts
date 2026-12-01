@@ -28,4 +28,9 @@ export interface IMorningBriefRepository {
   /** Ce qui est prévu entre `from` et `to` : rendez-vous et listes datées, séries dépliées, faits compris. */
   agendaOf(userId: string, from: Date, to: Date): Promise<BriefItem[]>;
   postInChannel(userId: string, content: string): Promise<void>;
+  /**
+   * Vrai si le canal garde des messages de Jean-Claude non lus, écrits avant
+   * `before` (le début du jour local) : la personne n'a pas lu ceux de la veille.
+   */
+  hasUnreadBefore(userId: string, before: Date): Promise<boolean>;
 }

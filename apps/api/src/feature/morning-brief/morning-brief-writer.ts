@@ -8,10 +8,13 @@ export type BriefAudience = {
   memory: string | null;
 };
 
+/** La charge du moment : ce qui est prévu, et les tâches qui restent dans les listes. */
+export type BriefLoad = { items: number; openTasks: number };
+
 /** Écrit l'introduction d'un point ; lève une erreur quand il n'a rien de sûr. */
 export type BriefWriter = (
   audience: BriefAudience,
-  itemCount: number,
+  load: BriefLoad,
   kind?: BriefKind,
 ) => Promise<string>;
 
@@ -51,8 +54,17 @@ function systemPrompt(audience: BriefAudience, kind: BriefKind): string {
   ].join("\n");
 }
 
-function userPrompt(audience: BriefAudience, itemCount: number): string {
-  const lines = [itemCount <= 2 ? "La journée est plutôt légère." : "La journée est bien remplie."];
+/** Au-delà, on peut dire qu'il y a « pas mal de travail » même avec peu de listes. */
+const HEAVY_OPEN_TASKS = 8;
+
+function userPrompt(audience: BriefAudience, load: BriefLoad): string {
+  const heavy = load.items > 2 || load.openTasks >= HEAVY_OPEN_TASKS;
+  const lines = [heavy ? "La journée est bien remplie." : "La journée est plutôt légère."];
+  // Un ordre de grandeur, jamais une liste : la phrase ne doit citer aucune tâche.
+  if (load.openTasks > 0)
+    lines.push(
+      `Il reste ${load.openTasks} tâche${load.openTasks > 1 ? "s" : ""} à cocher dans ses listes.`,
+    );
   const memory = audience.memory?.trim();
   if (memory)
     lines.push("", `Ce que tu sais de la personne :\n${memory.slice(0, MAX_MEMORY_CHARS)}`);
@@ -83,12 +95,12 @@ export function createBriefWriter(
   llm: LlmProvider,
   timeoutMs: number = DEFAULT_TIMEOUT_MS,
 ): BriefWriter {
-  return async (audience, itemCount, kind = "morning") => {
+  return async (audience, load, kind = "morning") => {
     const ask = async (): Promise<string> => {
       let text = "";
       const stream = llm.stream({
         system: systemPrompt(audience, kind),
-        messages: [{ role: "user", content: userPrompt(audience, itemCount) }],
+        messages: [{ role: "user", content: userPrompt(audience, load) }],
       });
       for await (const chunk of stream) {
         if (chunk.type === "text") text += chunk.text;
