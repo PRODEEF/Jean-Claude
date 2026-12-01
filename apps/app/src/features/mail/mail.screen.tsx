@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Pressable, ScrollView, View, type GestureResponderEvent } from "react-native";
 import {
   Archive,
@@ -53,19 +53,24 @@ import { ColumnResizer, FOLDERS_RANGE, LIST_RANGE, useColumnWidths } from "./Mai
 import { MailCompose } from "./MailCompose";
 import { MailSettings } from "./MailSettings";
 import { loadMailDraft, type SavedDraft } from "./use-mail-draft";
+import { useMailPreview, type MailPreview } from "./use-mail-preview";
 import { CAN_DOWNLOAD, downloadFile } from "./download-file";
 import { MailFolderTree, type MailView } from "./MailFolderTree";
 import {
-  useAllMailFolders,
+  useMailUnseen,
   useMailAccounts,
   useMailFolders,
   useMailInbox,
   useMailMessage,
   useMailMessages,
   useMoveMail,
+  useRestoreMails,
   useSetMailFlag,
   useSetMailSeen,
+  useTrashMails,
   type MailListParams,
+  type MailTarget,
+  type TrashedMail,
 } from "./use-mail";
 
 /**
@@ -169,6 +174,23 @@ function Mailbox({ accounts }: { accounts: MailAccount[] }) {
   // où il a été lu, et une autre vue en ouvrirait un autre mail.
   const current = opened?.viewKey === key ? opened : null;
 
+  // Mails sélectionnés (Maj + clic, Ctrl ou Cmd + clic), liés à leur vue comme le
+  // mail ouvert. `anchor` est le point de départ d'une plage au Maj + clic.
+  const [picking, setPicking] = useState<{
+    viewKey: string;
+    keys: string[];
+    anchor: string | null;
+  } | null>(null);
+  const picked = picking?.viewKey === key ? picking.keys : [];
+  const anchor = picking?.viewKey === key ? picking.anchor : null;
+  // Le dernier lot jeté, le temps de proposer « Annuler ».
+  const [undo, setUndo] = useState<{ id: number; trashed: TrashedMail[] } | null>(null);
+  useEffect(() => {
+    if (!undo) return;
+    const timer = setTimeout(() => setUndo(null), UNDO_MS);
+    return () => clearTimeout(timer);
+  }, [undo]);
+
   const all = useMailInbox(view.kind === "all", params);
   const single = useMailMessages(
     view.kind === "folder" ? view.accountId : "",
@@ -186,18 +208,18 @@ function Mailbox({ accounts }: { accounts: MailAccount[] }) {
     current?.uid ?? null,
   );
 
-  const folderQueries = useAllMailFolders(accounts);
-  const allUnseen = folderQueries.reduce(
-    (total, query) =>
-      total + (query.data?.find((folder) => folder.path === INBOX_PATH)?.unseen ?? 0),
-    0,
-  );
+  const allUnseen = useMailUnseen();
+  const [preview, setPreview] = useMailPreview();
 
   const activeFolders = useMailFolders(view.kind === "folder" ? view.accountId : (first?.id ?? ""));
   const title =
     view.kind === "all"
       ? "Tous les comptes"
       : (activeFolders.data?.find((folder) => folder.path === view.folder)?.name ?? "Mails");
+
+  const folderOfView = view.kind === "folder" ? view.folder : INBOX_PATH;
+  // Dans la corbeille, « Supprimer » n'a pas encore de sens : la seconde corbeille viendra.
+  const inTrashView = view.kind === "folder" && title === "Corbeille";
 
   const addressOf = (accountId: string) =>
     accounts.find((account) => account.id === accountId)?.address ?? "";
@@ -240,6 +262,8 @@ function Mailbox({ accounts }: { accounts: MailAccount[] }) {
   const settingsPane = (
     <MailSettings
       accounts={accounts}
+      preview={preview}
+      onPreviewChange={setPreview}
       onClose={() => {
         setSettingsOpen(false);
         if (!expanded) setStage("folders");
@@ -255,6 +279,15 @@ function Mailbox({ accounts }: { accounts: MailAccount[] }) {
       error={list.isError ? list.error : null}
       unreachable={unreachable.map(addressOf)}
       selected={current ? { accountId: current.accountId, uid: current.uid } : null}
+      picked={picked}
+      onClearPicked={() => setPicking(null)}
+      onDeletePicked={inTrashView ? undefined : () => trashTargets()}
+      undo={undo ? { count: undo.trashed.length, lost: lostCount(undo.trashed) } : null}
+      onUndo={() => {
+        if (!undo) return;
+        restore.mutate(undo.trashed);
+        setUndo(null);
+      }}
       search={search}
       onSearch={setSearch}
       unseenOnly={unseenOnly}
@@ -263,14 +296,37 @@ function Mailbox({ accounts }: { accounts: MailAccount[] }) {
       hasMore={messages.length >= limit}
       onMore={() => setMore({ scope, limit: Math.min(limit + MAIL_PAGE_SIZE, MAIL_MAX_LIMIT) })}
       showAccount={view.kind === "all"}
+      preview={preview}
       addressOf={addressOf}
       onRefresh={() => void list.refetch()}
       refreshing={list.isFetching}
-      onSelect={(next) => {
+      onSelect={(next, mode) => {
+        const nextKey = mailKey(next);
+        if (mode === "toggle") {
+          // Le mail ouvert fait partie de la sélection de départ : Ctrl + clic l'y ajoute.
+          const start =
+            picked.length > 0 ? picked : current ? [`${current.accountId}:${current.uid}`] : [];
+          const keys = start.includes(nextKey)
+            ? start.filter((entry) => entry !== nextKey)
+            : [...start, nextKey];
+          setPicking({ viewKey: key, keys, anchor: nextKey });
+          return;
+        }
+        if (mode === "range") {
+          const from =
+            anchor ?? (current ? `${current.accountId}:${current.uid}` : null) ?? nextKey;
+          const order = messages.map(mailKey);
+          const [a, b] = [order.indexOf(from), order.indexOf(nextKey)].sort((x, y) => x - y);
+          const keys =
+            a === undefined || b === undefined || a < 0 ? [nextKey] : order.slice(a, b + 1);
+          setPicking({ viewKey: key, keys, anchor: from });
+          return;
+        }
+        setPicking({ viewKey: key, keys: [], anchor: nextKey });
         setOpened({
           viewKey: key,
           accountId: next.accountId,
-          folder: view.kind === "folder" ? view.folder : INBOX_PATH,
+          folder: folderOfView,
           uid: next.uid,
         });
         setStage("message");
@@ -278,6 +334,49 @@ function Mailbox({ accounts }: { accounts: MailAccount[] }) {
       onShowFolders={expanded ? undefined : () => setStage("folders")}
     />
   );
+
+  const trash = useTrashMails();
+  const restore = useRestoreMails();
+  // Ce que vise « Supprimer » : la sélection s'il y en a une, sinon le mail ouvert.
+  const targets: MailTarget[] =
+    picked.length > 0
+      ? messages
+          .filter((entry) => picked.includes(mailKey(entry)))
+          .map((entry) => ({ accountId: entry.accountId, folder: folderOfView, uid: entry.uid }))
+      : current
+        ? [{ accountId: current.accountId, folder: current.folder, uid: current.uid }]
+        : [];
+  // Sans confirmation : la corbeille garde tout, et « Annuler » suit chaque geste.
+  const trashTargets = () => {
+    if (targets.length === 0 || inTrashView) return;
+    const batch = targets;
+    if (
+      current &&
+      batch.some((entry) => entry.uid === current.uid && entry.accountId === current.accountId)
+    ) {
+      setOpened(null);
+      if (!expanded) setStage("list");
+    }
+    setPicking(null);
+    trash.mutate(batch, { onSuccess: (trashed) => setUndo({ id: Date.now(), trashed }) });
+  };
+
+  // La touche au-dessus d'Entrée (Retour arrière), ou Suppr, jette la sélection.
+  // Jamais pendant une saisie : elle effacerait alors une lettre ET un mail.
+  const trashRef = useRef(trashTargets);
+  trashRef.current = trashTargets;
+  const keyboardActive = !settingsOpen && composing === null;
+  useEffect(() => {
+    if (!keyboardActive || typeof document === "undefined") return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Backspace" && event.key !== "Delete") return;
+      if (isTyping(event.target)) return;
+      event.preventDefault();
+      trashRef.current();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [keyboardActive]);
 
   const setSeen = useSetMailSeen();
   const move = useMoveMail();
@@ -295,21 +394,23 @@ function Mailbox({ accounts }: { accounts: MailAccount[] }) {
       onMove={
         current
           ? (destination) =>
-              move.mutate(
-                {
-                  accountId: current.accountId,
-                  folder: current.folder,
-                  uid: current.uid,
-                  destination,
-                },
-                {
-                  // Le mail a quitté le dossier : on referme sa lecture.
-                  onSuccess: () => {
-                    setOpened(null);
-                    if (!expanded) setStage("list");
-                  },
-                },
-              )
+              destination.to === "trash"
+                ? trashTargets()
+                : move.mutate(
+                    {
+                      accountId: current.accountId,
+                      folder: current.folder,
+                      uid: current.uid,
+                      destination,
+                    },
+                    {
+                      // Le mail a quitté le dossier : on referme sa lecture.
+                      onSuccess: () => {
+                        setOpened(null);
+                        if (!expanded) setStage("list");
+                      },
+                    },
+                  )
           : undefined
       }
       onToggleFlag={
@@ -423,6 +524,11 @@ function ListPane({
   error,
   unreachable,
   selected,
+  picked,
+  onClearPicked,
+  onDeletePicked,
+  undo,
+  onUndo,
   search,
   onSearch,
   unseenOnly,
@@ -431,6 +537,7 @@ function ListPane({
   hasMore,
   onMore,
   showAccount,
+  preview,
   addressOf,
   onRefresh,
   refreshing,
@@ -444,6 +551,14 @@ function ListPane({
   /** Adresses des boîtes qui n'ont pas répondu, dans la vue « Tous les comptes ». */
   unreachable: string[];
   selected: { accountId: string; uid: number } | null;
+  /** Clés `boîte:numéro` des mails sélectionnés. */
+  picked: string[];
+  onClearPicked: () => void;
+  /** Absent là où l'on ne supprime pas (la corbeille). */
+  onDeletePicked: (() => void) | undefined;
+  /** Le dernier lot jeté, et combien ne pourront pas revenir. */
+  undo: { count: number; lost: number } | null;
+  onUndo: () => void;
   search: string;
   onSearch: (value: string) => void;
   unseenOnly: boolean;
@@ -455,11 +570,13 @@ function ListPane({
   onMore: () => void;
   /** Montre la boîte de chaque mail : utile quand plusieurs sont réunies. */
   showAccount: boolean;
+  /** Ce que montre chaque ligne : expéditeur, objet, début du mail. */
+  preview: MailPreview;
   addressOf: (accountId: string) => string;
   onRefresh: () => void;
   /** Une lecture est en cours : le bouton tourne et ne se relance pas. */
   refreshing: boolean;
-  onSelect: (message: MailMessageSummary) => void;
+  onSelect: (message: MailMessageSummary, mode: PickMode) => void;
   /** Absent quand les dossiers sont déjà visibles à côté. */
   onShowFolders: (() => void) | undefined;
 }) {
@@ -545,6 +662,33 @@ function ListPane({
         </Text>
       ) : null}
 
+      {picked.length > 1 ? (
+        <View className="border-border bg-muted/40 flex-row items-center gap-2 border-b px-3 py-1">
+          <Text className="flex-1 text-sm">{`${picked.length} mails sélectionnés`}</Text>
+          {onDeletePicked ? (
+            <Button
+              variant="ghost"
+              size="sm"
+              onPress={onDeletePicked}
+              accessibilityRole="button"
+              accessibilityLabel={`Supprimer les ${picked.length} mails sélectionnés`}
+            >
+              <Icon as={Trash2} className="size-4" />
+              <Text>Supprimer</Text>
+            </Button>
+          ) : null}
+          <Button
+            variant="ghost"
+            size="sm"
+            onPress={onClearPicked}
+            accessibilityRole="button"
+            accessibilityLabel="Tout désélectionner"
+          >
+            <Icon as={X} className="size-4" />
+          </Button>
+        </View>
+      ) : null}
+
       <ScrollView className="flex-1">
         {loading ? (
           <Text className="text-muted-foreground p-3 text-xs">Chargement…</Text>
@@ -570,10 +714,13 @@ function ListPane({
                     key={`${message.accountId}:${message.uid}`}
                     message={message}
                     account={showAccount ? addressOf(message.accountId) : undefined}
+                    preview={preview}
                     active={
-                      selected?.accountId === message.accountId && selected.uid === message.uid
+                      picked.length > 0
+                        ? picked.includes(mailKey(message))
+                        : selected?.accountId === message.accountId && selected.uid === message.uid
                     }
-                    onOpen={() => onSelect(message)}
+                    onOpen={(mode) => onSelect(message, mode)}
                   />
                 ))}
               </View>
@@ -594,6 +741,29 @@ function ListPane({
           </>
         )}
       </ScrollView>
+
+      {undo ? (
+        <View
+          className="border-border bg-card flex-row items-center gap-2 border-t px-3 py-1"
+          accessibilityLiveRegion="polite"
+        >
+          <Text className="flex-1 text-sm">
+            {undo.count > 1 ? `${undo.count} mails mis à la corbeille` : "Mail mis à la corbeille"}
+            {undo.lost > 0 ? ` (${undo.lost} ne pourra pas revenir d'ici)` : ""}
+          </Text>
+          {undo.lost < undo.count ? (
+            <Button
+              variant="ghost"
+              size="sm"
+              onPress={onUndo}
+              accessibilityRole="button"
+              accessibilityLabel="Annuler la suppression"
+            >
+              <Text className="text-primary font-semibold">Annuler</Text>
+            </Button>
+          ) : null}
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -601,22 +771,35 @@ function ListPane({
 function MessageRow({
   message,
   account,
+  preview,
   active,
   onOpen,
 }: {
   message: MailMessageSummary;
+  preview: MailPreview;
   /** Adresse de la boîte, montrée quand plusieurs boîtes sont réunies. */
   account: string | undefined;
   active: boolean;
-  onOpen: () => void;
+  onOpen: (mode: PickMode) => void;
 }) {
   const subject = message.subject || "(sans objet)";
   const sender = message.from || "(expéditeur inconnu)";
+  // La première ligne porte la date et le gras du non-lu : elle prend le premier
+  // élément montré. Les réglages gardent toujours au moins une case cochée.
+  const top = preview.sender ? sender : preview.subject ? subject : message.preview || subject;
+  const showSubject = preview.sender && preview.subject;
+  const showExcerpt = (preview.sender || preview.subject) && preview.excerpt;
 
   return (
     <Pressable
-      onPress={onOpen}
+      onPress={(event) => {
+        const mode = pickMode(event);
+        // Le navigateur surligne le texte au Maj + clic : la sélection de mails n'en est pas une de texte.
+        if (mode !== "open") globalThis.getSelection?.()?.removeAllRanges();
+        onOpen(mode);
+      }}
       accessibilityRole="button"
+      accessibilityState={{ selected: active }}
       accessibilityLabel={`Ouvrir le mail de ${sender} : ${subject}`}
       style={{ minHeight: MIN_TOUCH_TARGET }}
       className={cn(
@@ -624,14 +807,14 @@ function MessageRow({
         active ? "bg-muted" : "active:bg-muted",
       )}
     >
-      <MailAvatar sender={message.from} />
+      {preview.sender ? <MailAvatar sender={message.from} /> : null}
       <View className="min-w-0 flex-1 gap-0.5">
         <View className="flex-row items-center justify-between gap-2">
           <Text
             className={cn("min-w-0 shrink text-sm", message.seen ? "" : "font-semibold")}
             numberOfLines={1}
           >
-            {sender}
+            {top}
           </Text>
           <View className="shrink-0 flex-row items-center gap-1">
             {message.flagged ? <Icon as={Flag} size={12} className="text-destructive" /> : null}
@@ -643,13 +826,15 @@ function MessageRow({
             ) : null}
           </View>
         </View>
-        <Text
-          className={cn("text-sm", message.seen ? "text-muted-foreground" : "font-semibold")}
-          numberOfLines={1}
-        >
-          {subject}
-        </Text>
-        {message.preview ? (
+        {showSubject ? (
+          <Text
+            className={cn("text-sm", message.seen ? "text-muted-foreground" : "font-semibold")}
+            numberOfLines={1}
+          >
+            {subject}
+          </Text>
+        ) : null}
+        {showExcerpt && message.preview ? (
           <Text className="text-muted-foreground text-xs" numberOfLines={1}>
             {message.preview}
           </Text>
@@ -992,4 +1177,45 @@ function ActionButton({
       <Text>{label}</Text>
     </Button>
   );
+}
+
+/** Durée de la barre « Annuler » après une suppression. */
+const UNDO_MS = 8_000;
+
+/** Ce que fait un clic sur un mail : l'ouvrir, l'ajouter à la sélection, ou étendre la plage. */
+type PickMode = "open" | "toggle" | "range";
+
+function mailKey(message: { accountId: string; uid: number }): string {
+  return `${message.accountId}:${message.uid}`;
+}
+
+/** Combien de mails jetés ne se retrouveront pas : leur fournisseur ne dit pas leur nouveau numéro. */
+function lostCount(trashed: TrashedMail[]): number {
+  return trashed.filter((entry) => entry.moved.uid === null).length;
+}
+
+/**
+ * Maj + clic étend la plage, Ctrl ou Cmd + clic ajoute ou retire un mail, comme
+ * dans Outlook et Thunderbird. Sur le web, l'évènement du clic porte les touches
+ * tenues ; au doigt, il n'en porte pas et le mail s'ouvre.
+ */
+function pickMode(event: GestureResponderEvent): PickMode {
+  const held = heldKeys(event) ?? heldKeys(event.nativeEvent);
+  if (held?.shiftKey) return "range";
+  if (held?.metaKey || held?.ctrlKey) return "toggle";
+  return "open";
+}
+
+function heldKeys(
+  source: unknown,
+): { shiftKey: boolean; metaKey: boolean; ctrlKey: boolean } | null {
+  if (typeof source !== "object" || source === null || !("shiftKey" in source)) return null;
+  const read = (name: string) => name in source && Reflect.get(source, name) === true;
+  return { shiftKey: read("shiftKey"), metaKey: read("metaKey"), ctrlKey: read("ctrlKey") };
+}
+
+/** Le clavier sert à écrire : un champ, une zone de texte ou un éditeur a le focus. */
+function isTyping(target: EventTarget | null): boolean {
+  if (typeof HTMLElement === "undefined" || !(target instanceof HTMLElement)) return false;
+  return target.isContentEditable || target.tagName === "INPUT" || target.tagName === "TEXTAREA";
 }

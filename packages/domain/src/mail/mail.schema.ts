@@ -162,6 +162,16 @@ export const moveMailSchema = z.discriminatedUnion("to", [
 export type MoveMail = z.infer<typeof moveMailSchema>;
 
 /**
+ * Où un mail déplacé est arrivé : de quoi le remettre à sa place (« Annuler »).
+ * `uid` est `null` quand le fournisseur ne dit pas le nouvel identifiant.
+ */
+export const movedMailSchema = z.object({
+  folder: z.string(),
+  uid: z.number().int().positive().nullable(),
+});
+export type MovedMail = z.infer<typeof movedMailSchema>;
+
+/**
  * Boîte de réception de toutes les boîtes réunies, les plus récents d'abord.
  * Une boîte qui ne répond pas n'empêche pas de lire les autres : elle est
  * signalée à part.

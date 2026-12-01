@@ -5,6 +5,7 @@ import type {
   MailInbox,
   MailMessage,
   MailMessageSummary,
+  MovedMail,
   SendMail,
 } from "@jc/domain";
 import { INBOX_PATH, MAIL_ATTACHMENT_MAX_BYTES, MAX_MAIL_ACCOUNTS } from "@jc/domain";
@@ -227,7 +228,7 @@ export class MailService {
     uid: number,
     destination: MailboxDestination,
     accessToken: string,
-  ): Promise<void> {
+  ): Promise<MovedMail> {
     const credentials = this.credentialsOf(await this.accountOf(userId, accountId, accessToken));
     let outcome;
     try {
@@ -246,6 +247,7 @@ export class MailService {
     if (outcome === "already-there") {
       throw httpError(400, "Ce mail est déjà dans ce dossier.");
     }
+    return outcome;
   }
 
   /** Pose ou retire le drapeau d'un mail. */
