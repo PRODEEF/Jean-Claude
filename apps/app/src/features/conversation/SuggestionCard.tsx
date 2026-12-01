@@ -73,6 +73,10 @@ export type SuggestionAcceptInput = {
   bugReportContext?: { platform: FeedbackPlatform; screen: string };
 };
 
+/** Hauteur visible de Valider et Ignorer ; la zone d'appui garde `MIN_TOUCH_TARGET`. */
+const ACTION_HEIGHT = 32;
+const ACTION_HIT_SLOP = (MIN_TOUCH_TARGET - ACTION_HEIGHT) / 2;
+
 export type SuggestionCardProps = {
   suggestion: Suggestion;
   onAccept: (input?: SuggestionAcceptInput) => void;
@@ -152,6 +156,7 @@ export function SuggestionCard({
     <View style={styles.actions}>
       <Pressable
         onPress={accept}
+        hitSlop={ACTION_HIT_SLOP}
         disabled={isPending || emptied}
         accessibilityRole="button"
         accessibilityLabel={preview.acceptLabel}
@@ -177,6 +182,7 @@ export function SuggestionCard({
 
       <Pressable
         onPress={onDismiss}
+        hitSlop={ACTION_HIT_SLOP}
         disabled={isPending}
         accessibilityRole="button"
         accessibilityLabel="Ignorer la proposition"
@@ -1297,10 +1303,12 @@ const styles = StyleSheet.create({
   noteCheck: { marginTop: 3 },
   noteLabel: { fontFamily: FONT_FAMILY, fontSize: fontSize.md, lineHeight: 22, flexShrink: 1 },
   actions: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
+  // 32 pt à l'œil (Yann, 1er décembre : « un peu gros ») ; `hitSlop` rend au doigt les
+  // 44 pt de `MIN_TOUCH_TARGET`.
   action: {
-    minHeight: MIN_TOUCH_TARGET,
+    minHeight: ACTION_HEIGHT,
     justifyContent: "center",
-    paddingHorizontal: spacing.lg,
+    paddingHorizontal: spacing.md,
     borderRadius: radius.md,
   },
   secondary: { borderWidth: 1 },
