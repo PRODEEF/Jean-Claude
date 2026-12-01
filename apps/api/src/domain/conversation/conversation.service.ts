@@ -906,7 +906,11 @@ export class ConversationService {
       // réponse. Un second tour la lui donne, la consigne n'ayant pas suffi.
       if (text.length === 0 && needsWrittenAnswer(conversation.kind, toolCalls)) {
         const writtenByServer =
-          askForListContent(toolCalls) ?? answerExistingLists(toolCalls, todo.lists);
+          askForListContent(toolCalls) ??
+          answerExistingLists(
+            toolCalls.map((toolCall) => withCorrectedDueDates(toolCall, now, context.timezone)),
+            todo.lists,
+          );
 
         if (writtenByServer !== null) {
           text = writtenByServer;
@@ -1015,19 +1019,22 @@ export class ConversationService {
           const corrected = withCorrectedEventsStartsAt(
             withCorrectedRecurringEventStartsAt(
               withCorrectedRescheduleDueDate(
-                withCorrectedDueDates(
-                  withListIdOfTasks(
-                    withVerifiedTaskIds(
-                      withoutExistingLists(
+                // Les dates d'abord : une liste du même titre à un autre moment
+                // n'est pas un doublon (Yann, 1er décembre : « PRO » à 11h30 après
+                // « PRO » à 10h était écartée).
+                withoutExistingLists(
+                  withCorrectedDueDates(
+                    withListIdOfTasks(
+                      withVerifiedTaskIds(
                         withVerifiedFolders(toolCall, todo.filing?.folders ?? []),
                         todo.lists,
                       ),
                       todo.lists,
                     ),
-                    todo.lists,
+                    now,
+                    context.timezone,
                   ),
-                  now,
-                  context.timezone,
+                  todo.lists,
                 ),
                 now,
                 context.timezone,
@@ -2492,11 +2499,21 @@ function withVerifiedTaskIds(toolCall: LlmToolCall, lists: TaskListWithTasks[]):
   return { ...toolCall, input: { ...toolCall.input, items: verified } };
 }
 
-/** Une liste proposée porte-t-elle le titre d'une liste déjà née du fil ? */
+/**
+ * Une liste proposée est-elle une liste déjà née du fil ? Même titre, et — quand la
+ * proposition porte une échéance — même échéance : « PRO » demain à 11h30 n'est pas
+ * « PRO » demain à 10h, c'est une seconde liste du même nom.
+ */
 function isExistingList(entry: unknown, existing: TaskListWithTasks[]): boolean {
-  const title =
-    typeof entry === "object" && entry !== null && "title" in entry ? entry.title : null;
-  return typeof title === "string" && existing.some((list) => sameName(list.title, title));
+  if (typeof entry !== "object" || entry === null) return false;
+  const title = "title" in entry ? entry.title : null;
+  if (typeof title !== "string") return false;
+  const dueAt = "dueAt" in entry && typeof entry.dueAt === "string" ? Date.parse(entry.dueAt) : NaN;
+  return existing.some(
+    (list) =>
+      sameName(list.title, title) &&
+      (Number.isNaN(dueAt) || (list.dueAt !== null && Date.parse(list.dueAt) === dueAt)),
+  );
 }
 
 /**
@@ -3116,11 +3133,12 @@ function describeTaskListRules(decided: Suggestion[]): string[] {
     "de doublon, ni séparation en plusieurs listes, même si une ligne paraît",
     "incomplète, en double ou mal orthographiée. Le titre qu'il donne (« titre PRO »)",
     "est le titre de la liste ; sans titre, prends son sujet en un ou deux mots. S'il",
-    "existe déjà, ce jour-là, une liste du même titre, ajoute-y les lignes",
-    "(`suggest_task_list_items`) plutôt que d'en créer une seconde. Après l'appel, une",
-    "phrase courte au plus. Cette règle l'emporte sur toutes celles qui suivent, sauf",
-    "une : un jour donné sans heure ni moment, où tu demandes l'heure comme indiqué",
-    "plus bas.",
+    "existe déjà, le même jour à la même heure, une liste du même titre, ajoute-y les",
+    "lignes (`suggest_task_list_items`) ; à une autre heure, c'est une nouvelle liste.",
+    "Après l'appel, une phrase courte au plus, sans jamais commenter la forme de ce",
+    "qu'il a écrit (orthographe, ligne incomplète, doublon) : ce sont ses mots. Cette",
+    "règle l'emporte sur toutes celles qui suivent, sauf une : un jour donné sans heure",
+    "ni moment, où tu demandes l'heure comme indiqué plus bas.",
     "",
     "Si l'utilisateur demande explicitement de transformer l'échange en",
     "todoliste, ne le décris pas en texte : appelle `suggest_task_list` tout",
