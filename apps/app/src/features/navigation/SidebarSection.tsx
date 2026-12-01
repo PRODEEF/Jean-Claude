@@ -94,9 +94,7 @@ export function SectionLabel({
           size="sm"
           onPress={collapse.onToggle}
           onLongPress={
-            menu
-              ? (event) => openMenu(event.nativeEvent.pageX, event.nativeEvent.pageY)
-              : undefined
+            menu ? (event) => openMenu(event.nativeEvent.pageX, event.nativeEvent.pageY) : undefined
           }
           {...(menu ? contextMenuProps(openMenu) : {})}
           hitSlop={4}
@@ -105,7 +103,10 @@ export function SectionLabel({
           className="h-auto min-w-0 flex-1 justify-start gap-1.5 px-2 py-1"
         >
           {icon ? <Icon as={icon} size={14} className="shrink-0 text-muted-foreground" /> : null}
-          <Text className="min-w-0 shrink text-xs font-medium text-muted-foreground" numberOfLines={1}>
+          <Text
+            className="min-w-0 shrink text-xs font-medium text-muted-foreground"
+            numberOfLines={1}
+          >
             {children}
           </Text>
           <Icon
@@ -182,9 +183,24 @@ const SECTION_STORAGE_PREFIX = "jc.sidebar-section.";
  * repliée. Mémorisé sur l'appareil, comme le choix de navigation : c'est une
  * préférence d'affichage, sans valeur d'un appareil à l'autre.
  */
+/**
+ * La bande d'icônes et la barre complète sont montées ensemble : une section
+ * dépliée depuis l'une doit l'être aussi dans l'autre.
+ */
+const sectionListeners = new Map<string, Set<(open: boolean) => void>>();
+
 export function useSectionOpen(section: string): [boolean, () => void] {
   const [open, setOpen] = useState(true);
   const key = `${SECTION_STORAGE_PREFIX}${section}`;
+
+  useEffect(() => {
+    const listeners = sectionListeners.get(key) ?? new Set<(open: boolean) => void>();
+    sectionListeners.set(key, listeners);
+    listeners.add(setOpen);
+    return () => {
+      listeners.delete(setOpen);
+    };
+  }, [key]);
 
   useEffect(() => {
     AsyncStorage.getItem(key)
@@ -197,7 +213,7 @@ export function useSectionOpen(section: string): [boolean, () => void] {
 
   const toggle = () => {
     const next = !open;
-    setOpen(next);
+    for (const listener of sectionListeners.get(key) ?? [setOpen]) listener(next);
     AsyncStorage.setItem(key, next ? "open" : "closed").catch(() => undefined);
   };
 
