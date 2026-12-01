@@ -5,6 +5,7 @@ import { startOfDay } from "@jc/domain";
 import { EventDetailDialog } from "@/features/calendar/EventDetailDialog";
 import { EventFormDialog, type EventDialogTarget } from "@/features/calendar/EventFormDialog";
 import { TodoView } from "@/features/calendar/TodoView";
+import type { TodoProposal } from "@/features/calendar/ProposedLists";
 import { usePaneViewportHeight } from "./pane-viewport";
 
 /** Hauteur minimale : en deçà, le volet ne montrerait pas même un jour. */
@@ -19,7 +20,15 @@ const BODY_PADDING = 24;
  *
  * `above` : ce qui se pose au-dessus des jours — la carte d'une proposition à valider.
  */
-export function TodoPaneBody({ from, above }: { from: Date; above?: ReactNode }) {
+export function TodoPaneBody({
+  from,
+  above,
+  proposal,
+}: {
+  from: Date;
+  above?: ReactNode;
+  proposal?: TodoProposal;
+}) {
   const viewport = usePaneViewportHeight();
   const [detail, setDetail] = useState<CalendarEntry | null>(null);
   const [editing, setEditing] = useState<EventDialogTarget | null>(null);
@@ -33,6 +42,7 @@ export function TodoPaneBody({ from, above }: { from: Date; above?: ReactNode })
         focusDay={from}
         onOpenEvent={setDetail}
         {...(above ? { above } : {})}
+        {...(proposal ? { proposal } : {})}
       />
       <EventDetailDialog
         event={detail}

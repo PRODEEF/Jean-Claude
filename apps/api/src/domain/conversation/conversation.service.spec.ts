@@ -941,6 +941,23 @@ describe("ConversationService", () => {
       expect(system).toContain("conversation dédiée");
     });
 
+    it("demande au modèle de proposer tout de suite une liste dictée, recopiée telle quelle", async () => {
+      const llm = makeLlm();
+      const repo = makeRepository({
+        findById: jest.fn().mockResolvedValue(makeConversation({ kind: "assistant" })),
+      });
+
+      await drain(makeService(repo, llm), {
+        content: "Ajoute à demain 10h, titre PRO : appeler Patrick",
+        inputMode: "text",
+        attachmentIds: [],
+      });
+
+      const system = lastRequest(llm).system ?? "";
+      expect(system).toContain("DEMANDE DIRECTE");
+      expect(system).toContain("sans poser aucune question");
+    });
+
     it("donne l'heure exacte au modèle et lui interdit de dire qu'il ne la connaît pas", async () => {
       const llm = makeLlm();
       const repo = makeRepository({

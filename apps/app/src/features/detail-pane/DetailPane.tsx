@@ -29,6 +29,12 @@ const PANE_MIN_WIDTH = 360;
  * (Yann, 30 novembre), le volet recouvre presque toute la fenêtre.
  */
 const PANE_EDGE_MARGIN = 48;
+/**
+ * Largeur que le centre garde quand le volet le pousse. Plus étroit, le volet passe
+ * par-dessus : la conversation était cachée sous le volet alors qu'un grand blanc
+ * restait à gauche (Yann, 1er décembre).
+ */
+const CENTER_MIN_WIDTH = 440;
 /** Listes passées montrées d'emblée dans le volet, comme dans « Mes listes » au milieu. */
 const PANE_PAST_SLICE = 10;
 /**
@@ -46,7 +52,7 @@ const ANCHOR_MARGIN = 16;
 /**
  * Volet de droite. Rien à l'écran tant qu'aucun contenu n'est choisi.
  */
-export function DetailPane() {
+export function DetailPane({ regionWidth }: { regionWidth: number }) {
   const { content, close, width, setWidth, expanded, setExpanded } = useDetailPane();
   const { width: windowWidth } = useWindowDimensions();
   // Le défilement du volet : la liste visée s'y amène elle-même, comme dans « Mes listes ».
@@ -83,19 +89,22 @@ export function DetailPane() {
   // Recouvrant le centre, le volet peut être tiré presque jusqu'au bord gauche de la fenêtre.
   const maxWidth = Math.max(PANE_MIN_WIDTH, windowWidth - PANE_EDGE_MARGIN);
   const paneWidth = Math.min(maxWidth, Math.max(PANE_MIN_WIDTH, width));
+  // Tant que le centre garde une largeur lisible, le volet le pousse ; au-delà, il le recouvre.
+  const pushes = regionWidth === 0 || paneWidth <= regionWidth - CENTER_MIN_WIDTH;
 
   return (
     <View
       className="border-border bg-background border-l"
       // Agrandi, le volet prend toute la place laissée par la barre latérale :
       // la largeur choisie à la main est gardée pour quand il se réduit.
-      // Réduit, le volet se pose par-dessus le centre au lieu de le comprimer : agrandi à la
-      // main, il recouvre le calendrier ou la conversation, qui gardent leur largeur
-      // (Yann, 30 novembre).
+      // Réduit, le volet pousse le centre tant que celui-ci reste lisible ; tiré plus large
+      // (Yann, 30 novembre : sans plafond), il passe par-dessus.
       style={
         expanded
           ? { flex: 1 }
-          : { position: "absolute", top: 0, bottom: 0, right: 0, width: paneWidth, zIndex: 20 }
+          : pushes
+            ? { width: paneWidth, flexShrink: 0 }
+            : { position: "absolute", top: 0, bottom: 0, right: 0, width: paneWidth, zIndex: 20 }
       }
       accessibilityLabel="Détail"
     >
@@ -281,7 +290,14 @@ function PaneBody({
         )}
         // Une proposition datée se lit dans « Calendrier – Todo », à sa date : c'est
         // là qu'on la retrouvera (Yann, 26 novembre).
-        placeInTodo={(card, startsAt) => <TodoPaneBody from={new Date(startsAt)} above={card} />}
+        // Une todoliste proposée s'y écrit à sa place, ligne à ligne (Yann, 1er décembre).
+        placeInTodo={(card, startsAt, lists) =>
+          lists ? (
+            <TodoPaneBody from={new Date(startsAt)} proposal={{ lists, card }} />
+          ) : (
+            <TodoPaneBody from={new Date(startsAt)} above={card} />
+          )
+        }
       />
     );
   }

@@ -87,6 +87,11 @@ export type SuggestionCardProps = {
    * page elle-même, un cadre de plus l'enfermerait dans une boîte dans la boîte.
    */
   flat?: boolean;
+  /**
+   * Seulement Valider et Ignorer : la liste proposée est déjà écrite dans la Todo du
+   * volet, la répéter dessous en ferait deux (Yann, 1er décembre).
+   */
+  actionsOnly?: boolean;
 };
 
 /**
@@ -102,6 +107,7 @@ export function SuggestionCard({
   onDismiss,
   pendingAction,
   flat = false,
+  actionsOnly = false,
 }: SuggestionCardProps) {
   const { palette } = useTheme();
   const isPending = pendingAction !== null;
@@ -184,6 +190,8 @@ export function SuggestionCard({
       </Pressable>
     </View>
   );
+
+  if (actionsOnly) return actions;
 
   return (
     <View

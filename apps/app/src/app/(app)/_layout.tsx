@@ -89,25 +89,26 @@ export default function AppLayout() {
           {/* Le volet de droite n'existe que sur grand écran : sur téléphone, il
              deviendra une page à part, et en attendant l'écran garde son geste. */}
           <DetailPaneProvider available={expanded}>
-            <CenterColumn>
-              <Slot />
-              {/* Même coin que dans la barre ouverte (`p-3`). Le titre du
+            <PaneRegion>
+              <CenterColumn>
+                <Slot />
+                {/* Même coin que dans la barre ouverte (`p-3`). Le titre du
                 bandeau commence à droite de ce bouton, pas en dessous. */}
-              {!visible && !docked ? (
-                <View className="absolute left-3 top-3 z-10">
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    onPress={() => setPreference(true)}
-                    accessibilityLabel="Afficher la navigation"
-                    className="bg-background"
-                  >
-                    <Icon as={PanelLeft} size={18} className="text-muted-foreground" />
-                  </Button>
-                </View>
-              ) : null}
-            </CenterColumn>
-            <DetailPane />
+                {!visible && !docked ? (
+                  <View className="absolute left-3 top-3 z-10">
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      onPress={() => setPreference(true)}
+                      accessibilityLabel="Afficher la navigation"
+                      className="bg-background"
+                    >
+                      <Icon as={PanelLeft} size={18} className="text-muted-foreground" />
+                    </Button>
+                  </View>
+                ) : null}
+              </CenterColumn>
+            </PaneRegion>
           </DetailPaneProvider>
         </SidebarChromeProvider>
       </View>
@@ -151,6 +152,23 @@ export default function AppLayout() {
  * Colonne du milieu. Elle s'efface quand le volet de droite est agrandi, mais
  * reste montée : l'écran dessous garde son état (défilement, saisie en cours).
  */
+/**
+ * Le centre et le volet de droite, mesurés ensemble : le volet sait ainsi s'il
+ * peut pousser le centre ou s'il doit le recouvrir.
+ */
+function PaneRegion({ children }: { children: ReactNode }) {
+  const [regionWidth, setRegionWidth] = useState(0);
+  return (
+    <View
+      className="min-h-0 flex-1 flex-row"
+      onLayout={(event) => setRegionWidth(event.nativeEvent.layout.width)}
+    >
+      {children}
+      <DetailPane regionWidth={regionWidth} />
+    </View>
+  );
+}
+
 function CenterColumn({ children }: { children: ReactNode }) {
   const { expanded } = useDetailPane();
   return (
