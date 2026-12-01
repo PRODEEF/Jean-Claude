@@ -5517,6 +5517,44 @@ describe("ConversationService", () => {
       jest.restoreAllMocks();
     });
 
+    it("garde une liste du même titre proposée à un autre moment", async () => {
+      jest.spyOn(console, "warn").mockImplementation(() => undefined);
+      const suggestions = makeRecordingSuggestions([]);
+      const existing = makeTaskList({ title: "PRO", dueAt: "2030-01-02T09:00:00.000Z" });
+      const later: LlmToolCall = {
+        id: "call-2",
+        name: "suggest_task_list",
+        input: {
+          message: "Je pose la liste PRO à 11h30 ?",
+          lists: [
+            {
+              title: "PRO",
+              kind: "todo",
+              dueAt: "2030-01-02T10:30:00.000Z",
+              items: [{ title: "SPORTEED : faire un retour UX UI" }],
+            },
+          ],
+        },
+      };
+
+      await drain(
+        makeService(
+          makeRepository(),
+          makeLlm(["Voilà."], [later]),
+          suggestions,
+          makeFolderRepository(),
+          makeUserRepository(),
+          makeCalendarRepository(),
+          makeTaskRepository([existing]),
+        ),
+        { content: "celle-ci à 11h30, PRO", inputMode: "text", attachmentIds: [] },
+      );
+
+      // Yann, 1er décembre : la seconde « PRO » était écartée comme un doublon.
+      expect(proposedTitles(suggestions)).toEqual(["PRO"]);
+      jest.restoreAllMocks();
+    });
+
     it("demande quoi changer quand le modèle repropose, sans un mot, des listes qui existent déjà", async () => {
       jest.spyOn(console, "warn").mockImplementation(() => undefined);
       const repo = makeRepository();
