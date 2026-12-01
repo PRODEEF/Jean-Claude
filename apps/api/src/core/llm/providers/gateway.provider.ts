@@ -113,9 +113,16 @@ class GatewayProvider implements LlmProvider {
       });
 
       let text = "";
-      for await (const delta of result.textStream) {
-        text += delta;
-        yield { type: "text", text: delta };
+      // Le flux complet plutôt que le seul texte : il annonce un appel d'outil dès son
+      // début, bien avant que son contenu soit complet (Yann, 1er décembre : « rien
+      // n'est instantané »).
+      for await (const part of result.fullStream) {
+        if (part.type === "text-delta") {
+          text += part.text;
+          yield { type: "text", text: part.text };
+        } else if (part.type === "tool-input-start") {
+          yield { type: "tool_call_start", name: part.toolName };
+        }
       }
 
       // Les appels d'outils ne sont complets qu'une fois le flux terminé : on

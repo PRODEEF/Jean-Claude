@@ -141,6 +141,9 @@ export function ConversationThread({
     setDraft((current) => (current.length > 0 ? current : content));
   }, []);
 
+  // Rempli plus bas, une fois le volet connu : le flux l'appelle dès que Jean-Claude
+  // commence une proposition (Yann, 1er décembre : « rien n'est instantané »).
+  const proposing = useRef<() => void>(() => undefined);
   const {
     messages,
     loadOlder,
@@ -152,7 +155,9 @@ export function ConversationThread({
     switchAside,
     streamingText,
     pendingUserText,
-  } = useConversationThread(conversationId, goToDedicatedConversation, restoreDraft);
+  } = useConversationThread(conversationId, goToDedicatedConversation, restoreDraft, () =>
+    proposing.current(),
+  );
   const olderCursor = messages.data?.nextCursor ?? null;
   const { pending, resolved, resolve, loaded: suggestionsLoaded } = useSuggestions(conversationId);
   const pane = useDetailPane();
@@ -163,6 +168,18 @@ export function ConversationThread({
   // rouvrir d'office une proposition laissée de côté.
   const knownPending = useRef<Set<string> | null>(null);
   const { available: paneAvailable, open: openPane, close: closePane } = pane;
+  proposing.current = () => {
+    if (paneAvailable) openPane({ kind: "proposing", conversationId });
+  };
+  // Le tour fini sans carte (proposition écartée), « Jean-Claude écrit… » ne doit pas
+  // rester affiché : la carte, quand elle arrive, a remplacé ce volet entre-temps.
+  useEffect(() => {
+    if (send.isPending) return;
+    if (pane.content?.kind !== "proposing" || pane.content.conversationId !== conversationId)
+      return;
+    const timer = setTimeout(closePane, PROPOSING_GRACE_MS);
+    return () => clearTimeout(timer);
+  }, [send.isPending, pane.content, conversationId, closePane]);
 
   // Le volet ne garde pas la proposition d'un fil que l'on quitte : elle
   // n'aurait plus de contexte à côté.
@@ -171,7 +188,11 @@ export function ConversationThread({
   useEffect(
     () => () => {
       const shown = paneContent.current;
-      if (shown?.kind === "suggestion" && shown.conversationId === conversationId) closePane();
+      if (
+        (shown?.kind === "suggestion" || shown?.kind === "proposing") &&
+        shown.conversationId === conversationId
+      )
+        closePane();
     },
     [conversationId, closePane],
   );
@@ -665,3 +686,6 @@ const styles = StyleSheet.create({
     marginTop: spacing.sm,
   },
 });
+
+/** Temps laissé à la carte pour arriver après la fin du tour, avant de refermer le volet. */
+const PROPOSING_GRACE_MS = 2_500;

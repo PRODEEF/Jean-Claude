@@ -58,6 +58,8 @@ export function useConversationThread(
    * dupliquerait.
    */
   onLostBeforeSending?: (content: string) => void,
+  /** Jean-Claude commence à préparer une proposition : l'écran peut ouvrir la Todo. */
+  onProposing?: () => void,
 ) {
   const queryClient = useQueryClient();
 
@@ -207,6 +209,8 @@ export function useConversationThread(
             // à l'instant où la persistée la remplace, sans clignotement.
             setPendingUserText(null);
             stored = true;
+          } else if (event.type === "proposing") {
+            onProposing?.();
           } else if (event.type === "text") {
             streamed = true;
             setStreamingText((current) => (current ?? "") + event.text);

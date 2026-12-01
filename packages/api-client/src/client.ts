@@ -706,7 +706,8 @@ export class JeanClaudeClient {
     init: RequestOptions,
   ): AsyncGenerator<MessageStreamEvent> {
     for await (const block of this.http.stream(path, init)) {
-      yield parseEvent(block);
+      const event = parseEvent(block);
+      if (event) yield event;
     }
   }
 }
@@ -719,11 +720,25 @@ export class JeanClaudeClient {
  * `ZodError` est un pavé JSON, et c'est lui qui s'affichait jusqu'ici sous le
  * fil. Le détail reste consultable, la phrase rendue est lisible.
  */
-function parseEvent(block: string): MessageStreamEvent {
+function parseEvent(block: string): MessageStreamEvent | null {
   try {
-    return messageStreamEventSchema.parse(JSON.parse(block));
+    const raw: unknown = JSON.parse(block);
+    // Un événement d'un type que ce client ne connaît pas (serveur plus récent qu'une
+    // page restée ouverte) est ignoré : le tour continue avec ceux qu'il connaît.
+    if (isUnknownEventType(raw)) return null;
+    return messageStreamEventSchema.parse(raw);
   } catch (error) {
     console.warn("Événement de flux illisible :", error instanceof Error ? error.message : error);
     throw new ApiError(502, "La réponse a été interrompue avant la fin.");
   }
+}
+
+/** Les types d'événements que ce client sait lire. */
+const KNOWN_EVENT_TYPES: ReadonlySet<string> = new Set<string>(
+  messageStreamEventSchema.options.map((option) => option.shape.type.value),
+);
+
+function isUnknownEventType(raw: unknown): boolean {
+  if (typeof raw !== "object" || raw === null || !("type" in raw)) return false;
+  return typeof raw.type === "string" && !KNOWN_EVENT_TYPES.has(raw.type);
 }
