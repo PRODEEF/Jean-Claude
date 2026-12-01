@@ -51,7 +51,7 @@ function makeMailbox(overrides: Partial<IMailbox> = {}): IMailbox {
     readMessage: jest.fn().mockResolvedValue(null),
     setSeen: jest.fn().mockResolvedValue(undefined),
     getAttachment: jest.fn().mockResolvedValue(null),
-    move: jest.fn().mockResolvedValue("moved"),
+    move: jest.fn().mockResolvedValue({ folder: "Trash", uid: 41 }),
     setFlagged: jest.fn().mockResolvedValue(undefined),
     send: jest.fn().mockResolvedValue(undefined),
     ...overrides,
@@ -364,8 +364,10 @@ describe("MailService", () => {
       const service = new MailService(makeRepository(), mailbox, KEY);
       const account = await service.connect("u1", OVH, "token");
 
-      await service.move("u1", account.id, "INBOX", 7, "trash", "token");
+      const moved = await service.move("u1", account.id, "INBOX", 7, "trash", "token");
 
+      // De quoi remettre le mail à sa place (« Annuler »).
+      expect(moved).toEqual({ folder: "Trash", uid: 41 });
       expect(mailbox.move).toHaveBeenCalledWith(
         expect.objectContaining({ address: "yann@exemple.fr" }),
         "INBOX",
