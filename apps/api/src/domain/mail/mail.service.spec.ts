@@ -3,7 +3,7 @@ import type { MailAccount } from "@jc/domain";
 import type { IMailbox, MailboxSummary } from "../../core/mail/mailbox.js";
 import { decryptSecret } from "../../core/mail/secret-box.js";
 import type { IMailRepository, StoredMailAccount } from "./mail.repository.interface.js";
-import { MailService } from "./mail.service.js";
+import { connectFailureMessage, MailService } from "./mail.service.js";
 
 const KEY = randomBytes(32).toString("base64");
 
@@ -635,5 +635,38 @@ describe("MailService", () => {
       expect(error).toMatchObject({ status: 502 });
       expect(String((error as Error).message)).not.toContain("secret123");
     });
+  });
+});
+
+describe("connectFailureMessage", () => {
+  const authFailure = Object.assign(new Error("AUTHENTICATE failed"), {
+    authenticationFailed: true,
+  });
+
+  it("dit à un compte Gmail de créer un mot de passe d'application", () => {
+    expect(connectFailureMessage(authFailure, "imap.gmail.com")).toContain(
+      "Mots de passe des applications",
+    );
+  });
+
+  it("dit à un compte Hotmail que Microsoft refuse les mots de passe", () => {
+    expect(connectFailureMessage(authFailure, "outlook.office365.com")).toContain("Microsoft");
+  });
+
+  it("dit à un compte Infomaniak d'utiliser un mot de passe d'application du Manager", () => {
+    expect(connectFailureMessage(authFailure, "mail.infomaniak.com")).toContain("Manager");
+  });
+
+  it("distingue un serveur injoignable d'un mot de passe refusé", () => {
+    const down = Object.assign(new Error("getaddrinfo ENOTFOUND"), { code: "ENOTFOUND" });
+    expect(connectFailureMessage(down, "ssl0.ovh.net")).toBe(
+      "Le serveur ssl0.ovh.net ne répond pas. Vérifiez son nom, ou réessayez dans un instant.",
+    );
+  });
+
+  it("garde le message général pour une erreur qu'il ne sait pas lire", () => {
+    expect(connectFailureMessage(new Error("bizarre"), "ssl0.ovh.net")).toContain(
+      "Connexion refusée",
+    );
   });
 });
