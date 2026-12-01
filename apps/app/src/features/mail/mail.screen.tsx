@@ -265,6 +265,7 @@ function Mailbox({ accounts }: { accounts: MailAccount[] }) {
       showAccount={view.kind === "all"}
       addressOf={addressOf}
       onRefresh={() => void list.refetch()}
+      refreshing={list.isFetching}
       onSelect={(next) => {
         setOpened({
           viewKey: key,
@@ -432,6 +433,7 @@ function ListPane({
   showAccount,
   addressOf,
   onRefresh,
+  refreshing,
   onSelect,
   onShowFolders,
 }: {
@@ -455,6 +457,8 @@ function ListPane({
   showAccount: boolean;
   addressOf: (accountId: string) => string;
   onRefresh: () => void;
+  /** Une lecture est en cours : le bouton tourne et ne se relance pas. */
+  refreshing: boolean;
   onSelect: (message: MailMessageSummary) => void;
   /** Absent quand les dossiers sont déjà visibles à côté. */
   onShowFolders: (() => void) | undefined;
@@ -496,14 +500,18 @@ function ListPane({
           >
             <Icon as={searching ? X : Search} className="size-4" />
           </Button>
+          {/* Le bouton tourne tant que la lecture dure : immobile, on ne savait pas s'il
+              travaillait (Yann, 30 novembre : « ne tourne pas, dark pattern »). */}
           <Button
             variant="ghost"
             size="sm"
             onPress={onRefresh}
+            disabled={refreshing}
             accessibilityRole="button"
-            accessibilityLabel="Actualiser les mails"
+            accessibilityLabel={refreshing ? "Actualisation en cours" : "Actualiser les mails"}
+            accessibilityState={{ busy: refreshing }}
           >
-            <Icon as={RefreshCw} className="size-4" />
+            <Icon as={RefreshCw} className={refreshing ? "size-4 animate-spin" : "size-4"} />
           </Button>
         </View>
       </View>
