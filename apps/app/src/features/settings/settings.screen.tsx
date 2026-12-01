@@ -12,6 +12,7 @@ import {
 import { ASSISTANT_ACCENTS, DEFAULT_ACCENT, MIN_TOUCH_TARGET, softenAccent } from "@jc/design";
 import {
   AFTERNOON_FROM_CHOICES,
+  MORNING_BRIEF_HOUR_CHOICES,
   ASSISTANT_MODELS,
   DEFAULT_DAY_PART_BOUNDS,
   EVENING_FROM_CHOICES,
@@ -187,6 +188,12 @@ export function SettingsScreen() {
   const assistantName = draftName ?? savedName;
   const trimmedName = assistantName.trim();
   const canSaveName = trimmedName.length > 0 && trimmedName !== savedName;
+
+  const [draftCity, setDraftCity] = useState<string | null>(null);
+  const savedCity = profile?.preferences.city ?? "";
+  const city = draftCity ?? savedCity;
+  const trimmedCity = city.trim();
+  const canSaveCity = trimmedCity !== savedCity;
 
   const theme = profile?.preferences.theme ?? "system";
   const accent = profile?.preferences.assistantColor ?? DEFAULT_ACCENT;
@@ -467,6 +474,44 @@ export function SettingsScreen() {
         </Section>
 
         <Section title="Ma journée">
+          <SettingRow
+            label="Point du matin à"
+            hint="L'heure où Jean-Claude vous écrit ce qui est prévu aujourd'hui. 8h par défaut."
+            wide
+          >
+            <Select
+              value={String(profile?.preferences.morningBriefHour ?? 8)}
+              options={MORNING_BRIEF_HOUR_CHOICES.map((hour) => ({
+                value: String(hour),
+                label: `${hour}h`,
+              }))}
+              onChange={(hour) => updateProfile.mutate({ morningBriefHour: Number(hour) })}
+              placeholder="Choisir une heure"
+              disabled={updateProfile.isPending}
+              accessibilityLabel="Heure du point du matin"
+            />
+          </SettingRow>
+
+          <SettingRow
+            label="Ville"
+            hint="Pour la météo du point du matin, bientôt. Vous pouvez aussi la dire à Jean-Claude."
+            wide
+          >
+            <SaveableInput
+              value={city}
+              onChangeText={setDraftCity}
+              canSave={canSaveCity}
+              saving={updateProfile.isPending}
+              // Vider le champ efface la ville.
+              onSave={() => updateProfile.mutate({ city: trimmedCity === "" ? null : trimmedCity })}
+              placeholder="Lyon"
+              maxLength={80}
+              autoComplete="postal-address-locality"
+              textContentType="addressCity"
+              accessibilityLabel="Ville"
+            />
+          </SettingRow>
+
           <SettingRow
             label="L'après-midi commence à"
             hint="Avant, c'est le matin. Sert à ranger vos listes dans le calendrier."

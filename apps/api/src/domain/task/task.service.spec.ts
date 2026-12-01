@@ -142,6 +142,8 @@ function makeProfile(overrides: Partial<ProfileRecord> = {}): ProfileRecord {
       fontScale: "normal",
       conversationSpacing: "normal",
       todoSpacing: "normal",
+      morningBriefHour: 8,
+      city: null,
       language: "fr",
       timezone: "Europe/Paris",
       llmModel: null,

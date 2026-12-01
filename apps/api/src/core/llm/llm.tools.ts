@@ -1084,7 +1084,7 @@ export const SUGGEST_DELETE_ITEM: LlmTool = {
 /**
  * Régler l'outil à la place de l'utilisateur, sur sa demande (§12.1).
  *
- * Liste fermée de réglages cosmétiques ou de confort. Ni le modèle de langage,
+ * Tout ce que proposent les Réglages, sauf ce qui suit. Ni le modèle de langage,
  * ni le périmètre de l'assistant, ni le fuseau, ni le compte : l'assistant ne
  * règle pas ce qui borne son propre pouvoir.
  */
@@ -1094,7 +1094,8 @@ export const SUGGEST_UPDATE_SETTINGS: LlmTool = {
     "À appeler quand l'utilisateur demande explicitement de changer un réglage de " +
     "l'application : thème clair ou sombre, couleur ou nom de l'assistant, vue sur " +
     "laquelle le calendrier s'ouvre, rappels dans le canal ou par e-mail, heures où " +
-    "l'après-midi et le soir commencent. Les réglages actuels sont donnés dans la " +
+    "l'après-midi et le soir commencent, heure du point du matin, ville, taille du " +
+    "texte, espacement des lignes, bandeau neutre ou coloré, langue. Les réglages actuels sont donnés dans la " +
     "consigne : ne propose pas ce qui est déjà ainsi. Ne change jamais autre chose : " +
     "ni le modèle, ni les capacités de l'assistant, ni le compte — dis que cela se " +
     "règle dans les Réglages. Jamais de ta propre initiative.",
@@ -1144,6 +1145,31 @@ export const SUGGEST_UPDATE_SETTINGS: LlmTool = {
           eveningFrom: { type: "integer", description: "Début du soir, de 17 à 22." },
         },
         required: ["afternoonFrom", "eveningFrom"],
+      },
+      morningBriefHour: {
+        type: "integer",
+        description: "Heure du point du matin, de 5 à 11 (heure locale).",
+      },
+      city: {
+        type: "string",
+        description: "Ville de l'utilisateur, telle qu'il l'écrit, 80 caractères au plus.",
+      },
+      conversationSpacing: {
+        type: "string",
+        enum: ["tiny", "small", "normal", "large", "xlarge"],
+        description:
+          "Espacement des lignes de la conversation : très petit, petit, normal, grand, très grand.",
+      },
+      todoSpacing: {
+        type: "string",
+        enum: ["tiny", "small", "normal", "large", "xlarge"],
+        description:
+          "Espacement des lignes de la Todo du calendrier : très petit, petit, normal, grand, très grand.",
+      },
+      flatBanner: {
+        type: "boolean",
+        description:
+          "Bandeau du haut sur fond neutre (vrai) ou teinté de la couleur de l'assistant (faux).",
       },
     },
     required: ["message"],

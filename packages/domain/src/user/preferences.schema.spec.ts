@@ -164,6 +164,22 @@ describe("updateSettingsPayloadSchema", () => {
     });
   });
 
+  it("laisse proposer l'heure du point du matin, la ville et les espacements", () => {
+    expect(
+      updateSettingsPayloadSchema.parse({
+        morningBriefHour: 7,
+        city: " Lyon ",
+        todoSpacing: "small",
+        flatBanner: false,
+      }),
+    ).toEqual({ morningBriefHour: 7, city: "Lyon", todoSpacing: "small", flatBanner: false });
+  });
+
+  it("refuse un point du matin avant 5 h ou à midi", () => {
+    expect(updateSettingsPayloadSchema.safeParse({ morningBriefHour: 4 }).success).toBe(false);
+    expect(updateSettingsPayloadSchema.safeParse({ morningBriefHour: 12 }).success).toBe(false);
+  });
+
   it("refuse une proposition qui ne change rien", () => {
     expect(updateSettingsPayloadSchema.safeParse({}).success).toBe(false);
   });

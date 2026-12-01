@@ -10,6 +10,8 @@ export type BriefRecipient = {
   memory: string | null;
   /** Limites « Après-midi » et « Soir » de ses Réglages : elles règlent l'heure des deux derniers points. */
   bounds: DayPartBounds;
+  /** Heure locale du point du matin, choisie dans ses Réglages. */
+  morningHour: number;
 };
 
 /**
