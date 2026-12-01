@@ -148,7 +148,7 @@ export const mailRoutes = new Hono<AuthEnv>()
       const { accountId, uid } = c.req.valid("param");
       const { folder } = c.req.valid("query");
       const move = c.req.valid("json");
-      await service.move(
+      const moved = await service.move(
         user.id,
         accountId,
         folder,
@@ -156,7 +156,7 @@ export const mailRoutes = new Hono<AuthEnv>()
         move.to === "folder" ? { folder: move.folder } : move.to,
         user.accessToken,
       );
-      return c.body(null, 204);
+      return c.json(moved);
     },
   )
 

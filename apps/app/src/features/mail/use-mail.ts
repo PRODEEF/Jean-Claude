@@ -5,13 +5,15 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import type {
-  ConnectMailAccount,
-  MailAccount,
-  MailInbox,
-  MailMessageSummary,
-  MoveMail,
-  SendMailInput,
+import {
+  INBOX_PATH,
+  type ConnectMailAccount,
+  type MailAccount,
+  type MailInbox,
+  type MailMessageSummary,
+  type MoveMail,
+  type MovedMail,
+  type SendMailInput,
 } from "@jc/domain";
 import { api } from "@/shared/lib/api";
 
@@ -65,6 +67,21 @@ export function useAllMailFolders(accounts: MailAccount[]) {
       refetchInterval: REFRESH_MS,
     })),
   });
+}
+
+/**
+ * Non lus des boîtes de réception, toutes boîtes comprises : la pastille de
+ * « Tous les comptes » et celle de l'entrée « Mails » de la barre latérale
+ * (Yann, 30 novembre). Même cache que l'écran Mails : aucun appel de plus quand
+ * il est ouvert.
+ */
+export function useMailUnseen(): number {
+  const accounts = useMailAccounts().data ?? [];
+  return useAllMailFolders(accounts).reduce(
+    (total, query) =>
+      total + (query.data?.find((folder) => folder.path === INBOX_PATH)?.unseen ?? 0),
+    0,
+  );
 }
 
 export function useMailMessages(
@@ -156,6 +173,63 @@ export function useMoveMail() {
       destination: MoveMail;
     }) => api.mail.move(input.accountId, input.uid, input.destination, input.folder),
     onMutate: (input) => hideMessage(queryClient, input.accountId, input.uid),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ["mail"] }),
+  });
+}
+
+/** Un mail à jeter : sa boîte, son dossier et son numéro dans ce dossier. */
+export type MailTarget = { accountId: string; folder: string; uid: number };
+
+/** Un mail jeté, et ce qu'il faut pour le remettre à sa place. */
+export type TrashedMail = { target: MailTarget; moved: MovedMail };
+
+/**
+ * Met plusieurs mails à la corbeille d'un geste (Yann, 30 novembre). Ils
+ * quittent la liste tout de suite ; les boîtes sont appelées l'une après
+ * l'autre, une connexion à la fois, pour ne pas dépasser ce que tolère un
+ * fournisseur. Rend ce qui a été jeté, pour « Annuler ».
+ */
+export function useTrashMails() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async (targets: MailTarget[]): Promise<TrashedMail[]> => {
+      const trashed: TrashedMail[] = [];
+      for (const target of targets) {
+        const moved = await api.mail.move(
+          target.accountId,
+          target.uid,
+          { to: "trash" },
+          target.folder,
+        );
+        trashed.push({ target, moved });
+      }
+      return trashed;
+    },
+    onMutate: (targets) => {
+      for (const target of targets) hideMessage(queryClient, target.accountId, target.uid);
+    },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ["mail"] }),
+  });
+}
+
+/** « Annuler » : remet les mails jetés dans leur dossier d'origine. */
+export function useRestoreMails() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async (trashed: TrashedMail[]) => {
+      for (const { target, moved } of trashed) {
+        // Sans le nouveau numéro, le mail ne se retrouve pas : il reste à la corbeille.
+        if (moved.uid === null) continue;
+        await api.mail.move(
+          target.accountId,
+          moved.uid,
+          { to: "folder", folder: target.folder },
+          moved.folder,
+        );
+      }
+    },
     onSettled: () => queryClient.invalidateQueries({ queryKey: ["mail"] }),
   });
 }
