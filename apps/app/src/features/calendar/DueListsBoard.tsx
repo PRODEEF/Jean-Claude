@@ -31,6 +31,7 @@ import { Icon } from "@/shared/ui/icon";
 import { Text } from "@/shared/ui/text";
 import { EventFormDialog, type EventDialogTarget } from "./EventFormDialog";
 import { useListDragHandle, useMomentDropZone, type DayDrag } from "./lib/list-drag";
+import { ProposedLists, type TodoProposal } from "./ProposedLists";
 
 /** Heure proposée à un événement créé sur « Journée » puis rendu précis : 9 h. */
 const DEFAULT_CREATE_MINUTE = 9 * 60;
@@ -63,6 +64,8 @@ export type DueListsBoardProps = {
    */
   events: CalendarEntry[];
   onOpenEvent: (event: CalendarEntry) => void;
+  /** Une proposition de Jean-Claude, écrite à sa place en attendant d'être validée. */
+  proposal?: TodoProposal | undefined;
 };
 
 /**
@@ -74,7 +77,7 @@ export type DueListsBoardProps = {
  * rendez-vous s'y rangent aussi, au moment de leur heure : une journée chargée
  * de rendez-vous est une journée chargée.
  */
-export function DueListsBoard({ days, lists, events, onOpenEvent }: DueListsBoardProps) {
+export function DueListsBoard({ days, lists, events, onOpenEvent, proposal }: DueListsBoardProps) {
   const today = new Date();
   const [listTarget, setListTarget] = useState<TaskListTarget | null>(null);
   const [eventTarget, setEventTarget] = useState<EventDialogTarget | null>(null);
@@ -312,6 +315,20 @@ export function DueListsBoard({ days, lists, events, onOpenEvent }: DueListsBoar
                     />
                   );
                 })}
+                {(() => {
+                  // La proposition s'écrit dans le jour et le moment où elle tombera ;
+                  // la carte de validation suit la première de ses listes.
+                  const proposed = (proposal?.lists ?? []).filter(
+                    (entry) =>
+                      isSameDay(new Date(entry.dueAt), day) &&
+                      momentOf({ dueAt: entry.dueAt, dueAllDay: false }, bounds) ===
+                        group.moment.key,
+                  );
+                  if (!proposal || proposed.length === 0) return null;
+                  const first = proposal.lists[0];
+                  const holdsCard = first !== undefined && proposed.includes(first);
+                  return <ProposedLists lists={proposed} card={holdsCard ? proposal.card : null} />;
+                })()}
                 {/* Vide, le moment ne montre qu'une case et « … » : rien à ajouter « à la
                     suite » de rien. Rempli, la ligne propose d'ajouter une tâche principale. */}
                 <QuickAddRow

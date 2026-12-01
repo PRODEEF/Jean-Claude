@@ -40,6 +40,7 @@ import { useSpacingFactor } from "@/shared/hooks/use-spacing";
 import { TaskRowHeightProvider } from "@/shared/ui/task-list-card";
 import { TASK_ROW_HEIGHT } from "@/shared/lib/tasks";
 import { DueListsBoard, dayGap } from "./DueListsBoard";
+import type { TodoProposal } from "./ProposedLists";
 import { useCalendarEvents, useListOccurrences } from "./hooks/use-calendar-events";
 import { rangeOf } from "./lib/range";
 
@@ -71,11 +72,13 @@ export const TodoView = forwardRef<
     focusDay?: Date;
     /** Posé au-dessus des jours : la carte d'une proposition à valider. */
     above?: ReactNode;
+    /** Une todoliste proposée, écrite à sa place dans le jour (la carte la suit). */
+    proposal?: TodoProposal;
     /** Colonne de contenu : le calendrier borne la largeur, le volet remplit la sienne. */
     columnStyle?: StyleProp<ViewStyle>;
   }
 >(function TodoView(
-  { initialMonth, anchor, onMonthChange, onOpenEvent, focusDay, above, columnStyle },
+  { initialMonth, anchor, onMonthChange, onOpenEvent, focusDay, above, proposal, columnStyle },
   ref,
 ) {
   const scroll = useRef<ScrollView>(null);
@@ -309,6 +312,7 @@ export const TodoView = forwardRef<
                   lists={allDatedLists}
                   events={standaloneEvents}
                   onOpenEvent={onOpenEvent}
+                  proposal={proposal}
                 />
               </View>
             );
