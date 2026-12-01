@@ -194,6 +194,11 @@ export const messageStreamEventSchema = z.discriminatedUnion("type", [
   /** Un fragment de la réponse en cours. */
   z.object({ type: z.literal("text"), text: z.string() }),
   /**
+   * Jean-Claude commence à préparer une proposition (liste, rendez-vous) : l'app peut
+   * ouvrir la Todo tout de suite, la carte suit à la fin du tour.
+   */
+  z.object({ type: z.literal("proposing") }),
+  /**
    * La réponse complète, persistée. Clôt le flux.
    *
    * C'est aussi par elle qu'arrive une proposition de bascule (A.10) : le

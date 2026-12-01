@@ -876,22 +876,37 @@ export class ConversationService {
     // premier appel, une fois coupé, avalerait toute la relance.
     const retryLeak = createTrailingLeakFilter(KNOWN_TOOL_NAMES);
 
+    // Où part le temps d'un tour (Yann, 1er décembre : « c'est très très long ») :
+    // premier mot, début de la proposition, fin, et taille de la consigne.
+    const timing = { start: Date.now(), firstText: 0, proposing: 0, inputTokens: 0 };
+    let announced = false;
+
     try {
       for await (const chunk of this.llm.stream(request)) {
         if (chunk.type === "text") {
+          if (timing.firstText === 0) timing.firstText = Date.now();
           const head = textLeak ? textLeak.push(chunk.text) : chunk.text;
           const visible = trailingLeak.push(titleBlock ? titleBlock.push(head) : head);
           if (visible.length > 0) {
             text += visible;
             yield { type: "text", text: visible };
           }
+        } else if (chunk.type === "tool_call_start") {
+          // Une proposition se prépare : l'app ouvre déjà la Todo, la carte suivra.
+          if (!announced && PROPOSING_TOOL_NAMES.has(chunk.name)) {
+            announced = true;
+            timing.proposing = Date.now();
+            yield { type: "proposing" };
+          }
         } else if (chunk.type === "tool_call") {
           toolCalls.push(chunk.toolCall);
         } else if (chunk.type === "done") {
           provider = chunk.response.provider;
           model = chunk.response.model;
+          timing.inputTokens = chunk.response.usage.inputTokens;
         }
       }
+      logger.info(SCOPE, describeTiming(timing, Date.now()));
 
       const head = textLeak?.flush() ?? "";
       const settled = titleBlock ? titleBlock.push(head) + titleBlock.flush() : head;
@@ -3135,7 +3150,9 @@ function describeTaskListRules(decided: Suggestion[]): string[] {
     "est le titre de la liste ; sans titre, prends son sujet en un ou deux mots. S'il",
     "existe déjà, le même jour à la même heure, une liste du même titre, ajoute-y les",
     "lignes (`suggest_task_list_items`) ; à une autre heure, c'est une nouvelle liste.",
-    "Après l'appel, une phrase courte au plus, sans jamais commenter la forme de ce",
+    // Sans aucun mot, le serveur relance le modèle pour une phrase : l'attente doublait.
+    "Écris toujours, avec l'appel, UNE phrase courte (« Je te la pose demain à 10h ? »),",
+    "jamais plus, sans jamais commenter la forme de ce",
     "qu'il a écrit (orthographe, ligne incomplète, doublon) : ce sont ses mots. Cette",
     "règle l'emporte sur toutes celles qui suivent, sauf une : un jour donné sans heure",
     "ni moment, où tu demandes l'heure comme indiqué plus bas.",
@@ -4022,4 +4039,25 @@ function describeFolders(folders: FolderTreeNode[], path = ""): string[] {
     const label = path ? `${path} > ${folder.name}` : folder.name;
     return [`- ${label} (${folder.id})`, ...describeFolders(folder.children, label)];
   });
+}
+
+/** Les outils dont l'appel annonce une proposition à poser dans la Todo. */
+const PROPOSING_TOOL_NAMES = new Set([
+  SUGGEST_TASK_LIST.name,
+  SUGGEST_TASK_LIST_ITEMS.name,
+  SUGGEST_EVENTS.name,
+  SUGGEST_RECURRING_EVENT.name,
+]);
+
+/** Une ligne de journal par tour : où part le temps, et la taille de la consigne. */
+function describeTiming(
+  timing: { start: number; firstText: number; proposing: number; inputTokens: number },
+  end: number,
+): string {
+  const since = (instant: number) =>
+    instant === 0 ? "—" : `${((instant - timing.start) / 1000).toFixed(1)} s`;
+  return (
+    `Tour : premier mot ${since(timing.firstText)}, proposition ${since(timing.proposing)}, ` +
+    `fin ${since(end)}, consigne ${timing.inputTokens} jetons.`
+  );
 }

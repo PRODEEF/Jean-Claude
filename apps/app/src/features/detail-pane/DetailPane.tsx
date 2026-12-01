@@ -261,6 +261,7 @@ function ResizeHandle({
 function PaneTitle({ content }: { content: PaneContent }) {
   if (content.kind === "day") return <>{formatFullDay(content.day)}</>;
   if (content.kind === "suggestion") return <>Proposition de Jean-Claude</>;
+  if (content.kind === "proposing") return <>Jean-Claude écrit…</>;
   if (content.kind === "list" && content.view === "todo") return <>Calendrier – Todo</>;
   // Le titre de la liste est déjà celui de la carte : le volet dit où l'on est,
   // et ce qu'il ouvre, c'est bien « Mes listes » (Yann, 12 novembre).
@@ -274,6 +275,10 @@ function PaneBody({
   content: PaneContent;
   anchorRef: RefObject<View | null>;
 }) {
+  // La carte n'est pas encore là : la Todo s'ouvre déjà, Jean-Claude y écrira.
+  if (content.kind === "proposing") {
+    return <TodoPaneBody from={new Date()} above={<WritingNote />} />;
+  }
   if (content.kind === "suggestion") {
     return (
       <SuggestionPaneBody
@@ -346,7 +351,8 @@ function TodoListPaneBody({
 }
 
 /** Ce que le corps du volet sait montrer : une liste visée, un jour, ou toutes les listes. */
-type ListsContent = Exclude<PaneContent, { kind: "suggestion" }> | { kind: "all" };
+type ListsContent =
+  Exclude<PaneContent, { kind: "suggestion" } | { kind: "proposing" }> | { kind: "all" };
 
 /** Une carte proposée par l'assistant, pas encore créée : elle s'insère à sa date. */
 type Proposal = { card: ReactNode; dueAt: string | null };
@@ -612,4 +618,22 @@ function entriesOf(
     })),
     hiddenPast: 0,
   };
+}
+
+/** « Jean-Claude écrit… », les points qui avancent : quelqu'un est en train de noter. */
+function WritingNote() {
+  const [dots, setDots] = useState(1);
+  useEffect(() => {
+    const timer = setInterval(() => setDots((count) => (count % 3) + 1), 400);
+    return () => clearInterval(timer);
+  }, []);
+  return (
+    <View
+      className="border-primary bg-primary/5 rounded-lg border border-dashed px-3 py-2"
+      accessibilityLiveRegion="polite"
+      accessibilityLabel="Jean-Claude prépare une proposition"
+    >
+      <Text className="text-primary text-sm font-semibold">{`Jean-Claude écrit${".".repeat(dots)}`}</Text>
+    </View>
+  );
 }

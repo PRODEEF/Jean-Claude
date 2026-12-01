@@ -143,6 +143,10 @@ function makeLlm(
         text += chunk;
         yield { type: "text" as const, text: chunk };
       }
+      // Comme le Gateway : le début de l'appel est annoncé avant l'appel complet.
+      for (const toolCall of toolCalls) {
+        yield { type: "tool_call_start" as const, name: toolCall.name };
+      }
       for (const toolCall of toolCalls) {
         yield { type: "tool_call" as const, toolCall };
       }
@@ -956,6 +960,33 @@ describe("ConversationService", () => {
       const system = lastRequest(llm).system ?? "";
       expect(system).toContain("DEMANDE DIRECTE");
       expect(system).toContain("sans poser aucune question");
+    });
+
+    it("annonce une proposition dès que le modèle commence à la préparer", async () => {
+      const llm = makeLlm(
+        ["Je te la pose demain à 10h ?"],
+        [
+          {
+            id: "call-1",
+            name: "suggest_task_list",
+            input: {
+              message: "Je te la pose demain à 10h ?",
+              lists: [{ title: "PRO", kind: "todo", items: [{ title: "Appeler Patrick" }] }],
+            },
+          },
+        ],
+      );
+      const repo = makeRepository({
+        findById: jest.fn().mockResolvedValue(makeConversation({ kind: "assistant" })),
+      });
+
+      const events = await drain(makeService(repo, llm), {
+        content: "Ajoute demain 10h, titre PRO : appeler Patrick",
+        inputMode: "text",
+        attachmentIds: [],
+      });
+
+      expect(events.filter((event) => event.type === "proposing")).toHaveLength(1);
     });
 
     it("donne l'heure exacte au modèle et lui interdit de dire qu'il ne la connaît pas", async () => {
