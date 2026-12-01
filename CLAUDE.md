@@ -63,6 +63,28 @@ main. Catalogue et détail : `.claude/README.md`.
 `api-module` · `app-feature` · `llm-provider` · `supabase-migration` ·
 `ui-decision` · `daily-report`
 
+## Design (refonte UI)
+
+Refonte complète de l'UI, fonctionnalités inchangées. Ces règles s'appliquent à
+tout travail de design, dans Figma comme dans le code. Détail et inventaires :
+`docs/design/`.
+
+- **Stack UI** : Tailwind + shadcn/ui. Reproduire les composants shadcn tels
+  quels (noms, variantes, tokens) avant d'en inventer un.
+- **Police** : Geist partout, **sans uniquement** — jamais Geist Mono ni aucune
+  police mono.
+- **Inspirations** : recent.design (minimalisme), wabi.ai (collaboratif,
+  « sexy »), macro.com (interface pure).
+- **Figma** : composants toujours à jour avec le code ; une page « Screens »
+  où des **sections** regroupent les écrans ; **auto layout partout** ;
+  **full width** (fill) sur les éléments pour que le responsive suive.
+- **Design system** : le mettre à jour en continu — tout nouveau composant ou
+  token créé pour un écran entre dans le design system dans la même passe.
+- **Vocal** : Jean-Claude parle comme une personne (type Jarvis), mais reste
+  une porte d'entrée de la même conversation, pas un mode (§12.3).
+- **Orchestration** : la session principale délègue, les sous-sessions
+  spécialisées travaillent en parallèle.
+
 ## Architecture
 
 `docs/ARCHITECTURE.md` explique les quatre décisions structurantes et **pourquoi**
