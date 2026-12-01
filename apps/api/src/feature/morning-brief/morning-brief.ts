@@ -1,4 +1,8 @@
-import { DEFAULT_DAY_PART_BOUNDS, type DayPartBounds } from "@jc/domain";
+import {
+  DEFAULT_DAY_PART_BOUNDS,
+  DEFAULT_MORNING_BRIEF_HOUR,
+  type DayPartBounds,
+} from "@jc/domain";
 import { calendarDateIn, fromWall, shiftDays, toWall } from "../../core/timezone.js";
 import { describeReminder } from "../reminders/reminder-message.js";
 
@@ -11,11 +15,11 @@ export type BriefKind = "morning" | "afternoon" | "evening";
 export const BRIEF_KINDS: BriefKind[] = ["morning", "afternoon", "evening"];
 
 /**
- * Plage horaire locale où le point du matin peut partir : à partir de 8 h, et
- * jusqu'à midi pour rattraper un passage du planificateur manqué. Passé midi,
- * « bonjour, voici ta journée » n'a plus de sens : on ne l'envoie pas.
+ * Plage horaire locale où le point du matin peut partir : à partir de l'heure
+ * choisie dans les Réglages (8 h par défaut), et jusqu'à midi pour rattraper un
+ * passage du planificateur manqué. Passé midi, « bonjour, voici ta journée » n'a
+ * plus de sens : on ne l'envoie pas.
  */
-export const BRIEF_FROM_HOUR = 8;
 export const BRIEF_UNTIL_HOUR = 12;
 
 /** Dernière heure où le point du soir peut encore partir : passé 23 h, on laisse dormir. */
@@ -46,8 +50,9 @@ export type BriefItem = {
 export function briefWindow(
   kind: BriefKind,
   bounds: DayPartBounds = DEFAULT_DAY_PART_BOUNDS,
+  morningHour: number = DEFAULT_MORNING_BRIEF_HOUR,
 ): { from: number; until: number } {
-  if (kind === "morning") return { from: BRIEF_FROM_HOUR, until: BRIEF_UNTIL_HOUR };
+  if (kind === "morning") return { from: morningHour, until: BRIEF_UNTIL_HOUR };
   if (kind === "afternoon") return { from: bounds.afternoonFrom, until: bounds.eveningFrom };
   return { from: bounds.eveningFrom, until: EVENING_UNTIL_HOUR };
 }
@@ -58,9 +63,10 @@ export function isBriefTime(
   timezone: string,
   kind: BriefKind = "morning",
   bounds: DayPartBounds = DEFAULT_DAY_PART_BOUNDS,
+  morningHour: number = DEFAULT_MORNING_BRIEF_HOUR,
 ): boolean {
   const hour = toWall(now, timezone).getUTCHours();
-  const { from, until } = briefWindow(kind, bounds);
+  const { from, until } = briefWindow(kind, bounds, morningHour);
   return hour >= from && hour < until;
 }
 

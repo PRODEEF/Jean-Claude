@@ -1147,6 +1147,13 @@ const FONT_SCALE_LABELS = {
   large: "grand",
   xlarge: "très grand",
 } as const;
+const SPACING_LABELS = {
+  tiny: "très petit",
+  small: "petit",
+  normal: "normal",
+  large: "grand",
+  xlarge: "très grand",
+} as const;
 const VIEW_LABELS = {
   day: "le jour",
   week: "la semaine",
@@ -1191,6 +1198,27 @@ function settingsLines(settings: UpdateSettingsPayload): PreviewLine[] {
       "dayPartBounds",
       `Après-midi dès ${settings.dayPartBounds.afternoonFrom} h, soir dès ${settings.dayPartBounds.eveningFrom} h`,
     ]);
+  }
+  if (settings.morningBriefHour !== undefined) {
+    lines.push(["morningBriefHour", `Point du matin à ${settings.morningBriefHour} h`]);
+  }
+  if (settings.city !== undefined) {
+    lines.push(["city", settings.city === null ? "Ville effacée" : `Ville : ${settings.city}`]);
+  }
+  if (settings.conversationSpacing !== undefined) {
+    lines.push([
+      "conversationSpacing",
+      `Espacement des lignes de la conversation : ${SPACING_LABELS[settings.conversationSpacing]}`,
+    ]);
+  }
+  if (settings.todoSpacing !== undefined) {
+    lines.push([
+      "todoSpacing",
+      `Espacement des lignes de la Todo : ${SPACING_LABELS[settings.todoSpacing]}`,
+    ]);
+  }
+  if (settings.flatBanner !== undefined) {
+    lines.push(["flatBanner", `Bandeau du haut : ${settings.flatBanner ? "neutre" : "coloré"}`]);
   }
   return lines.map(([key, label]) => ({ key, label, nested: false }));
 }

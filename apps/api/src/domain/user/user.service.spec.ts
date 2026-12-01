@@ -29,6 +29,8 @@ function makeRecord(overrides: Partial<ProfileRecord> = {}): ProfileRecord {
       fontScale: "normal",
       conversationSpacing: "normal",
       todoSpacing: "normal",
+      morningBriefHour: 8,
+      city: null,
       language: "fr",
       scope: {
         morningReminders: true,

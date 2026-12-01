@@ -17,6 +17,7 @@ const YANN: BriefRecipient = {
   assistantName: "Jean-Claude",
   memory: null,
   bounds: { afternoonFrom: 12, eveningFrom: 19 },
+  morningHour: 8,
 };
 
 const KINE: BriefItem = {
