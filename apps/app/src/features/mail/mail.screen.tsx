@@ -54,6 +54,7 @@ import { MailCompose } from "./MailCompose";
 import { MailSettings } from "./MailSettings";
 import { loadMailDraft, type SavedDraft } from "./use-mail-draft";
 import { useMailPreview, type MailPreview } from "./use-mail-preview";
+import { senderAddress, useTrustedSenders } from "./use-trusted-senders";
 import { CAN_DOWNLOAD, downloadFile } from "./download-file";
 import { MailFolderTree, type MailView } from "./MailFolderTree";
 import {
@@ -969,13 +970,15 @@ function formatSize(bytes: number): string {
  */
 function MessageContent({ message, folder }: { message: MailMessage; folder: string }) {
   const [shown, setShown] = useState<string | null>(null);
-  const showImages = shown === `${message.accountId}:${message.uid}`;
+  const [trusted, trust] = useTrustedSenders();
+  const sender = senderAddress(message.from);
+  const showImages = shown === `${message.accountId}:${message.uid}` || trusted.has(sender);
 
   return (
     <>
       {hasRemoteImages(message.html) && !showImages ? (
-        <View className="bg-muted flex-row items-center justify-between gap-2 rounded-md px-3 py-2">
-          <Text className="text-muted-foreground min-w-0 shrink text-xs">
+        <View className="bg-muted flex-row flex-wrap items-center justify-between gap-2 rounded-md px-3 py-2">
+          <Text className="text-muted-foreground min-w-[160px] flex-1 text-xs">
             Les images de ce mail ne sont pas affichées.
           </Text>
           <Button
@@ -987,6 +990,17 @@ function MessageContent({ message, folder }: { message: MailMessage; folder: str
           >
             <Text>Afficher les images</Text>
           </Button>
+          {sender ? (
+            <Button
+              variant="ghost"
+              size="sm"
+              onPress={() => trust(sender)}
+              accessibilityRole="button"
+              accessibilityLabel={`Toujours afficher les images de ${sender}`}
+            >
+              <Text>Toujours pour cet expéditeur</Text>
+            </Button>
+          ) : null}
         </View>
       ) : null}
 
