@@ -115,4 +115,9 @@ export interface LlmProvider {
 export type LlmStreamChunk =
   | { type: "text"; text: string }
   | { type: "tool_call"; toolCall: LlmToolCall }
+  /**
+   * Le modèle commence un appel d'outil : son contenu n'est pas encore complet, mais on
+   * sait déjà ce qu'il prépare (l'app peut ouvrir la Todo sans attendre la fin).
+   */
+  | { type: "tool_call_start"; name: string }
   | { type: "done"; response: LlmCompletionResponse };

@@ -51,7 +51,11 @@ export function SuggestionPaneBody({
   }
 
   if (suggestion.status !== "pending") {
-    return <ResolvedSuggestionNote suggestion={suggestion} />;
+    // Tranchée, la proposition laisse sa note au-dessus de la Todo de son jour : le volet
+    // ne se vide pas (Yann, 1er décembre : « quand c'est ignoré on ne voit plus la todo »).
+    const day = proposedDueAt(suggestion);
+    const note = <ResolvedSuggestionNote suggestion={suggestion} />;
+    return day !== null && placeInTodo ? <>{placeInTodo(note, day)}</> : note;
   }
 
   const lists = proposedLists(suggestion);

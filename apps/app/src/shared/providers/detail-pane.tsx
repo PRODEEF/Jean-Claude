@@ -15,7 +15,9 @@ export type PaneContent =
   // la retrouvera, plutôt que dans « Mes listes ».
   | { kind: "list"; listId: string; occurrenceAt?: string; view?: "todo" }
   // Une proposition de l'assistant, à valider ou ignorer sans quitter le fil.
-  | { kind: "suggestion"; conversationId: string; suggestionId: string };
+  | { kind: "suggestion"; conversationId: string; suggestionId: string }
+  // Jean-Claude prépare une proposition : la Todo s'ouvre avant que la carte n'arrive.
+  | { kind: "proposing"; conversationId: string };
 
 type DetailPaneState = {
   content: PaneContent | null;
