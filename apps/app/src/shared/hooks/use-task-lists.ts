@@ -75,6 +75,35 @@ function withPatch<T extends object>(target: T, patch: object): T {
   return next;
 }
 
+/**
+ * La liste telle qu'elle s'affiche le temps que le serveur la crée. Son identifiant est
+ * provisoire : elle est remplacée par la vraie dès la réponse.
+ */
+function pendingList(input: CreateTaskList): TaskListWithTasks {
+  const now = new Date().toISOString();
+  return {
+    id: `pending-${Date.now()}-${Math.round(Math.random() * 1e9)}`,
+    title: input.title,
+    kind: input.kind,
+    dueAt: input.dueAt ?? null,
+    dueAllDay: input.dueAt ? (input.dueAllDay ?? false) : null,
+    endsAt: input.endsAt ?? null,
+    rrule: input.rrule ?? null,
+    reminderMinutesBefore: input.reminderMinutesBefore ?? null,
+    doneAt: null,
+    notes: input.notes ?? null,
+    location: input.location ?? null,
+    eventId: null,
+    sourceEventId: null,
+    conversationId: null,
+    folderId: input.folderId ?? null,
+    createdByAssistant: false,
+    createdAt: now,
+    updatedAt: now,
+    tasks: [],
+  };
+}
+
 export function useTaskActions() {
   const queryClient = useQueryClient();
   const refresh = () => refreshTaskLists(queryClient);
@@ -97,9 +126,26 @@ export function useTaskActions() {
     if (queryClient.isMutating({ mutationKey: OPTIMISTIC_KEY }) <= 1) refresh();
   };
 
+  // La liste créée se montre tout de suite, avant la réponse du serveur : la créer depuis
+  // la Todo du calendrier n'était « pas instantané, pas fluide » (Yann, 30 novembre). Elle
+  // prend sa vraie identité dès la réponse ; un refus la retire.
   const createList = useMutation({
+    mutationKey: OPTIMISTIC_KEY,
     mutationFn: (input: CreateTaskList) => api.tasks.createList(input),
-    onSuccess: refresh,
+    onMutate: async (input) => {
+      const pending = pendingList(input);
+      const context = await showFirst((lists) => [...lists, pending]);
+      return { ...context, pendingId: pending.id };
+    },
+    onSuccess: (created, _input, context) => {
+      queryClient.setQueryData<TaskListWithTasks[]>(["taskLists"], (lists) =>
+        lists?.map((list) =>
+          list.id === context.pendingId ? { ...created, tasks: list.tasks } : list,
+        ),
+      );
+    },
+    onError: (_error, _input, context) => putBack(context),
+    onSettled: refreshWhenLast,
   });
 
   const updateList = useMutation({
@@ -121,9 +167,14 @@ export function useTaskActions() {
     onSuccess: refresh,
   });
 
+  // Même règle à la suppression : la liste disparaît tout de suite, et revient si le
+  // serveur refuse.
   const removeList = useMutation({
+    mutationKey: OPTIMISTIC_KEY,
     mutationFn: (id: string) => api.tasks.removeList(id),
-    onSuccess: refresh,
+    onMutate: (id) => showFirst((lists) => lists.filter((list) => list.id !== id)),
+    onError: (_error, _id, context) => putBack(context),
+    onSettled: refreshWhenLast,
   });
 
   // Une seule date d'une série : « cette date seulement », sans toucher à la série.
