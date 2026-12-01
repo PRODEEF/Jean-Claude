@@ -7,6 +7,16 @@ import { SegmentedControl } from "@/shared/ui/segmented-control";
 import { Text } from "@/shared/ui/text";
 import { useConnectMail } from "./use-mail";
 
+/** Où créer le mot de passe d'application, fournisseur par fournisseur. */
+const APP_PASSWORD_HINTS: Partial<Record<MailProviderId, string>> = {
+  infomaniak:
+    "Infomaniak demande un « mot de passe d'application », à créer dans votre Manager Infomaniak (sécurité du compte). Collez-le ici à la place du mot de passe habituel.",
+  gmail:
+    "Gmail demande un « mot de passe d'application » : Compte Google › Sécurité › Validation en deux étapes (à activer), puis « Mots de passe des applications ». Collez les 16 lettres ici.",
+  outlook:
+    "Hotmail / Outlook demande un « mot de passe d'application », à créer dans la sécurité de votre compte Microsoft. Microsoft le refuse souvent désormais : la connexion par votre compte Microsoft est en préparation.",
+};
+
 export function ConnectForm({ onDone }: { onDone?: () => void }) {
   const connect = useConnectMail();
   const [provider, setProvider] = useState<MailProviderId>(MAIL_PROVIDERS[0].id);
@@ -63,14 +73,10 @@ export function ConnectForm({ onDone }: { onDone?: () => void }) {
           textContentType="password"
           accessibilityLabel="Mot de passe de la boîte"
         />
-        {/* Microsoft refuse en général le mot de passe habituel d'une boîte personnelle :
-            on le dit avant l'échec, pas après. */}
+        {/* Le mot de passe habituel est refusé chez ces fournisseurs : on le dit avant
+            l'échec, pas après. */}
         {needsAppPassword ? (
-          <Text className="text-muted-foreground text-xs">
-            Hotmail / Outlook demande un « mot de passe d'application », à créer dans la sécurité de
-            votre compte Microsoft (la double vérification doit être activée). Le mot de passe
-            habituel est en général refusé.
-          </Text>
+          <Text className="text-muted-foreground text-xs">{APP_PASSWORD_HINTS[provider]}</Text>
         ) : null}
       </View>
 

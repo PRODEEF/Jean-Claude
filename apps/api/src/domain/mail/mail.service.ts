@@ -74,10 +74,7 @@ export class MailService {
         "Connexion à la boîte refusée.",
         error instanceof Error ? error.message : error,
       );
-      throw httpError(
-        400,
-        "Connexion refusée : vérifiez l'adresse, le mot de passe et le serveur.",
-      );
+      throw httpError(400, connectFailureMessage(error, input.host));
     }
 
     return this.accounts.save(
@@ -333,3 +330,59 @@ export class MailService {
     return httpError(502, "La boîte mail ne répond pas. Réessayez dans un instant.");
   }
 }
+
+/**
+ * Pourquoi une boîte refuse d'être reliée, dit sans recopier la réponse du
+ * serveur (elle peut citer l'adresse) : mot de passe refusé, serveur
+ * injoignable, ou autre. Un seul « Connexion refusée » pour tout laissait
+ * l'utilisateur deviner (Yann, 27 novembre, Hotmail et Infomaniak).
+ */
+export function connectFailureMessage(error: unknown, host: string): string {
+  const failure = typeof error === "object" && error !== null ? error : {};
+  const code = "code" in failure && typeof failure.code === "string" ? failure.code : "";
+
+  if ("authenticationFailed" in failure && failure.authenticationFailed === true) {
+    if (host === "outlook.office365.com") {
+      return (
+        "Microsoft a refusé la connexion. Hotmail / Outlook n'accepte plus, en général, " +
+        "de mot de passe pour une application comme Jean-Claude, même un mot de passe " +
+        "d'application : la connexion par votre compte Microsoft est en préparation."
+      );
+    }
+    if (host === "imap.gmail.com") {
+      return (
+        "Google a refusé le mot de passe. Gmail demande un « mot de passe d'application » : " +
+        "Compte Google › Sécurité › Validation en deux étapes (à activer), puis " +
+        "« Mots de passe des applications ». Le mot de passe habituel est toujours refusé."
+      );
+    }
+    if (host === "mail.infomaniak.com") {
+      return (
+        "Infomaniak a refusé le mot de passe. Créez un « mot de passe d'application » " +
+        "dans votre Manager Infomaniak (sécurité du compte) et utilisez-le ici, à la place " +
+        "du mot de passe habituel."
+      );
+    }
+    return "Mot de passe refusé : vérifiez l'adresse et le mot de passe de la boîte.";
+  }
+
+  if (UNREACHABLE_CODES.has(code)) {
+    return `Le serveur ${host} ne répond pas. Vérifiez son nom, ou réessayez dans un instant.`;
+  }
+
+  return "Connexion refusée : vérifiez l'adresse, le mot de passe et le serveur.";
+}
+
+/** Codes d'une machine qu'on n'atteint pas (réseau, nom inconnu, délai), par opposition à un refus. */
+const UNREACHABLE_CODES = new Set([
+  "ENOTFOUND",
+  "EAI_AGAIN",
+  "ECONNREFUSED",
+  "ECONNRESET",
+  "ETIMEDOUT",
+  "EHOSTUNREACH",
+  "ENETUNREACH",
+  "CONNECT_TIMEOUT",
+  "GREETING_TIMEOUT",
+  "ETIMEOUT",
+]);
