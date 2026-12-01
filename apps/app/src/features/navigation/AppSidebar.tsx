@@ -79,6 +79,7 @@ import {
   useSectionOpen,
 } from "./SidebarSection";
 import { UTILITY_LINKS } from "./utility-links";
+import { useMailUnseen } from "@/features/mail/use-mail";
 
 /** Largeur de la barre latérale avant tout ajustement — les 256 pt de `w-64`. */
 export const SIDEBAR_DEFAULT_WIDTH = 256;
@@ -113,6 +114,8 @@ export type AppSidebarProps = {
   rail?: boolean;
   /** Rouvre la barre depuis la bande. */
   onExpand?: () => void;
+  /** La barre complète est ouverte à côté de la bande : le premier bouton la referme. */
+  railExpanded?: boolean;
 };
 
 /** Mails, calendrier puis listes : l'ordre de l'en-tête de la barre. */
@@ -136,6 +139,7 @@ export function AppSidebar({
   onCollapse,
   rail = false,
   onExpand,
+  railExpanded = false,
 }: AppSidebarProps) {
   const { displayName, initials } = useCurrentUser();
   const { signOut } = useAuth();
@@ -194,6 +198,7 @@ export function AppSidebar({
     })),
   });
   const extractGroupList = useExtractGroupList();
+  const mailUnseen = useMailUnseen();
 
   const go = (href: string) => {
     router.push(href as never);
@@ -316,8 +321,9 @@ export function AppSidebar({
         <View className="flex-1 items-center gap-1 py-3">
           <RailButton
             icon={PanelLeft}
-            label="Afficher la navigation"
-            onPress={() => onExpand?.()}
+            label={railExpanded ? "Masquer la navigation" : "Afficher la navigation"}
+            active={railExpanded}
+            onPress={() => (railExpanded ? onCollapse?.() : onExpand?.())}
           />
           <RailButton
             icon={Search}
@@ -347,6 +353,7 @@ export function AppSidebar({
               icon={link.icon}
               label={link.label}
               active={pathname === link.href}
+              badge={link.href === "/mail" ? mailUnseen : 0}
               onPress={() => go(link.href)}
             />
           ))}
@@ -516,6 +523,13 @@ export function AppSidebar({
                   label={link.label}
                   active={pathname === link.href}
                   onPress={() => go(link.href)}
+                  {...(link.href === "/mail"
+                    ? {
+                        trailing: <UnreadBadge count={mailUnseen} />,
+                        accessibilityLabel:
+                          mailUnseen > 0 ? `Mails, ${mailUnseen} non lus` : "Mails",
+                      }
+                    : {})}
                 />
               ))}
               <NavRow

@@ -26,25 +26,39 @@ describe("createBriefWriter", () => {
   it("rend la phrase d'accueil du modèle", async () => {
     const write = createBriefWriter(makeLlm("Salut Yann, belle matinée devant toi :"));
 
-    await expect(write(AUDIENCE, 3)).resolves.toBe("Salut Yann, belle matinée devant toi :");
+    await expect(write(AUDIENCE, { items: 3, openTasks: 0 })).resolves.toBe(
+      "Salut Yann, belle matinée devant toi :",
+    );
   });
 
   it("retire les guillemets autour de la phrase", async () => {
     const write = createBriefWriter(makeLlm("« Bonjour Yann, voici ta journée : »"));
 
-    await expect(write(AUDIENCE, 1)).resolves.toBe("Bonjour Yann, voici ta journée :");
+    await expect(write(AUDIENCE, { items: 1, openTasks: 0 })).resolves.toBe(
+      "Bonjour Yann, voici ta journée :",
+    );
   });
 
   it("refuse une phrase qui cite une heure : elle contredirait la liste", async () => {
     const write = createBriefWriter(makeLlm("Bonjour Yann, ton kiné est à 18h :"));
 
-    await expect(write(AUDIENCE, 1)).rejects.toThrow("inutilisable");
+    await expect(write(AUDIENCE, { items: 1, openTasks: 0 })).rejects.toThrow("inutilisable");
+  });
+
+  it("dit au modèle combien de tâches restent, et juge la journée chargée au-delà de huit", async () => {
+    const seen: LlmCompletionRequest[] = [];
+
+    await createBriefWriter(makeLlm("Bonjour Yann :", seen))(AUDIENCE, { items: 1, openTasks: 9 });
+
+    const prompt = JSON.stringify(seen[0]?.messages);
+    expect(prompt).toContain("Il reste 9 tâches à cocher");
+    expect(prompt).toContain("bien remplie");
   });
 
   it("transmet la mémoire au modèle, sans jamais lui demander de lister la journée", async () => {
     const seen: LlmCompletionRequest[] = [];
 
-    await createBriefWriter(makeLlm("Bonjour Yann :", seen))(AUDIENCE, 5);
+    await createBriefWriter(makeLlm("Bonjour Yann :", seen))(AUDIENCE, { items: 5, openTasks: 0 });
 
     expect(JSON.stringify(seen[0]?.messages)).toContain("Aime courir le matin");
     expect(seen[0]?.system).toContain("Ne cite AUCUNE heure");
@@ -54,9 +68,9 @@ describe("createBriefWriter", () => {
     const seen: LlmCompletionRequest[] = [];
     const write = createBriefWriter(makeLlm("Bonsoir Yann :", seen));
 
-    await write(AUDIENCE, 2, "afternoon");
-    await write(AUDIENCE, 2, "evening");
-    await write(AUDIENCE, 2);
+    await write(AUDIENCE, { items: 2, openTasks: 0 }, "afternoon");
+    await write(AUDIENCE, { items: 2, openTasks: 0 }, "evening");
+    await write(AUDIENCE, { items: 2, openTasks: 0 });
 
     expect(seen[0]?.system).toContain("du point de l'après-midi");
     expect(seen[1]?.system).toContain("du point du soir");
@@ -66,7 +80,7 @@ describe("createBriefWriter", () => {
   it("lève une erreur quand le modèle est en panne", async () => {
     const write = createBriefWriter(makeLlm(new Error("panne")));
 
-    await expect(write(AUDIENCE, 1)).rejects.toThrow("panne");
+    await expect(write(AUDIENCE, { items: 1, openTasks: 0 })).rejects.toThrow("panne");
   });
 
   it("lève une erreur quand le modèle dépasse le délai", async () => {
@@ -81,7 +95,9 @@ describe("createBriefWriter", () => {
         })(),
     };
 
-    await expect(createBriefWriter(slow, 20)(AUDIENCE, 1)).rejects.toThrow("délai dépassé");
+    await expect(createBriefWriter(slow, 20)(AUDIENCE, { items: 1, openTasks: 0 })).rejects.toThrow(
+      "délai dépassé",
+    );
   });
 });
 

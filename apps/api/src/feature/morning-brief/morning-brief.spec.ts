@@ -6,6 +6,7 @@ import {
   tomorrowBounds,
   dayBounds,
   describeAgenda,
+  openTaskCount,
   fixedGreeting,
   isBriefTime,
   localDay,
@@ -290,5 +291,39 @@ describe("eveningMessage", () => {
 
     expect(message).toContain("Journée tranquille");
     expect(message).toContain("- 10h : Réunion");
+  });
+});
+
+describe("describeAgenda — charge des listes", () => {
+  it("compte les tâches restantes d'une liste, sous-tâches comprises", () => {
+    const lines = describeAgenda(
+      [item(9, "Jardin", { list: true, tasks: { open: 3, total: 5 } })],
+      "Europe/Paris",
+    );
+    expect(lines[0]).toContain("Jardin (liste, 3 tâches sur 5 à faire)");
+  });
+
+  it("dit qu'une liste a toutes ses tâches cochées, et se tait pour une liste vide", () => {
+    const lines = describeAgenda(
+      [
+        item(9, "Courses", { list: true, tasks: { open: 0, total: 4 } }),
+        item(10, "Appeler", { list: true, tasks: { open: 0, total: 0 } }),
+      ],
+      "Europe/Paris",
+    );
+    expect(lines[0]).toContain("Courses (liste, toutes les tâches cochées)");
+    expect(lines[1]).toContain("Appeler (liste)");
+  });
+});
+
+describe("openTaskCount", () => {
+  it("additionne les tâches restantes des listes non faites", () => {
+    expect(
+      openTaskCount([
+        item(9, "A", { list: true, tasks: { open: 3, total: 5 } }),
+        item(10, "B", { list: true, done: true, tasks: { open: 2, total: 2 } }),
+        item(11, "Kiné"),
+      ]),
+    ).toBe(3);
   });
 });

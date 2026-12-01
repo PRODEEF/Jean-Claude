@@ -30,6 +30,7 @@ import {
   type MailMessage,
   type MailMessageSummary,
   type MoveMail,
+  type MovedMail,
   type SendMailInput,
   type Folder,
   type FolderTreeNode,
@@ -227,7 +228,7 @@ export class JeanClaudeClient {
 
     /** Déplace un mail : corbeille, archives ou dossier au choix. Jamais d'effacement définitif. */
     move: (accountId: string, uid: number, destination: MoveMail, folder?: string) =>
-      this.http.request<void>(`/mail/accounts/${accountId}/messages/${uid}/move`, {
+      this.http.request<MovedMail>(`/mail/accounts/${accountId}/messages/${uid}/move`, {
         method: "POST",
         query: { folder },
         body: destination,

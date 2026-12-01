@@ -20,6 +20,15 @@ describe("smtpSettingsFor", () => {
     });
   });
 
+  it("envoie Gmail par smtp.gmail.com, sans copie en double dans « Envoyés »", () => {
+    expect(smtpSettingsFor("imap.gmail.com")).toEqual({
+      host: "smtp.gmail.com",
+      port: 465,
+      secure: true,
+      savesSentCopy: true,
+    });
+  });
+
   it("ne range pas de seconde copie chez qui range déjà la sienne", () => {
     expect(smtpSettingsFor("outlook.office365.com").savesSentCopy).toBe(true);
     expect(smtpSettingsFor("ssl0.ovh.net").savesSentCopy).toBe(false);

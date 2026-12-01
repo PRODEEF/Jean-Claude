@@ -939,6 +939,23 @@ describe("ConversationService", () => {
       expect(system).toContain("conversation dédiée");
     });
 
+    it("donne l'heure exacte au modèle et lui interdit de dire qu'il ne la connaît pas", async () => {
+      const llm = makeLlm();
+      const repo = makeRepository({
+        findById: jest.fn().mockResolvedValue(makeConversation({ kind: "assistant" })),
+      });
+
+      await drain(makeService(repo, llm), {
+        content: "Quelle heure est-il ?",
+        inputMode: "text",
+        attachmentIds: [],
+      });
+
+      const system = lastRequest(llm).system ?? "";
+      expect(system).toContain("Nous sommes");
+      expect(system).toContain("tu connais\ndonc l'heure");
+    });
+
     it("conduit l'accueil avant de borner le canal (§6.3)", async () => {
       const llm = makeLlm();
 

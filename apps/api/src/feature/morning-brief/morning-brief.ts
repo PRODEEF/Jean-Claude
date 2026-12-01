@@ -30,6 +30,11 @@ export type BriefItem = {
   list: boolean;
   /** Déjà fait : le bilan du soir le compte, le matin et l'après-midi l'écartent. */
   done: boolean;
+  /**
+   * Les tâches et sous-tâches d'une liste : de quoi dire qu'il y a « pas mal de
+   * travail là-dessus » (Yann, 30 novembre). Absent pour un rendez-vous.
+   */
+  tasks?: { open: number; total: number };
 };
 
 /**
@@ -102,8 +107,21 @@ export function describeAgenda(items: BriefItem[], timezone: string): string[] {
         timezone,
       });
       const when = clock ?? "toute la journée";
-      return `- ${when} : ${item.title}${item.list ? " (liste)" : ""}`;
+      return `- ${when} : ${item.title}${item.list ? ` (${listDetail(item)})` : ""}`;
     });
+}
+
+/** « liste, 3 tâches sur 5 à faire » : la charge d'une liste, comptée dans l'agenda. */
+function listDetail(item: BriefItem): string {
+  const tasks = item.tasks;
+  if (!tasks || tasks.total === 0 || item.done) return "liste";
+  if (tasks.open === 0) return "liste, toutes les tâches cochées";
+  return `liste, ${tasks.open} tâche${tasks.open > 1 ? "s" : ""} sur ${tasks.total} à faire`;
+}
+
+/** Tâches restantes de toutes les listes : la charge que l'introduction peut évoquer. */
+export function openTaskCount(items: BriefItem[]): number {
+  return items.reduce((sum, item) => sum + (item.done ? 0 : (item.tasks?.open ?? 0)), 0);
 }
 
 /** Introduction de secours, quand le modèle ne répond pas. */

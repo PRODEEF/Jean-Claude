@@ -1,25 +1,38 @@
 import { useEffect, useState } from "react";
 import { ScrollView, View } from "react-native";
-import { ChevronLeft } from "lucide-react-native";
+import { Check, ChevronLeft } from "lucide-react-native";
 import type { MailAccount } from "@jc/domain";
 import { Button } from "@/shared/ui/button";
 import { Icon } from "@/shared/ui/icon";
 import { Text } from "@/shared/ui/text";
 import { ConnectForm } from "./ConnectForm";
 import { useDisconnectMail } from "./use-mail";
+import type { MailPreview } from "./use-mail-preview";
 
 /**
  * Paramètres de la messagerie : les boîtes reliées (avec « Retirer ») et l'ajout
  * d'une nouvelle. Remplace le bouton « Ajouter une boîte » et le « Retirer » qui
  * s'affichait à côté de chaque boîte dans l'arbre (demande de Yann, 23 novembre).
  */
+const PREVIEW_CHOICES: { key: keyof MailPreview; label: string }[] = [
+  { key: "sender", label: "Voir l'expéditeur" },
+  { key: "subject", label: "Voir l'objet du mail" },
+  { key: "excerpt", label: "Voir le début du mail" },
+];
+
 export function MailSettings({
   accounts,
+  preview,
+  onPreviewChange,
   onClose,
 }: {
   accounts: MailAccount[];
+  preview: MailPreview;
+  onPreviewChange: (next: MailPreview) => void;
   onClose: () => void;
 }) {
+  const shown = PREVIEW_CHOICES.filter((choice) => preview[choice.key]).length;
+
   return (
     <View className="flex-1">
       <View className="border-border flex-row items-center border-b px-2 py-1">
@@ -49,12 +62,68 @@ export function MailSettings({
           </View>
 
           <View className="gap-2">
+            <Text className="text-sm font-semibold">Aperçu des mails</Text>
+            <Text className="text-muted-foreground text-xs">
+              Ce que montre chaque ligne de la liste, pour toutes les boîtes.
+            </Text>
+            <View className="border-border rounded-md border">
+              {PREVIEW_CHOICES.map((choice) => (
+                <CheckRow
+                  key={choice.key}
+                  label={choice.label}
+                  checked={preview[choice.key]}
+                  // La dernière case cochée reste cochée : une ligne vide ne montrerait rien.
+                  disabled={preview[choice.key] && shown === 1}
+                  onToggle={() =>
+                    onPreviewChange({ ...preview, [choice.key]: !preview[choice.key] })
+                  }
+                />
+              ))}
+            </View>
+          </View>
+
+          <View className="gap-2">
             <Text className="text-sm font-semibold">Ajouter une boîte</Text>
             <ConnectForm onDone={onClose} />
           </View>
         </View>
       </ScrollView>
     </View>
+  );
+}
+
+function CheckRow({
+  label,
+  checked,
+  disabled,
+  onToggle,
+}: {
+  label: string;
+  checked: boolean;
+  disabled: boolean;
+  onToggle: () => void;
+}) {
+  return (
+    <Button
+      variant="ghost"
+      onPress={onToggle}
+      disabled={disabled}
+      role="checkbox"
+      accessibilityState={{ checked, disabled }}
+      accessibilityLabel={label}
+      className="h-11 justify-start gap-3 rounded-none px-3 sm:h-11"
+    >
+      <View
+        className={
+          checked
+            ? "border-primary bg-primary size-5 items-center justify-center rounded border"
+            : "border-border size-5 items-center justify-center rounded border"
+        }
+      >
+        {checked ? <Icon as={Check} size={14} className="text-primary-foreground" /> : null}
+      </View>
+      <Text className="text-foreground flex-1 text-sm">{label}</Text>
+    </Button>
   );
 }
 

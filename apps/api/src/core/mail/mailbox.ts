@@ -1,7 +1,13 @@
 import { ImapFlow } from "imapflow";
 import { simpleParser, type AddressObject } from "mailparser";
 import nodemailer from "nodemailer";
-import type { MailFolder, MailMessage, MailMessageSummary, SendMail } from "@jc/domain";
+import type {
+  MailFolder,
+  MailMessage,
+  MailMessageSummary,
+  MovedMail,
+  SendMail,
+} from "@jc/domain";
 import { logger } from "../logger.js";
 import {
   ARCHIVE_NAMES,
@@ -29,7 +35,7 @@ export type MailboxDestination = "trash" | "archive" | { folder: string };
  * Ce qu'il est advenu d'un déplacement : fait, sans destination dans cette
  * boîte (« aucune corbeille »), ou le mail est déjà là où on l'envoie.
  */
-export type MoveOutcome = "moved" | "no-destination" | "already-there";
+export type MoveOutcome = MovedMail | "no-destination" | "already-there";
 
 /** Une pièce jointe, avec son contenu, prête à être renvoyée. */
 export type MailboxAttachment = { filename: string; contentType: string; content: Buffer };
@@ -368,11 +374,14 @@ export const mailbox: IMailbox = {
 
       const lock = await client.getMailboxLock(folder);
       try {
-        await client.messageMove(String(uid), target, { uid: true });
+        const result = await client.messageMove(String(uid), target, { uid: true });
+        // Le nouvel identifiant n'est connu que des serveurs qui le disent (UIDPLUS) :
+        // sans lui, « Annuler » ne peut pas retrouver le mail.
+        const newUid = result ? (result.uidMap?.get(uid) ?? null) : null;
+        return { folder: target, uid: newUid };
       } finally {
         lock.release();
       }
-      return "moved";
     } finally {
       await client.logout().catch((error: unknown) => {
         logger.warn(SCOPE, "Fermeture de la connexion en échec.", error);

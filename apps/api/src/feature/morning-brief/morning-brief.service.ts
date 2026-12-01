@@ -8,6 +8,7 @@ import {
   dayBounds,
   eveningMessage,
   fixedGreeting,
+  openTaskCount,
   isBriefTime,
   localDay,
   tomorrowBounds,
@@ -48,6 +49,11 @@ export class MorningBriefService {
 
       const day = localDay(now, recipient.timezone);
       try {
+        // Pas de spam (Yann, 30 novembre) : tant que les messages d'un jour passé
+        // ne sont pas lus, le point du jour attend, sans être réservé — il part au
+        // passage suivant si la personne les lit avant la fin de sa plage horaire.
+        const { from } = dayBounds(now, recipient.timezone);
+        if (await this.briefs.hasUnreadBefore(recipient.userId, from)) continue;
         if (!(await this.briefs.claim(recipient.userId, day, kind))) continue;
       } catch (error) {
         run.failed += 1;
@@ -86,12 +92,12 @@ export class MorningBriefService {
       // Ce qui est déjà fait n'est plus « à faire aujourd'hui ».
       const open = today.filter((item) => !item.done);
       if (open.length === 0) return null;
-      return briefMessage(await this.greet(recipient, open.length, kind), open, recipient.timezone);
+      return briefMessage(await this.greet(recipient, open, kind), open, recipient.timezone);
     }
 
     if (kind === "afternoon") {
       return afternoonMessage(
-        await this.greet(recipient, today.length, kind),
+        await this.greet(recipient, today, kind),
         today,
         now,
         recipient.timezone,
@@ -105,7 +111,7 @@ export class MorningBriefService {
       tomorrowRange.to,
     );
     return eveningMessage(
-      await this.greet(recipient, today.length, kind),
+      await this.greet(recipient, today, kind),
       today,
       tomorrow,
       now,
@@ -116,7 +122,7 @@ export class MorningBriefService {
 
   private async greet(
     recipient: BriefRecipient,
-    itemCount: number,
+    items: BriefItem[],
     kind: BriefKind,
   ): Promise<string> {
     if (!this.write) return fixedGreeting(recipient.displayName, kind);
@@ -128,7 +134,7 @@ export class MorningBriefService {
           assistantName: recipient.assistantName,
           memory: recipient.memory,
         },
-        itemCount,
+        { items: items.length, openTasks: openTaskCount(items) },
         kind,
       );
     } catch (error) {
