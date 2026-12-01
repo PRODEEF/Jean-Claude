@@ -45,7 +45,8 @@ export class MorningBriefService {
 
   private async runKind(kind: BriefKind, now: Date, run: MorningBriefRun): Promise<void> {
     for (const recipient of await this.briefs.findRecipients(kind)) {
-      if (!isBriefTime(now, recipient.timezone, kind, recipient.bounds)) continue;
+      if (!isBriefTime(now, recipient.timezone, kind, recipient.bounds, recipient.morningHour))
+        continue;
 
       const day = localDay(now, recipient.timezone);
       try {

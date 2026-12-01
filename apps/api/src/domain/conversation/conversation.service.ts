@@ -3750,6 +3750,11 @@ function settingsRules(preferences: UserPreferences | null): string[] {
             `rappels dans le canal : ${preferences.remindInChannel ? "oui" : "non"}`,
             `rappels par e-mail : ${preferences.remindByEmail ? "oui" : "non"}`,
             `après-midi dès ${preferences.dayPartBounds.afternoonFrom} h, soir dès ${preferences.dayPartBounds.eveningFrom} h`,
+            `point du matin à ${preferences.morningBriefHour} h`,
+            `ville : ${preferences.city ?? "non renseignée"}`,
+            `espacement des lignes de la conversation ${preferences.conversationSpacing}`,
+            `espacement des lignes de la Todo ${preferences.todoSpacing}`,
+            `bandeau ${preferences.flatBanner ? "neutre" : "coloré"}`,
           ].join(" ; ") +
           ".",
       ]

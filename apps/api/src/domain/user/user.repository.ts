@@ -34,6 +34,8 @@ type ProfileRow = {
   conversation_spacing: Spacing;
   todo_spacing: Spacing;
   language: Language;
+  morning_brief_hour: number;
+  city: string | null;
   created_at: string;
   /**
    * Ligne de `admins` embarquée par PostgREST : un objet quand elle existe,
@@ -76,6 +78,8 @@ function toEntity(row: ProfileRow): ProfileRecord {
       conversationSpacing: row.conversation_spacing,
       todoSpacing: row.todo_spacing,
       language: row.language,
+      morningBriefHour: row.morning_brief_hour,
+      city: row.city,
       dayPartBounds: {
         afternoonFrom: row.day_part_afternoon_from,
         eveningFrom: row.day_part_evening_from,
@@ -88,7 +92,7 @@ function toEntity(row: ProfileRow): ProfileRecord {
 }
 
 const COLUMNS =
-  "id, display_name, memory, onboarding_completed_at, assistant_name, assistant_color, theme, timezone, llm_model, assistant_scope, flat_banner, day_part_afternoon_from, day_part_evening_from, remind_in_channel, remind_by_email, calendar_default_view, font_scale, conversation_spacing, todo_spacing, language, created_at, admins(user_id)";
+  "id, display_name, memory, onboarding_completed_at, assistant_name, assistant_color, theme, timezone, llm_model, assistant_scope, flat_banner, day_part_afternoon_from, day_part_evening_from, remind_in_channel, remind_by_email, calendar_default_view, font_scale, conversation_spacing, todo_spacing, language, morning_brief_hour, city, created_at, admins(user_id)";
 
 export const userRepository: IUserRepository = {
   async findById(userId, accessToken) {
@@ -127,6 +131,9 @@ export const userRepository: IUserRepository = {
       payload["conversation_spacing"] = patch.conversationSpacing;
     if (patch.todoSpacing !== undefined) payload["todo_spacing"] = patch.todoSpacing;
     if (patch.language !== undefined) payload["language"] = patch.language;
+    if (patch.morningBriefHour !== undefined)
+      payload["morning_brief_hour"] = patch.morningBriefHour;
+    if (patch.city !== undefined) payload["city"] = patch.city;
     if (patch.dayPartBounds !== undefined) {
       payload["day_part_afternoon_from"] = patch.dayPartBounds.afternoonFrom;
       payload["day_part_evening_from"] = patch.dayPartBounds.eveningFrom;

@@ -321,6 +321,8 @@ function makePreferences(
     fontScale: "normal",
     conversationSpacing: "normal",
     todoSpacing: "normal",
+    morningBriefHour: 8,
+    city: null,
     language: "fr",
     timezone: "Europe/Paris",
     llmModel: null,

@@ -30,6 +30,13 @@ describe("isBriefTime", () => {
     expect(isBriefTime(new Date("2026-11-25T11:00:00.000Z"), PARIS)).toBe(false);
   });
 
+  it("part à l'heure choisie dans les Réglages : 6 h 30 passe à 6 h, pas à 9 h", () => {
+    // 05:30 UTC = 06:30 à Paris.
+    const now = new Date("2026-11-25T05:30:00.000Z");
+    expect(isBriefTime(now, PARIS, "morning", undefined, 6)).toBe(true);
+    expect(isBriefTime(now, PARIS, "morning", undefined, 9)).toBe(false);
+  });
+
   it("suit le fuseau : 8 h à Paris n'est pas 8 h à New York", () => {
     const now = new Date("2026-11-25T07:30:00.000Z");
     expect(isBriefTime(now, "America/New_York")).toBe(false);

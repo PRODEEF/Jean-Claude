@@ -3,6 +3,14 @@ import { hexColorSchema, isoDateTimeSchema, uuidSchema } from "../shared/primiti
 import { assistantScopeSchema } from "../assistant/assistant.schema";
 import { DEFAULT_DAY_PART_BOUNDS, dayPartBoundsSchema } from "../task/day-part";
 
+/** Heure du point du matin : de 5 h à 11 h, il peut partir jusqu'à midi. */
+export const DEFAULT_MORNING_BRIEF_HOUR = 8;
+export const MORNING_BRIEF_HOUR_CHOICES = [5, 6, 7, 8, 9, 10, 11] as const;
+export const morningBriefHourSchema = z.number().int().min(5).max(11);
+
+/** Ville de la personne, telle qu'elle l'écrit (« Lyon », « Saint-Malo »). */
+export const citySchema = z.string().trim().min(1).max(80);
+
 /** Thème de l'interface — `system` suit le réglage de l'OS. */
 export const themeSchema = z.enum(["light", "dark", "system"]);
 export type Theme = z.infer<typeof themeSchema>;
@@ -324,6 +332,10 @@ export const userPreferencesSchema = z.object({
   todoSpacing: spacingSchema.default("normal"),
   /** Langue dans laquelle l'assistant répond. */
   language: languageSchema.default("fr"),
+  /** Heure locale du point du matin. */
+  morningBriefHour: morningBriefHourSchema.default(DEFAULT_MORNING_BRIEF_HOUR),
+  /** Ville de la personne, pour la météo du point du matin ; vide tant qu'elle ne l'a pas donnée. */
+  city: citySchema.nullable().default(null),
 });
 
 export type UserPreferences = z.infer<typeof userPreferencesSchema>;
@@ -408,6 +420,10 @@ export const updateUserProfileSchema = z
     todoSpacing: spacingSchema,
     /** Langue dans laquelle l'assistant répond. */
     language: languageSchema,
+    /** Heure locale du point du matin. */
+    morningBriefHour: morningBriefHourSchema,
+    /** `null` efface la ville. */
+    city: citySchema.nullable(),
   })
   .partial();
 
@@ -417,8 +433,9 @@ export type UpdateUserProfile = z.infer<typeof updateUserProfileSchema>;
  * Charge utile d'une suggestion `update_settings` : les réglages que l'assistant
  * a le droit de proposer de changer.
  *
- * Liste fermée, tirée de `updateUserProfileSchema` : thème, couleur et nom de
- * l'assistant, vue d'ouverture du calendrier, rappels, heures de la journée.
+ * Liste fermée, tirée de `updateUserProfileSchema` : tout ce que les Réglages
+ * proposent (Yann, 30 novembre : « le cerveau peut tout commander »), sauf ce
+ * qui suit.
  * Le modèle de langage, le périmètre de l'assistant, le fuseau et l'identité
  * n'y figurent jamais — l'assistant ne règle pas lui-même ce qui borne son
  * pouvoir ni ce qui fait sortir les données d'Europe.
@@ -436,6 +453,11 @@ export const updateSettingsPayloadSchema = updateUserProfileSchema
     remindInChannel: true,
     remindByEmail: true,
     dayPartBounds: true,
+    flatBanner: true,
+    conversationSpacing: true,
+    todoSpacing: true,
+    morningBriefHour: true,
+    city: true,
   })
   .refine(
     (payload) => Object.values(payload).some((value) => value !== undefined),

@@ -1,4 +1,9 @@
-import { DEFAULT_DAY_PART_BOUNDS, type CalendarEvent, type TaskList } from "@jc/domain";
+import {
+  DEFAULT_DAY_PART_BOUNDS,
+  DEFAULT_MORNING_BRIEF_HOUR,
+  type CalendarEvent,
+  type TaskList,
+} from "@jc/domain";
 import { logger } from "../../core/logger.js";
 import { admin } from "../../core/supabase/supabase.js";
 import { occurrencesInRange } from "../../domain/calendar/occurrences.js";
@@ -74,7 +79,7 @@ export const morningBriefRepository: IMorningBriefRepository = {
     const { data, error } = await admin
       .from("profiles")
       .select(
-        "id, assistant_scope, remind_in_channel, day_part_afternoon_from, day_part_evening_from",
+        "id, assistant_scope, remind_in_channel, day_part_afternoon_from, day_part_evening_from, morning_brief_hour",
       )
       .eq("remind_in_channel", true);
     if (error) throw new Error(error.message);
@@ -84,6 +89,7 @@ export const morningBriefRepository: IMorningBriefRepository = {
       assistant_scope: Partial<Record<ScopeKey, boolean>> | null;
       day_part_afternoon_from: number;
       day_part_evening_from: number;
+      morning_brief_hour: number;
     }[];
     // Le matin est activé d'office, absent du jsonb ; l'après-midi et le soir
     // n'arrivent que chez qui les a demandés — on n'écrit pas d'office de deux
@@ -100,6 +106,7 @@ export const morningBriefRepository: IMorningBriefRepository = {
         { afternoonFrom: row.day_part_afternoon_from, eveningFrom: row.day_part_evening_from },
       ]),
     );
+    const morningHours = new Map(wanted.map((row) => [row.id, row.morning_brief_hour]));
     const ids = wanted.map((row) => row.id);
     if (ids.length === 0) return [];
 
@@ -111,6 +118,7 @@ export const morningBriefRepository: IMorningBriefRepository = {
       assistantName: recipient.assistantName,
       memory: recipient.memory,
       bounds: bounds.get(recipient.userId) ?? DEFAULT_DAY_PART_BOUNDS,
+      morningHour: morningHours.get(recipient.userId) ?? DEFAULT_MORNING_BRIEF_HOUR,
     }));
   },
 
