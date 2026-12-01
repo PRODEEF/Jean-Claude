@@ -116,6 +116,12 @@ export type AppSidebarProps = {
   onExpand?: () => void;
   /** La barre complète est ouverte à côté de la bande : le premier bouton la referme. */
   railExpanded?: boolean;
+  /**
+   * Barre complète posée à côté de la bande d'icônes : elle ne redit pas ce que
+   * la bande porte déjà (masquer, chercher, invitations, compte) et ses
+   * raccourcis perdent leur icône (Yann, 1er décembre : « des doublons »).
+   */
+  besideRail?: boolean;
 };
 
 /** Mails, calendrier puis listes : l'ordre de l'en-tête de la barre. */
@@ -140,6 +146,7 @@ export function AppSidebar({
   rail = false,
   onExpand,
   railExpanded = false,
+  besideRail = false,
 }: AppSidebarProps) {
   const { displayName, initials } = useCurrentUser();
   const { signOut } = useAuth();
@@ -434,47 +441,49 @@ export function AppSidebar({
         <>
           <View className="gap-2 p-3">
             {/* Replier et chercher à gauche, courrier à droite. */}
-            <View className="flex-row items-center justify-between">
-              <View className="flex-row items-center gap-1">
-                {onCollapse ? (
+            {besideRail ? null : (
+              <View className="flex-row items-center justify-between">
+                <View className="flex-row items-center gap-1">
+                  {onCollapse ? (
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      onPress={onCollapse}
+                      accessibilityLabel="Masquer la navigation"
+                    >
+                      <Icon as={PanelLeft} size={18} className="text-muted-foreground" />
+                    </Button>
+                  ) : null}
                   <Button
                     variant="ghost"
                     size="icon"
-                    onPress={onCollapse}
-                    accessibilityLabel="Masquer la navigation"
+                    onPress={() => setSearching(true)}
+                    accessibilityLabel="Rechercher une conversation"
                   >
-                    <Icon as={PanelLeft} size={18} className="text-muted-foreground" />
+                    <Icon as={Search} size={18} className="text-muted-foreground" />
                   </Button>
-                ) : null}
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  onPress={() => setSearching(true)}
-                  accessibilityLabel="Rechercher une conversation"
-                >
-                  <Icon as={Search} size={18} className="text-muted-foreground" />
-                </Button>
+                </View>
+                <View className="relative">
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    onPress={() => setInvitationsOpen(true)}
+                    accessibilityLabel={
+                      pendingInvitations > 0
+                        ? `Invitations, ${pendingInvitations} en attente`
+                        : "Invitations"
+                    }
+                  >
+                    <Icon as={Mail} size={18} className="text-muted-foreground" />
+                  </Button>
+                  {pendingInvitations > 0 ? (
+                    <View className="pointer-events-none absolute -right-0.5 -top-0.5">
+                      <UnreadBadge count={pendingInvitations} />
+                    </View>
+                  ) : null}
+                </View>
               </View>
-              <View className="relative">
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  onPress={() => setInvitationsOpen(true)}
-                  accessibilityLabel={
-                    pendingInvitations > 0
-                      ? `Invitations, ${pendingInvitations} en attente`
-                      : "Invitations"
-                  }
-                >
-                  <Icon as={Mail} size={18} className="text-muted-foreground" />
-                </Button>
-                {pendingInvitations > 0 ? (
-                  <View className="pointer-events-none absolute -right-0.5 -top-0.5">
-                    <UnreadBadge count={pendingInvitations} />
-                  </View>
-                ) : null}
-              </View>
-            </View>
+            )}
 
             <View className="gap-0.5">
               {/* L'action la plus fréquente en premier, seule mise en valeur de la
@@ -487,15 +496,17 @@ export function AppSidebar({
                 accessibilityLabel="Démarrer une nouvelle conversation"
                 className="justify-start gap-3 px-2"
               >
-                <View className="-mx-0.5 size-5 items-center justify-center rounded-full bg-primary">
-                  <Icon as={Plus} size={14} className="text-primary-foreground" />
-                </View>
+                {besideRail ? null : (
+                  <View className="-mx-0.5 size-5 items-center justify-center rounded-full bg-primary">
+                    <Icon as={Plus} size={14} className="text-primary-foreground" />
+                  </View>
+                )}
                 <Text className="flex-1 text-sm font-medium text-foreground" numberOfLines={1}>
                   Nouvelle conversation
                 </Text>
               </Button>
               <NavRow
-                icon={MessageCircle}
+                icon={besideRail ? undefined : MessageCircle}
                 iconClassName="text-foreground"
                 label={
                   <>
@@ -518,7 +529,7 @@ export function AppSidebar({
               {HEADER_SHORTCUTS.map((link) => (
                 <NavRow
                   key={link.href}
-                  icon={link.icon}
+                  icon={besideRail ? undefined : link.icon}
                   iconClassName="text-foreground"
                   label={link.label}
                   active={pathname === link.href}
@@ -533,7 +544,7 @@ export function AppSidebar({
                 />
               ))}
               <NavRow
-                icon={Users}
+                icon={besideRail ? undefined : Users}
                 iconClassName="text-foreground"
                 label="Nouvel espace collaboratif"
                 active={false}
@@ -708,35 +719,39 @@ export function AppSidebar({
             ) : null}
           </ScrollView>
 
-          <Separator />
+          {besideRail ? null : <Separator />}
 
-          <View className="gap-0.5 p-3">
-            {/* Le profil en pied de barre ouvre le menu du compte : Claude,
+          {besideRail ? null : (
+            <View className="gap-0.5 p-3">
+              {/* Le profil en pied de barre ouvre le menu du compte : Claude,
               ChatGPT et Slack le placent tous là (§4.2). Les actions rares —
               signalement, revue des retours — y sont rangées plutôt qu'en
               tête de barre. */}
-            <Button
-              variant="ghost"
-              onPress={(event) =>
-                setProfileMenu({ x: event.nativeEvent.pageX, y: event.nativeEvent.pageY })
-              }
-              accessibilityLabel={`Menu du compte de ${displayName}`}
-              className={selected(
-                "h-auto min-w-0 justify-start gap-3 px-2 py-2",
-                pathname === "/settings",
-              )}
-            >
-              <Avatar alt={`Avatar de ${displayName}`} className="size-8">
-                <AvatarFallback className="bg-primary">
-                  <Text className="text-xs font-semibold text-primary-foreground">{initials}</Text>
-                </AvatarFallback>
-              </Avatar>
-              <Text className="flex-1 text-sm font-medium text-foreground" numberOfLines={1}>
-                {displayName}
-              </Text>
-              <Icon as={ChevronsUpDown} size={14} className="text-muted-foreground" />
-            </Button>
-          </View>
+              <Button
+                variant="ghost"
+                onPress={(event) =>
+                  setProfileMenu({ x: event.nativeEvent.pageX, y: event.nativeEvent.pageY })
+                }
+                accessibilityLabel={`Menu du compte de ${displayName}`}
+                className={selected(
+                  "h-auto min-w-0 justify-start gap-3 px-2 py-2",
+                  pathname === "/settings",
+                )}
+              >
+                <Avatar alt={`Avatar de ${displayName}`} className="size-8">
+                  <AvatarFallback className="bg-primary">
+                    <Text className="text-xs font-semibold text-primary-foreground">
+                      {initials}
+                    </Text>
+                  </AvatarFallback>
+                </Avatar>
+                <Text className="flex-1 text-sm font-medium text-foreground" numberOfLines={1}>
+                  {displayName}
+                </Text>
+                <Icon as={ChevronsUpDown} size={14} className="text-muted-foreground" />
+              </Button>
+            </View>
+          )}
         </>
       )}
 
@@ -981,7 +996,8 @@ function NavRow({
   onPress,
   trailing,
 }: {
-  icon: LucideIcon;
+  /** Absente à côté de la bande d'icônes, qui la montre déjà. */
+  icon: LucideIcon | undefined;
   /** Un libellé composé (partie en gras) doit fournir `accessibilityLabel`. */
   label: ReactNode;
   accessibilityLabel?: string;
@@ -998,7 +1014,7 @@ function NavRow({
       accessibilityState={{ selected: active }}
       className={selected("justify-start gap-3 px-2", active)}
     >
-      <Icon as={icon} size={16} className={iconClassName} />
+      {icon ? <Icon as={icon} size={16} className={iconClassName} /> : null}
       <Text
         className={cn("flex-1 text-sm text-foreground", active ? "font-medium" : "font-normal")}
         numberOfLines={1}
