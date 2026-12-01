@@ -3590,6 +3590,11 @@ function describeNow(timezone: string, now: Date): string[] {
   return [
     "",
     `Nous sommes ${formatInstant(now, timezone)} (fuseau ${timezone}).`,
+    // Le modèle affirmait n'avoir « pas d'horloge en temps réel » et reprenait le
+    // jour d'un vieux message (Yann, 30 novembre) : cette heure-ci fait foi.
+    "Cette date et cette heure sont exactes, mises à jour à chaque message : tu connais",
+    "donc l'heure. Ne dis jamais le contraire. Les messages précédents peuvent dater",
+    "d'autres jours : pour « aujourd'hui », « ce soir » ou « demain », pars de cette heure-ci.",
     `Les jours qui viennent : ${upcoming.join(" ; ")}. Pour « jeudi » ou « samedi prochain »,`,
     "recopie la date de cette liste, ne la calcule jamais.",
   ];

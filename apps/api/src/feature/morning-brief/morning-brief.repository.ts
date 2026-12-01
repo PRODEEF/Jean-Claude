@@ -57,6 +57,7 @@ type ListRow = {
   created_by_assistant: boolean;
   created_at: string;
   updated_at: string;
+  tasks: { done: boolean }[] | null;
 };
 
 const EVENT_COLUMNS =
@@ -146,7 +147,8 @@ export const morningBriefRepository: IMorningBriefRepository = {
 
     const { data: lists, error: listsError } = await admin
       .from("task_lists")
-      .select(LIST_COLUMNS)
+      // Les tâches ne servent qu'à compter : seul `done` est lu.
+      .select(`${LIST_COLUMNS}, tasks(done)`)
       .eq("user_id", userId)
       .not("due_at", "is", null)
       .lte("due_at", range.to)
@@ -174,6 +176,8 @@ export const morningBriefRepository: IMorningBriefRepository = {
       }
     }
     for (const row of listRows) {
+      const tasks = row.tasks ?? [];
+      const count = { open: tasks.filter((task) => !task.done).length, total: tasks.length };
       for (const occurrence of listOccurrencesInRange(
         toList(row),
         overrides.get(row.id) ?? [],
@@ -187,6 +191,7 @@ export const morningBriefRepository: IMorningBriefRepository = {
           list: true,
           // Le fait compte dans le bilan du soir ; le matin et l'après-midi l'écartent.
           done: occurrence.doneAt !== null,
+          tasks: count,
         });
       }
     }
@@ -194,6 +199,34 @@ export const morningBriefRepository: IMorningBriefRepository = {
   },
 
   postInChannel: (userId, content) => reminderRepository.postInChannel(userId, content),
+
+  async hasUnreadBefore(userId, before) {
+    const { data: channel, error } = await admin
+      .from("conversations")
+      .select("id, unread_count")
+      .eq("user_id", userId)
+      .eq("kind", "assistant")
+      .maybeSingle();
+    if (error) throw new Error(error.message);
+
+    const row = channel as { id: string; unread_count: number } | null;
+    if (!row || row.unread_count === 0) return false;
+
+    // Les non-lus sont les derniers messages de l'assistant : le plus ancien
+    // d'entre eux dit depuis quand la personne n'a pas lu.
+    const { data: unread, error: unreadError } = await admin
+      .from("messages")
+      .select("created_at")
+      .eq("conversation_id", row.id)
+      .eq("role", "assistant")
+      .order("created_at", { ascending: false })
+      .limit(row.unread_count);
+    if (unreadError) throw new Error(unreadError.message);
+
+    return (unread as unknown as { created_at: string }[]).some(
+      (message) => new Date(message.created_at).getTime() < before.getTime(),
+    );
+  },
 };
 
 async function overridesOf(series: ListRow[]): Promise<Map<string, OccurrenceOverride[]>> {

@@ -37,6 +37,7 @@ function makeRepository(overrides: Partial<IMorningBriefRepository> = {}): IMorn
     release: jest.fn().mockResolvedValue(undefined),
     agendaOf: jest.fn().mockResolvedValue([KINE]),
     postInChannel: jest.fn().mockResolvedValue(undefined),
+    hasUnreadBefore: jest.fn().mockResolvedValue(false),
     ...overrides,
   };
 }
@@ -58,6 +59,16 @@ describe("MorningBriefService", () => {
       "user-1",
       "Salut Yann, belle journée :\n- 14h : Kiné",
     );
+  });
+
+  it("attend que les messages d'un jour passé soient lus avant d'envoyer le point du jour", async () => {
+    const repo = makeRepository({ hasUnreadBefore: jest.fn().mockResolvedValue(true) });
+
+    const run = await new MorningBriefService(repo).run(MORNING);
+
+    expect(run).toEqual({ sent: 0, failed: 0 });
+    expect(repo.claim).not.toHaveBeenCalled();
+    expect(repo.postInChannel).not.toHaveBeenCalled();
   });
 
   it("réserve un seul point par jour local", async () => {
