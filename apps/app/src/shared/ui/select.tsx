@@ -32,6 +32,12 @@ const GAP = spacing.xs;
 const EDGE = spacing.sm;
 /** Assez pour un libellé et sa description sur une ligne chacun. */
 const ROW_HEIGHT = 56;
+/**
+ * Largeur minimale de la liste : un déclencheur court (« Petit ») donnait une
+ * liste de 140 pt où « Très serré » et « Très grand » étaient rognés en
+ * « Trè… » (Yann, 2 décembre).
+ */
+const MENU_MIN_WIDTH = 200;
 
 type Anchor = { x: number; y: number; width: number; height: number };
 
@@ -60,7 +66,9 @@ export function Select<T extends string>({
   const selected = options.find((option) => option.value === value) ?? null;
 
   const openMenu = () => {
-    triggerRef.current?.measureInWindow((x, y, width, height) => setAnchor({ x, y, width, height }));
+    triggerRef.current?.measureInWindow((x, y, width, height) =>
+      setAnchor({ x, y, width, height }),
+    );
   };
 
   const closeMenu = () => setAnchor(null);
@@ -72,6 +80,17 @@ export function Select<T extends string>({
     ? anchor.y + anchor.height + GAP + height > window.height - EDGE
       ? Math.max(EDGE, anchor.y - height - GAP)
       : anchor.y + anchor.height + GAP
+    : 0;
+
+  const menuWidth = anchor
+    ? Math.min(Math.max(anchor.width, MENU_MIN_WIDTH), window.width - EDGE * 2)
+    : 0;
+  // Dans le prolongement du déclencheur ; s'il est collé au bord droit, la
+  // liste s'aligne sur son bord droit plutôt que de sortir de l'écran.
+  const left = anchor
+    ? anchor.x + menuWidth > window.width - EDGE
+      ? Math.max(EDGE, anchor.x + anchor.width - menuWidth)
+      : anchor.x
     : 0;
 
   return (
@@ -108,9 +127,9 @@ export function Select<T extends string>({
             style={[
               styles.menu,
               {
-                left: anchor.x,
+                left,
                 top,
-                width: anchor.width,
+                width: menuWidth,
                 backgroundColor: palette.surfaceElevated,
                 borderColor: palette.border,
               },
