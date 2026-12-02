@@ -3,7 +3,7 @@ import { createGateway, jsonSchema, streamText, tool, type ToolSet } from "ai";
 import type { HTTPException } from "hono/http-exception";
 import { config } from "../../config.js";
 import { logger } from "../../logger.js";
-import { toHttpException } from "../llm-error.js";
+import { isUnknownModel, toHttpException } from "../llm-error.js";
 
 const SCOPE = "gateway.provider";
 import type {
@@ -83,6 +83,37 @@ class GatewayProvider implements LlmProvider {
   }
 
   async *stream(request: LlmCompletionRequest): AsyncIterable<LlmStreamChunk> {
+    const model = request.model ?? this.model;
+    let started = false;
+    try {
+      for await (const chunk of this.attempt(request, model)) {
+        started = true;
+        yield chunk;
+      }
+    } catch (error) {
+      const raw = error instanceof AttemptFailure ? error.raw : error;
+      // Un modèle choisi que le Gateway ne connaît pas : réponse du modèle par
+      // défaut plutôt qu'une erreur, tant que rien n'est encore parti.
+      if (!started && model !== this.model && isUnknownModel(raw)) {
+        logger.warn(SCOPE, `Modèle inconnu du Gateway, repli sur ${this.model} : ${model}`);
+        try {
+          yield* this.attempt(request, this.model);
+          return;
+        } catch (fallbackError) {
+          throw this.fail(
+            "Échec du flux du moteur IA",
+            fallbackError instanceof AttemptFailure ? fallbackError.raw : fallbackError,
+          );
+        }
+      }
+      throw this.fail("Échec du flux du moteur IA", raw);
+    }
+  }
+
+  private async *attempt(
+    request: LlmCompletionRequest,
+    model: string,
+  ): AsyncIterable<LlmStreamChunk> {
     // L'AI SDK ne relaie pas l'échec du fournisseur sur le flux : il le passe à
     // `onError`, puis rejette les promesses de résultat avec un
     // `NoOutputGeneratedError` qui, lui, ne porte aucun statut. Sans le garder
@@ -92,7 +123,6 @@ class GatewayProvider implements LlmProvider {
     // Le modèle demandé n'est pas relu ici : la route l'a déjà validé contre le
     // catalogue. Le laisser passer tel quel garde l'adaptateur utilisable avec
     // un `LLM_MODEL` hors catalogue, ce dont le développement a besoin.
-    const model = request.model ?? this.model;
 
     try {
       const result = streamText({
@@ -148,7 +178,7 @@ class GatewayProvider implements LlmProvider {
         },
       };
     } catch (error) {
-      throw this.fail("Échec du flux du moteur IA", streamError ?? error);
+      throw new AttemptFailure(streamError ?? error);
     }
   }
 
@@ -208,3 +238,10 @@ function toToolCall(call: { toolCallId: string; toolName: string; input: unknown
  * un autre adaptateur ne touche que cette ligne.
  */
 export const llm: LlmProvider = new GatewayProvider();
+
+/** Échec d'une tentative, avec l'erreur d'origine : `stream` décide d'un repli avant de la traduire. */
+class AttemptFailure extends Error {
+  constructor(readonly raw: unknown) {
+    super("Tentative du moteur IA en échec");
+  }
+}
