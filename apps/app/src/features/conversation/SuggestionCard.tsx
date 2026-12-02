@@ -29,7 +29,7 @@ import {
   type TaskListKind,
   type UpdateSettingsPayload,
 } from "@jc/domain";
-import { fontSize, fontWeight, MIN_TOUCH_TARGET, radius, spacing } from "@jc/design";
+import { fontSize, fontWeight, lineHeight, MIN_TOUCH_TARGET, radius, spacing } from "@jc/design";
 import { useFeedbackContext } from "@/features/feedback/hooks/use-feedback";
 import { FONT_FAMILY } from "@/shared/lib/fonts";
 import { cn } from "@/shared/lib/utils";
@@ -96,6 +96,8 @@ export type SuggestionCardProps = {
    * volet, la répéter dessous en ferait deux (Yann, 1er décembre).
    */
   actionsOnly?: boolean;
+  /** La phrase de la carte est déjà écrite telle quelle dans le fil : ne pas la redire. */
+  repeatsThread?: boolean;
 };
 
 /**
@@ -112,6 +114,7 @@ export function SuggestionCard({
   pendingAction,
   flat = false,
   actionsOnly = false,
+  repeatsThread = false,
 }: SuggestionCardProps) {
   const { palette } = useTheme();
   const isPending = pendingAction !== null;
@@ -206,12 +209,16 @@ export function SuggestionCard({
         flat
           ? styles.cardFlat
           : { backgroundColor: palette.surfaceElevated, borderColor: palette.border },
+        // Une liste prend toute la colonne : bornée à 85 % et ajustée à son
+        // contenu, la carte laissait les croix des tâches déborder de son
+        // cadre sur téléphone (audit du 2 décembre).
+        !flat && editableTaskLists ? styles.cardWide : null,
       ]}
     >
       {/* Dans le volet de droite, la question est déjà dans la conversation : la répéter
           au-dessus de la liste n'ajoute que du texte (Yann, 29 novembre). Seuls Valider et
           Ignorer restent. */}
-      {flat && editableTaskLists ? null : (
+      {(flat && editableTaskLists) || repeatsThread ? null : (
         <Text style={[styles.message, { color: palette.text }]}>{suggestion.message}</Text>
       )}
 
@@ -1261,8 +1268,9 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderRadius: radius.lg,
   },
+  cardWide: { alignSelf: "stretch", maxWidth: "100%" },
   cardFlat: { alignSelf: "stretch", maxWidth: "100%", padding: 0, borderWidth: 0 },
-  message: { fontFamily: FONT_FAMILY, fontSize: fontSize.md, lineHeight: 22 },
+  message: { fontFamily: FONT_FAMILY, fontSize: fontSize.md, lineHeight: lineHeight.md },
   tree: { gap: spacing.xs, paddingLeft: spacing.md, borderLeftWidth: 2 },
   // Pas de filet vertical ici : les cases alignent déjà les lignes entre elles.
   choices: { gap: spacing.xs },

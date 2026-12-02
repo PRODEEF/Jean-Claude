@@ -114,7 +114,7 @@ vide, erreur — présentés sur la page `/styleguide`.
   `Input` (16 px partout), focus clavier commun, sélection et curseur dans les
   couleurs de l'app, « réduire les animations », 10 / 11 px → 12 px, page
   `/styleguide`. Captures : `design-audit/after/styleguide-*`.
-- **Phase 3** — à faire : A2 à A5 et les écrans, dans l'ordre ci-dessous.
+- **Phase 3** — en cours. Conversation faite (V0.00.48) : A3, rythme vertical, carte de liste pleine largeur sur téléphone, bouton d'envoi gris au repos, marges de l'accueil sur téléphone. A5 : la version reste en place, déjà en 12 px gris. Restent A2, A4 et les autres écrans.
 
 ## Ordre de travail
 

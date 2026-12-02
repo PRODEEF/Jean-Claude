@@ -163,22 +163,28 @@ function proposedDueAt(suggestion: Suggestion): string | null {
 export function SuggestionPointer({
   suggestion,
   onOpen,
+  repeatsThread = false,
 }: {
   suggestion: Suggestion;
   onOpen: () => void;
+  /** La phrase est déjà écrite telle quelle juste au-dessus : seul le bouton reste. */
+  repeatsThread?: boolean;
 }) {
   const { palette } = useTheme();
 
   return (
     <View
-      style={[
-        styles.pointer,
-        { backgroundColor: palette.surfaceElevated, borderColor: palette.border },
-      ]}
+      style={
+        repeatsThread
+          ? styles.pointerBare
+          : [styles.pointer, { backgroundColor: palette.surfaceElevated, borderColor: palette.border }]
+      }
     >
-      <NativeText style={[styles.message, { color: palette.text }]} numberOfLines={3}>
-        {suggestion.message}
-      </NativeText>
+      {repeatsThread ? null : (
+        <NativeText style={[styles.message, { color: palette.text }]} numberOfLines={3}>
+          {suggestion.message}
+        </NativeText>
+      )}
       <Pressable
         onPress={onOpen}
         accessibilityRole="button"
@@ -194,6 +200,7 @@ export function SuggestionPointer({
 }
 
 const styles = StyleSheet.create({
+  pointerBare: { alignSelf: "flex-start" },
   pointer: {
     alignSelf: "flex-start",
     maxWidth: "85%",

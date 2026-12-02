@@ -101,7 +101,12 @@ export default function ChatHomeScreen() {
   ) : null;
 
   return (
-    <View className="flex-1 items-center justify-center bg-background p-6">
+    <View
+      className={cn(
+        "flex-1 items-center justify-center bg-background",
+        breakpoint === "expanded" ? "p-6" : "p-4",
+      )}
+    >
       <View style={styles.version}>
         <VersionLabel />
       </View>
