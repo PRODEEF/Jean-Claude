@@ -67,9 +67,9 @@ describe("isVisionCapableModel", () => {
     expect(isVisionCapableModel("")).toBe(false);
   });
 
-  it("déclare capables les cinq modèles du catalogue, vérifiés individuellement", () => {
+  it("déclare capables les modèles du catalogue vérifiés, sauf DeepSeek", () => {
     for (const model of ASSISTANT_MODELS) {
-      expect(isVisionCapableModel(model.id)).toBe(true);
+      expect(isVisionCapableModel(model.id)).toBe(model.id !== "deepseek/deepseek-v4-flash");
     }
   });
 });
@@ -96,7 +96,7 @@ describe("toCatalogueModel", () => {
   });
 
   it("ne rattache rien quand l'éditeur n'est pas au catalogue", () => {
-    expect(toCatalogueModel("anthropic/claude-opus-5")).toBeNull();
+    expect(toCatalogueModel("cohere/command-a")).toBeNull();
     expect(toCatalogueModel("")).toBeNull();
   });
 });
@@ -124,11 +124,15 @@ describe("préférences", () => {
     expect(updateUserProfileSchema.safeParse({ llmModel: "openai/gpt-4" }).success).toBe(false);
   });
 
-  it("propose cinq modèles, un par éditeur", () => {
-    expect(ASSISTANT_MODELS).toHaveLength(5);
-
-    const creators = ASSISTANT_MODELS.map((model) => model.id.split("/")[0]);
-    expect(new Set(creators).size).toBe(creators.length);
+  it("propose un choix large, plusieurs éditeurs, chaque modèle une seule fois", () => {
+    // Yann, 2 décembre : « j'aimerais un choix plus large de modèles ».
+    expect(ASSISTANT_MODELS.length).toBeGreaterThanOrEqual(10);
+    const ids = ASSISTANT_MODELS.map((model) => model.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    const creators = new Set(ids.map((id) => id.split("/")[0]));
+    expect(creators.size).toBeGreaterThanOrEqual(6);
+    const labels = ASSISTANT_MODELS.map((model) => model.label);
+    expect(new Set(labels).size).toBe(labels.length);
   });
 
   it("propose au moins un modèle hébergé en Europe (§8, §13.4.6)", () => {

@@ -1,4 +1,4 @@
-import { toHttpException } from "./llm-error.js";
+import { isUnknownModel, toHttpException } from "./llm-error.js";
 
 /**
  * Forme d'une erreur du SDK `ai` : un objet portant `statusCode` et un message
@@ -76,5 +76,20 @@ describe("toHttpException", () => {
 
     expect(exception.message).not.toContain("mutuelle");
     expect(exception.message).not.toContain("quota exceeded");
+  });
+});
+
+describe("isUnknownModel", () => {
+  it("reconnaît un modèle que le Gateway ne connaît pas, même emballé", () => {
+    const notFound = Object.assign(new Error("model not found"), {
+      name: "GatewayModelNotFoundError",
+    });
+    expect(isUnknownModel(notFound)).toBe(true);
+    expect(isUnknownModel({ lastError: { cause: notFound } })).toBe(true);
+  });
+
+  it("ne confond pas une autre panne avec un modèle inconnu", () => {
+    expect(isUnknownModel(Object.assign(new Error("quota"), { statusCode: 429 }))).toBe(false);
+    expect(isUnknownModel(null)).toBe(false);
   });
 });

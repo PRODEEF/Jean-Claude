@@ -89,3 +89,15 @@ export function toHttpException(error: unknown): HTTPException {
       return httpError(503, "Le moteur IA est momentanément indisponible.");
   }
 }
+
+/**
+ * Le Gateway ne connaît-il pas le modèle demandé ? Le catalogue des réglages est
+ * tenu à la main : un identifiant retiré ou mal recopié ne doit pas laisser
+ * l'assistant muet (élargissement du catalogue, 2 décembre).
+ */
+export function isUnknownModel(error: unknown, depth = 0): boolean {
+  if (typeof error !== "object" || error === null || depth >= MAX_WRAPPING_DEPTH) return false;
+  if ("name" in error && error.name === "GatewayModelNotFoundError") return true;
+  const { lastError, cause } = error as { lastError?: unknown; cause?: unknown };
+  return isUnknownModel(lastError, depth + 1) || isUnknownModel(cause, depth + 1);
+}
