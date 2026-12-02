@@ -17,6 +17,9 @@ const APP_PASSWORD_HINTS: Partial<Record<MailProviderId, string>> = {
     "Hotmail / Outlook demande un « mot de passe d'application », à créer dans la sécurité de votre compte Microsoft. Microsoft le refuse souvent désormais : la connexion par votre compte Microsoft est en préparation.",
 };
 
+/** Largeur d'un formulaire court (adresse, mot de passe, serveur). */
+const FORM_COLUMN = 560;
+
 export function ConnectForm({ onDone }: { onDone?: () => void }) {
   const connect = useConnectMail();
   const [provider, setProvider] = useState<MailProviderId>(MAIL_PROVIDERS[0].id);
@@ -29,7 +32,10 @@ export function ConnectForm({ onDone }: { onDone?: () => void }) {
   const needsAppPassword = APP_PASSWORD_PROVIDERS.includes(provider);
 
   return (
-    <View className="gap-3">
+    // Borné comme un formulaire, pas comme une page de lecture : étirés sur
+    // 680 pt, les champs d'une adresse e-mail paraissaient vides (audit du
+    // 2 décembre).
+    <View className="w-full gap-3" style={{ maxWidth: FORM_COLUMN }}>
       <Text className="text-sm">Reliez une boîte mail pour lire et écrire vos mails ici.</Text>
 
       <View className="gap-1">

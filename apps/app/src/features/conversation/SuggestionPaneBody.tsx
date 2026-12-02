@@ -177,7 +177,10 @@ export function SuggestionPointer({
       style={
         repeatsThread
           ? styles.pointerBare
-          : [styles.pointer, { backgroundColor: palette.surfaceElevated, borderColor: palette.border }]
+          : [
+              styles.pointer,
+              { backgroundColor: palette.surfaceElevated, borderColor: palette.border },
+            ]
       }
     >
       {repeatsThread ? null : (

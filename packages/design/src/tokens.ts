@@ -82,7 +82,14 @@ export const controlHeight = {
  * qui flotte au-dessus du contenu — menu, fenêtre, volet par-dessus — en porte une.
  */
 export const elevation = {
-  flat: { web: "none", shadowColor: "#000000", shadowOpacity: 0, shadowRadius: 0, shadowOffsetY: 0, androidElevation: 0 },
+  flat: {
+    web: "none",
+    shadowColor: "#000000",
+    shadowOpacity: 0,
+    shadowRadius: 0,
+    shadowOffsetY: 0,
+    androidElevation: 0,
+  },
   floating: {
     web: "0 8px 24px rgba(0, 0, 0, 0.12), 0 2px 6px rgba(0, 0, 0, 0.08)",
     shadowColor: "#000000",

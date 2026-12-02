@@ -433,10 +433,7 @@ export function Composer({
           // Rien à envoyer : rond gris et flèche atténuée, comme ChatGPT et
           // Claude. L'accent à 40 % se lisait comme un bouton cassé (audit
           // du 2 décembre).
-          style={[
-            styles.send,
-            { backgroundColor: sendIdle ? palette.border : palette.accent },
-          ]}
+          style={[styles.send, { backgroundColor: sendIdle ? palette.border : palette.accent }]}
         >
           {stoppable ? (
             <Square size={14} fill={palette.accentText} color={palette.accentText} />
