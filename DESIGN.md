@@ -203,7 +203,8 @@ tenue à la main, c'est l'inverse de ce qu'il faut : à surveiller.
 
 - **Breakpoint unique** : `useBreakpoint()` → `compact` (< 768 pt) ou
   `expanded`. `compact` : en-tête avec bouton de tiroir. `expanded` : rail
-  d'icônes de 56 px et barre latérale de 288 px permanents.
+  d'icônes de 56 px permanent ; la barre latérale complète s'ouvre d'office à
+  partir de 1024 pt, et d'un appui sur le rail en deçà (A2).
 - **Colonnes bornées** : fil de conversation et saisie à 640–850 px, listes à
   ~680 px, réglages à ~500 px, centrés.
 - **Volet de détail** à droite (Todo, calendrier, proposition), qui pousse le
@@ -323,7 +324,7 @@ Détail et propositions dans `design-audit/PLAN.md`.
 11. **Connexion** : champ à bordure noire de 2 px, seul de l'app ; mention à
     11 px.
 12. **Mails** : champs étirés sur toute la largeur (680 px) sur desktop.
-13. **Barre latérale** : les entrées du haut (Mails, Calendrier, Mes listes)
-    doublent le rail sans icône.
+13. ~~**Barre latérale sans icônes**~~ : voulu par Yann (1er décembre), le rail
+    les porte.
 14. **Version** « V0.00.xx » dans chaque en-tête, au même poids visuel que les
     actions.

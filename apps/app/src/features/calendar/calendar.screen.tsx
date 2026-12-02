@@ -370,7 +370,10 @@ export function CalendarScreen() {
             accessibilityLabel="Nouvelle liste de tâches"
           >
             <Icon as={ListPlus} className="size-4" />
-            <Text>Tâches</Text>
+            {/* Sur téléphone, l'icône seule : avec son libellé, le bouton
+                réduisait le titre de l'écran à « C… » (audit du 2 décembre).
+                Le nom reste dit au lecteur d'écran. */}
+            {compact ? null : <Text>Tâches</Text>}
           </Button>
           <Button
             size="sm"
@@ -385,7 +388,7 @@ export function CalendarScreen() {
             accessibilityLabel="Nouvel événement"
           >
             <Icon as={Plus} className="size-4" />
-            <Text>Événement</Text>
+            {compact ? null : <Text>Événement</Text>}
           </Button>
         </View>
       }
