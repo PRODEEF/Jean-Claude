@@ -246,6 +246,7 @@ export function Composer({
     textArea.style.height = `${Math.min(textArea.scrollHeight, maxHeight)}px`;
   }, [value, maxHeight]);
 
+  const sendIdle = !stoppable && (busy || uploading || (!hasText && !hasReadyAttachment));
   return (
     <View style={styles.root}>
       {commandMatches.length > 0 ? (
@@ -422,26 +423,22 @@ export function Composer({
             produit. */}
         <Pressable
           onPress={stoppable ? onStop : handleSubmit}
-          disabled={stoppable ? false : busy || uploading || (!hasText && !hasReadyAttachment)}
+          disabled={sendIdle}
           accessibilityRole="button"
           accessibilityLabel={stoppable ? "Arrêter la réponse en cours" : "Envoyer le message"}
           // 32 pt de côté pour tenir dans la hauteur d'une ligne de saisie,
           // plus 8 pt de `hitSlop` : la zone touchable atteint les 44 pt de
           // `MIN_TOUCH_TARGET` sans faire grandir le champ.
           hitSlop={8}
-          style={[
-            styles.send,
-            {
-              backgroundColor: palette.accent,
-              opacity:
-                !stoppable && (busy || uploading || (!hasText && !hasReadyAttachment)) ? 0.4 : 1,
-            },
-          ]}
+          // Rien à envoyer : rond gris et flèche atténuée, comme ChatGPT et
+          // Claude. L'accent à 40 % se lisait comme un bouton cassé (audit
+          // du 2 décembre).
+          style={[styles.send, { backgroundColor: sendIdle ? palette.border : palette.accent }]}
         >
           {stoppable ? (
             <Square size={14} fill={palette.accentText} color={palette.accentText} />
           ) : (
-            <ArrowUp size={18} color={palette.accentText} />
+            <ArrowUp size={18} color={sendIdle ? palette.textMuted : palette.accentText} />
           )}
         </Pressable>
       </Pressable>

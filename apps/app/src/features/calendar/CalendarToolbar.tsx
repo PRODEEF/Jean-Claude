@@ -1,6 +1,6 @@
 import { ScrollView, View } from "react-native";
 import { ChevronLeft, ChevronRight } from "lucide-react-native";
-import { MIN_TOUCH_TARGET } from "@jc/design";
+import { controlHeight, MIN_TOUCH_TARGET } from "@jc/design";
 import { useBreakpoint } from "@/shared/hooks/use-breakpoint";
 import { Button } from "@/shared/ui/button";
 import { Icon } from "@/shared/ui/icon";
@@ -55,6 +55,17 @@ export function CalendarToolbar({
 }: CalendarToolbarProps) {
   const compact = useBreakpoint() === "compact";
 
+  // Sur téléphone, flèches compactes (32 pt) dont la zone tactile déborde jusqu'aux 44 :
+  // à 44 pleins, le mois en titre était tronqué en « Décembre 2… ».
+  const arrowSize = compact ? controlHeight.compact : MIN_TOUCH_TARGET;
+  const arrowStyle = {
+    minWidth: arrowSize,
+    minHeight: arrowSize,
+    width: arrowSize,
+    height: arrowSize,
+  };
+  const arrowSlop = (MIN_TOUCH_TARGET - arrowSize) / 2;
+
   const switcher = <SegmentedControl options={VIEWS} value={view} onChange={onViewChange} />;
 
   const todayButton = (
@@ -67,7 +78,8 @@ export function CalendarToolbar({
     <Button
       variant="ghost"
       size="icon"
-      style={{ minWidth: MIN_TOUCH_TARGET, minHeight: MIN_TOUCH_TARGET }}
+      style={arrowStyle}
+      hitSlop={arrowSlop}
       onPress={onPrevious}
       accessibilityRole="button"
       accessibilityLabel="Période précédente"
@@ -80,7 +92,8 @@ export function CalendarToolbar({
     <Button
       variant="ghost"
       size="icon"
-      style={{ minWidth: MIN_TOUCH_TARGET, minHeight: MIN_TOUCH_TARGET }}
+      style={arrowStyle}
+      hitSlop={arrowSlop}
       onPress={onNext}
       accessibilityRole="button"
       accessibilityLabel="Période suivante"
@@ -92,23 +105,24 @@ export function CalendarToolbar({
   if (compact) {
     return (
       <View className="gap-3">
-        <Text className="text-2xl font-semibold" numberOfLines={1}>
-          {label}
-        </Text>
+        {/* Titre et navigation sur une ligne, la bascule seule sur la suivante :
+            serrée à côté des flèches, elle ne montrait que « Jour » et
+            « Semaine », les trois autres vues cachées par le défilement
+            (audit du 2 décembre). Seule, ses cinq segments tiennent. */}
         <View className="flex-row items-center justify-between gap-2">
-          {/* Cinq segments et les commandes de navigation ne tiennent pas sur
-              la largeur d'un téléphone. La bascule défile plutôt que de
-              déborder : la navigation, elle, doit rester entièrement visible —
-              c'est le geste le plus répété du calendrier. */}
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} className="flex-1">
-            {switcher}
-          </ScrollView>
+          <Text className="min-w-0 flex-shrink text-xl font-semibold" numberOfLines={1}>
+            {label}
+          </Text>
           <View className="flex-row items-center gap-1">
             {todayButton}
             {prevArrow}
             {nextArrow}
           </View>
         </View>
+        {/* Le défilement reste en secours, pour un texte agrandi dans les réglages. */}
+        <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+          {switcher}
+        </ScrollView>
       </View>
     );
   }

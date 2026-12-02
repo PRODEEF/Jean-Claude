@@ -1,5 +1,6 @@
+import { useState } from "react";
 import { StyleSheet, TextInput } from "react-native";
-import { fontSize, MIN_TOUCH_TARGET, radius, spacing } from "@jc/design";
+import { controlHeight, fontSize, radius, spacing } from "@jc/design";
 import { FONT_FAMILY } from "@/shared/lib/fonts";
 import { useTheme } from "@/shared/providers/theme-provider";
 
@@ -13,12 +14,20 @@ export type EmailStepProps = {
 /** Étape 1 — saisie de l'adresse à laquelle envoyer le code. */
 export function EmailStep({ value, onChange, onSubmit, editable }: EmailStepProps) {
   const { palette } = useTheme();
+  // Le focus se lit au trait azur du champ, comme partout ailleurs dans l'app :
+  // le contour noir épais du navigateur en faisait le seul champ de ce style
+  // (audit du 2 décembre).
+  const [focused, setFocused] = useState(false);
 
   return (
     <TextInput
       style={[
         styles.input,
-        { borderColor: palette.border, color: palette.text, backgroundColor: palette.surface },
+        {
+          borderColor: focused ? palette.accent : palette.border,
+          color: palette.text,
+          backgroundColor: palette.surface,
+        },
       ]}
       value={value}
       onChangeText={onChange}
@@ -30,6 +39,9 @@ export function EmailStep({ value, onChange, onSubmit, editable }: EmailStepProp
       textContentType="emailAddress"
       autoCorrect={false}
       autoFocus
+      onFocus={() => setFocused(true)}
+      onBlur={() => setFocused(false)}
+      className="web:outline-none"
       returnKeyType="send"
       editable={editable}
       onSubmitEditing={onSubmit}
@@ -41,7 +53,7 @@ export function EmailStep({ value, onChange, onSubmit, editable }: EmailStepProp
 const styles = StyleSheet.create({
   input: {
     fontFamily: FONT_FAMILY,
-    height: MIN_TOUCH_TARGET + 4,
+    height: controlHeight.touch,
     borderWidth: 1,
     borderRadius: radius.md,
     paddingHorizontal: spacing.lg,

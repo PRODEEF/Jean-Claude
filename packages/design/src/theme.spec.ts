@@ -1,5 +1,11 @@
 import { ASSISTANT_ACCENTS, darkPalette, lightPalette } from "./tokens";
-import { buildPalette, contrastRatio, darkenUntilReadable, MIN_TEXT_CONTRAST, softenAccent } from "./theme";
+import {
+  buildPalette,
+  contrastRatio,
+  darkenUntilReadable,
+  MIN_TEXT_CONTRAST,
+  softenAccent,
+} from "./theme";
 
 describe("buildPalette", () => {
   it("assombrit l'azur par défaut juste assez pour qu'un texte blanc s'y lise", () => {

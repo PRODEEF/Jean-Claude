@@ -8,7 +8,8 @@ import {
   Text,
   View,
 } from "react-native";
-import { fontSize, fontWeight, MIN_TOUCH_TARGET, radius, spacing } from "@jc/design";
+import { controlHeight, fontSize, fontWeight, lineHeight, radius, spacing } from "@jc/design";
+import { Sparkles } from "lucide-react-native";
 import { FONT_FAMILY } from "@/shared/lib/fonts";
 import { useTheme } from "@/shared/providers/theme-provider";
 import { CodeStep } from "./components/CodeStep";
@@ -28,6 +29,7 @@ export function SignInScreen() {
   const signIn = useSignIn();
 
   const isBusy = signIn.status !== "idle";
+  const idle = !signIn.canSubmit && !isBusy;
   const actionLabel = signIn.step === "email" ? "Recevoir un code" : "Se connecter";
 
   return (
@@ -41,6 +43,11 @@ export function SignInScreen() {
         keyboardDismissMode="on-drag"
       >
         <View style={styles.content}>
+          {/* L'étincelle de l'écran d'accueil : la première chose qu'on voit
+              de l'app porte déjà sa marque. */}
+          <View style={[styles.logo, { backgroundColor: palette.accent }]} aria-hidden>
+            <Sparkles size={24} color={palette.accentText} />
+          </View>
           <Text style={[styles.title, { color: palette.text }]} accessibilityRole="header">
             Jean-Claude
           </Text>
@@ -85,9 +92,12 @@ export function SignInScreen() {
           <Pressable
             style={({ pressed }) => [
               styles.button,
+              // En attente d'une adresse : gris lisible plutôt que l'azur à 50 %,
+              // qui tombait à 1,9:1 sous le texte blanc. Pendant l'envoi, le
+              // bouton garde sa couleur : la roue dit qu'il travaille.
               {
-                backgroundColor: palette.accent,
-                opacity: !signIn.canSubmit || isBusy ? 0.5 : pressed ? 0.85 : 1,
+                backgroundColor: idle ? palette.border : palette.accent,
+                opacity: pressed && !idle ? 0.85 : 1,
               },
             ]}
             onPress={signIn.submit}
@@ -99,7 +109,14 @@ export function SignInScreen() {
             {isBusy ? (
               <ActivityIndicator color={palette.accentText} />
             ) : (
-              <Text style={[styles.buttonLabel, { color: palette.accentText }]}>{actionLabel}</Text>
+              <Text
+                style={[
+                  styles.buttonLabel,
+                  { color: idle ? palette.textMuted : palette.accentText },
+                ]}
+              >
+                {actionLabel}
+              </Text>
             )}
           </Pressable>
 
@@ -125,20 +142,43 @@ const styles = StyleSheet.create({
     maxWidth: 420,
     alignSelf: "center",
   },
+  logo: {
+    width: 48,
+    height: 48,
+    borderRadius: radius.md,
+    alignItems: "center",
+    justifyContent: "center",
+    alignSelf: "center",
+  },
   title: {
     fontFamily: FONT_FAMILY,
     fontSize: fontSize.xxl,
     fontWeight: fontWeight.bold,
     textAlign: "center",
   },
-  subtitle: { fontFamily: FONT_FAMILY, fontSize: fontSize.md, textAlign: "center", lineHeight: 22 },
-  message: { fontFamily: FONT_FAMILY, fontSize: fontSize.sm, textAlign: "center", lineHeight: 20 },
+  subtitle: {
+    fontFamily: FONT_FAMILY,
+    fontSize: fontSize.md,
+    textAlign: "center",
+    lineHeight: lineHeight.md,
+  },
+  message: {
+    fontFamily: FONT_FAMILY,
+    fontSize: fontSize.sm,
+    textAlign: "center",
+    lineHeight: lineHeight.sm,
+  },
   button: {
-    height: MIN_TOUCH_TARGET + 4,
+    height: controlHeight.touch,
     borderRadius: radius.md,
     alignItems: "center",
     justifyContent: "center",
   },
   buttonLabel: { fontFamily: FONT_FAMILY, fontSize: fontSize.md, fontWeight: fontWeight.semibold },
-  legal: { fontFamily: FONT_FAMILY, fontSize: fontSize.xs, textAlign: "center", lineHeight: 18 },
+  legal: {
+    fontFamily: FONT_FAMILY,
+    fontSize: fontSize.xs,
+    textAlign: "center",
+    lineHeight: lineHeight.xs,
+  },
 });

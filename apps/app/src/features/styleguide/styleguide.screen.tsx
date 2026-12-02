@@ -33,7 +33,10 @@ export function StyleguideScreen() {
 
   return (
     <ScreenShell title="Styleguide">
-      <Block title="Couleurs" note="Couleur d'assistant choisie dans les réglages, assombrie au besoin pour rester lisible (4,5:1).">
+      <Block
+        title="Couleurs"
+        note="Couleur d'assistant choisie dans les réglages, assombrie au besoin pour rester lisible (4,5:1)."
+      >
         <View style={styles.wrap}>
           {SWATCHES.map(([key, label]) => (
             <Swatch key={key} label={label} value={palette[key]} />
@@ -61,7 +64,14 @@ export function StyleguideScreen() {
         <View style={styles.wrap}>
           {Object.entries(spacing).map(([key, value]) => (
             <View key={key} style={styles.measure}>
-              <View style={{ width: value, height: value, backgroundColor: palette.accent, borderRadius: 2 }} />
+              <View
+                style={{
+                  width: value,
+                  height: value,
+                  backgroundColor: palette.accent,
+                  borderRadius: 2,
+                }}
+              />
               <Text className="text-xs text-muted-foreground">{`${key} · ${value}`}</Text>
             </View>
           ))}
@@ -85,7 +95,10 @@ export function StyleguideScreen() {
         </View>
       </Block>
 
-      <Block title="Profondeur et mouvement" note="Une carte se détache par un trait ; seul ce qui flotte porte une ombre.">
+      <Block
+        title="Profondeur et mouvement"
+        note="Une carte se détache par un trait ; seul ce qui flotte porte une ombre."
+      >
         <View style={styles.wrap}>
           <Surface label="Plat · trait 1 px" palette={palette} />
           <Surface label="Flottant · menus, fenêtres" palette={palette} floating />
@@ -100,41 +113,66 @@ export function StyleguideScreen() {
         note={`Trois hauteurs : ${controlHeight.compact}, ${controlHeight.default} et ${controlHeight.touch} pt. Le compact déborde au toucher jusqu'à ${controlHeight.touch} pt.`}
       >
         <ButtonRow label="Principal">
-          <Button><Text>Valider</Text></Button>
+          <Button>
+            <Text>Valider</Text>
+          </Button>
           <Button>
             <Icon as={Plus} size={16} className="text-primary-foreground" />
             <Text>Liste</Text>
           </Button>
-          <Button disabled><Text>Désactivé</Text></Button>
+          <Button disabled>
+            <Text>Désactivé</Text>
+          </Button>
           <LoadingButton />
         </ButtonRow>
         <ButtonRow label="Contour">
-          <Button variant="outline"><Text>Ignorer</Text></Button>
-          <Button variant="outline" disabled><Text>Désactivé</Text></Button>
+          <Button variant="outline">
+            <Text>Ignorer</Text>
+          </Button>
+          <Button variant="outline" disabled>
+            <Text>Désactivé</Text>
+          </Button>
         </ButtonRow>
         <ButtonRow label="Discret">
-          <Button variant="ghost"><Text>Annuler</Text></Button>
-          <Button variant="ghost" disabled><Text>Désactivé</Text></Button>
-          <Button variant="link"><Text>Voir plus</Text></Button>
+          <Button variant="ghost">
+            <Text>Annuler</Text>
+          </Button>
+          <Button variant="ghost" disabled>
+            <Text>Désactivé</Text>
+          </Button>
+          <Button variant="link">
+            <Text>Voir plus</Text>
+          </Button>
         </ButtonRow>
         <ButtonRow label="Danger">
-          <Button variant="destructive"><Text>Supprimer</Text></Button>
+          <Button variant="destructive">
+            <Text>Supprimer</Text>
+          </Button>
         </ButtonRow>
         <ButtonRow label="Tailles">
-          <Button size="sm"><Text>Compact 32</Text></Button>
-          <Button><Text>Défaut 40</Text></Button>
-          <Button size="lg"><Text>Tactile 44</Text></Button>
+          <Button size="sm">
+            <Text>Compact 32</Text>
+          </Button>
+          <Button>
+            <Text>Défaut 40</Text>
+          </Button>
+          <Button size="lg">
+            <Text>Tactile 44</Text>
+          </Button>
           <Button size="icon" variant="outline" accessibilityLabel="Ajouter">
             <Icon as={Plus} size={18} />
           </Button>
         </ButtonRow>
         <Text className="text-xs text-muted-foreground">
-          Focus clavier : tabulez sur la page, chaque élément cliquable prend un anneau de la couleur
-          d'assistant.
+          Focus clavier : tabulez sur la page, chaque élément cliquable prend un anneau de la
+          couleur d'assistant.
         </Text>
       </Block>
 
-      <Block title="Champs" note="16 pt sur toutes les tailles d'écran : le texte ne rétrécit plus sur tablette.">
+      <Block
+        title="Champs"
+        note="16 pt sur toutes les tailles d'écran : le texte ne rétrécit plus sur tablette."
+      >
         <FieldStates />
       </Block>
 
@@ -142,7 +180,10 @@ export function StyleguideScreen() {
         <ChoiceStates />
       </Block>
 
-      <Block title="États d'un contenu" note="Vide, chargement, erreur : la même place, le même ton.">
+      <Block
+        title="États d'un contenu"
+        note="Vide, chargement, erreur : la même place, le même ton."
+      >
         <View style={styles.wrap}>
           <StateCard palette={palette} title="Vide">
             <Icon as={Sparkles} size={20} className="text-primary" />
@@ -154,7 +195,9 @@ export function StyleguideScreen() {
           </StateCard>
           <StateCard palette={palette} title="Erreur">
             <Text className="text-sm text-destructive">La liste n'a pas pu être chargée.</Text>
-            <Button size="sm" variant="outline"><Text>Réessayer</Text></Button>
+            <Button size="sm" variant="outline">
+              <Text>Réessayer</Text>
+            </Button>
           </StateCard>
         </View>
       </Block>
@@ -211,7 +254,15 @@ function Swatch({ label, value }: { label: string; value: string }) {
   );
 }
 
-function Surface({ label, palette, floating = false }: { label: string; palette: Palette; floating?: boolean }) {
+function Surface({
+  label,
+  palette,
+  floating = false,
+}: {
+  label: string;
+  palette: Palette;
+  floating?: boolean;
+}) {
   const level = floating ? elevation.floating : elevation.flat;
   return (
     <View
@@ -265,7 +316,11 @@ function FieldStates() {
         <Input value={value} onChangeText={setValue} accessibilityLabel="Champ rempli" />
       </Field>
       <Field label="Erreur" error="Adresse e-mail incomplète.">
-        <Input value="camille@" className="border-destructive" accessibilityLabel="Champ en erreur" />
+        <Input
+          value="camille@"
+          className="border-destructive"
+          accessibilityLabel="Champ en erreur"
+        />
       </Field>
       <Field label="Désactivé">
         <Input value="ssl0.ovh.net" editable={false} accessibilityLabel="Champ désactivé" />
@@ -302,7 +357,12 @@ function ChoiceStates() {
       <View style={styles.wrap}>
         <Switch value={on} onValueChange={setOn} accessibilityLabel="Interrupteur activé" />
         <Switch value={off} onValueChange={setOff} accessibilityLabel="Interrupteur coupé" />
-        <Switch value onValueChange={() => undefined} disabled accessibilityLabel="Interrupteur désactivé" />
+        <Switch
+          value
+          onValueChange={() => undefined}
+          disabled
+          accessibilityLabel="Interrupteur désactivé"
+        />
         <View style={styles.swatch}>
           <Icon as={Check} size={16} className="text-primary" />
           <Text className="text-sm text-foreground">Icône dans l'accent</Text>
@@ -312,7 +372,15 @@ function ChoiceStates() {
   );
 }
 
-function StateCard({ title, palette, children }: { title: string; palette: Palette; children: ReactNode }) {
+function StateCard({
+  title,
+  palette,
+  children,
+}: {
+  title: string;
+  palette: Palette;
+  children: ReactNode;
+}) {
   return (
     <View style={[styles.state, { borderColor: palette.border }]}>
       <Text className="text-xs font-semibold uppercase text-muted-foreground">{title}</Text>
@@ -333,6 +401,13 @@ const styles = StyleSheet.create({
   surface: { width: 200, padding: spacing.lg, borderRadius: radius.md, borderWidth: 1 },
   fields: { gap: spacing.lg, maxWidth: 420 },
   field: { gap: spacing.xs },
-  state: { width: 220, minHeight: 132, borderWidth: 1, borderRadius: radius.md, padding: spacing.lg, gap: spacing.md },
+  state: {
+    width: 220,
+    minHeight: 132,
+    borderWidth: 1,
+    borderRadius: radius.md,
+    padding: spacing.lg,
+    gap: spacing.md,
+  },
   stateBody: { flex: 1, alignItems: "center", justifyContent: "center", gap: spacing.sm },
 });

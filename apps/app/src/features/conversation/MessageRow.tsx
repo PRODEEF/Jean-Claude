@@ -13,7 +13,7 @@ import {
   VolumeX,
 } from "lucide-react-native";
 import type { Message, MessageAttachment, MessageRatingValue } from "@jc/domain";
-import { fontSize, fontWeight, MIN_TOUCH_TARGET, radius, spacing } from "@jc/design";
+import { fontSize, fontWeight, lineHeight, MIN_TOUCH_TARGET, radius, spacing } from "@jc/design";
 import { FONT_FAMILY } from "@/shared/lib/fonts";
 import { useFeedbackContext, useRateMessage } from "@/features/feedback/hooks/use-feedback";
 import { Markdown } from "@/shared/ui/Markdown";
@@ -699,8 +699,11 @@ const styles = StyleSheet.create({
    * à 85 % ni d'être rentrée de son propre padding — elle se lit sur toute la
    * colonne, alignée sur les autres textes de l'écran.
    */
-  plain: { alignSelf: "flex-start", maxWidth: "100%", paddingHorizontal: 0 },
-  bubbleText: { fontFamily: FONT_FAMILY, fontSize: fontSize.md, lineHeight: 22 },
+  // Sans fond, le remplissage vertical ne servait qu'à creuser l'écart avec le
+  // message suivant : 52 à 60 pt entre deux messages, contre 40 entre une réponse
+  // et sa carte (audit du 2 décembre). Retiré, le rythme devient régulier.
+  plain: { alignSelf: "flex-start", maxWidth: "100%", paddingHorizontal: 0, paddingVertical: 0 },
+  bubbleText: { fontFamily: FONT_FAMILY, fontSize: fontSize.md, lineHeight: lineHeight.md },
   quote: {
     borderLeftWidth: 3,
     borderRadius: radius.sm,

@@ -24,6 +24,9 @@ import { SidebarChromeProvider } from "@/shared/providers/sidebar-chrome";
  * étroite se comporte alors comme un téléphone, sans qu'on ait à tester la
  * plateforme.
  */
+/** En deçà, la barre latérale complète reste repliée par défaut (A2). */
+const SIDEBAR_OPEN_MIN_WIDTH = 1024;
+
 export default function AppLayout() {
   const breakpoint = useBreakpoint();
   const insets = useSafeAreaInsets();
@@ -49,9 +52,12 @@ export default function AppLayout() {
   const docked = expanded;
 
   // `null` = l'utilisateur n'a pas encore tranché : la barre suit alors la
-  // taille d'écran, ouverte sur desktop et fermée sur téléphone.
+  // taille d'écran, ouverte sur desktop et fermée sur téléphone. Sur tablette
+  // (768 à 1024 pt), seule la bande d'icônes reste : ouverte d'office, la barre
+  // laissait ~420 pt au contenu (décision A2, Yann, 2 décembre). Un appui sur
+  // la bande l'ouvre, comme sur ordinateur.
   const [preference, setPreference] = useState<boolean | null>(null);
-  const visible = preference ?? docked;
+  const visible = preference ?? (docked && windowWidth >= SIDEBAR_OPEN_MIN_WIDTH);
 
   // La largeur vit ici et non dans la barre : celle-ci est démontée à chaque
   // repli, et l'ajustement de l'utilisateur serait perdu au passage. 20 % de

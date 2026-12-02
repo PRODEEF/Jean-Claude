@@ -73,8 +73,9 @@ des sections est inchangé.
   indentation des tâches 56 → 32 px sur téléphone.
 - **Agenda** : titre non tronqué sur téléphone (« Décembre 2026 » passe sous
   l'en-tête) ; suppression du blanc sous l'en-tête de liste.
-- **Barre latérale** : icônes devant Mails, Calendrier, Mes listes pour lier
-  visuellement au rail ; en-têtes de section à 12 px.
+- **Barre latérale** : ~~icônes devant Mails, Calendrier, Mes listes~~ —
+  abandonné : Yann a demandé le 1er décembre de retirer les icônes de la barre
+  complète, le rail les porte déjà. Reste A2 (repliée sur tablette).
 - **Réglages** : sur tablette, description sous l'intitulé (et non dans une
   colonne de 80 px).
 - **Mails** : formulaire borné à 560 px.
@@ -114,7 +115,7 @@ vide, erreur — présentés sur la page `/styleguide`.
   `Input` (16 px partout), focus clavier commun, sélection et curseur dans les
   couleurs de l'app, « réduire les animations », 10 / 11 px → 12 px, page
   `/styleguide`. Captures : `design-audit/after/styleguide-*`.
-- **Phase 3** — à faire : A2 à A5 et les écrans, dans l'ordre ci-dessous.
+- **Phase 3** — en cours. Conversation faite (V0.00.48) : A3, rythme vertical, carte de liste pleine largeur sur téléphone, bouton d'envoi gris au repos, marges de l'accueil sur téléphone. A5 : la version reste en place, déjà en 12 px gris. Barre latérale, Mes listes et agenda faits (V0.00.49) : A2, A4 (mentions par défaut au survol, date gardée), agenda sur téléphone (titre, vues, trou sous les listes). Le retrait de 56 pt des tâches est gardé : il aligne les cases sous le titre, c'est voulu. Connexion et formulaire mail faits (V0.00.50). Restent : retours, canal permanent, liste des mails (avec la refonte des mails).
 
 ## Ordre de travail
 

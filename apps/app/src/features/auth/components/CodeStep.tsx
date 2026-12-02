@@ -1,5 +1,6 @@
+import { useState } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
-import { fontSize, MIN_TOUCH_TARGET, radius, spacing } from "@jc/design";
+import { controlHeight, fontSize, radius, spacing } from "@jc/design";
 import { FONT_FAMILY } from "@/shared/lib/fonts";
 import { OTP_CODE_LENGTH } from "@jc/domain";
 import { useTheme } from "@/shared/providers/theme-provider";
@@ -26,6 +27,10 @@ export function CodeStep({
   editable,
 }: CodeStepProps) {
   const { palette } = useTheme();
+  // Le focus se lit au trait azur du champ, comme partout ailleurs dans l'app :
+  // le contour noir épais du navigateur en faisait le seul champ de ce style
+  // (audit du 2 décembre).
+  const [focused, setFocused] = useState(false);
 
   const canResend = editable && resendIn === 0;
   const resendLabel = canResend ? "Renvoyer le code" : `Nouveau code possible dans ${resendIn} s`;
@@ -35,7 +40,11 @@ export function CodeStep({
       <TextInput
         style={[
           styles.input,
-          { borderColor: palette.border, color: palette.text, backgroundColor: palette.surface },
+          {
+            borderColor: focused ? palette.accent : palette.border,
+            color: palette.text,
+            backgroundColor: palette.surface,
+          },
         ]}
         value={value}
         onChangeText={onChange}
@@ -47,6 +56,9 @@ export function CodeStep({
         textContentType="oneTimeCode"
         autoComplete="one-time-code"
         autoFocus
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
+        className="web:outline-none"
         maxLength={OTP_CODE_LENGTH}
         editable={editable}
         onSubmitEditing={onSubmit}
@@ -87,7 +99,7 @@ const styles = StyleSheet.create({
   root: { gap: spacing.lg },
   input: {
     fontFamily: FONT_FAMILY,
-    height: MIN_TOUCH_TARGET + 4,
+    height: controlHeight.touch,
     borderWidth: 1,
     borderRadius: radius.md,
     paddingHorizontal: spacing.lg,

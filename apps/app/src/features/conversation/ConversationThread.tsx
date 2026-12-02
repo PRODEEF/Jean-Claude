@@ -16,7 +16,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import type { Conversation, Message, MessageInputMode, Suggestion } from "@jc/domain";
-import { fontSize, fontWeight, MIN_TOUCH_TARGET, radius, spacing } from "@jc/design";
+import { fontSize, fontWeight, lineHeight, MIN_TOUCH_TARGET, radius, spacing } from "@jc/design";
 import { FONT_FAMILY } from "@/shared/lib/fonts";
 import { useBreakpoint } from "@/shared/hooks/use-breakpoint";
 import { useDetailPane } from "@/shared/providers/detail-pane";
@@ -218,6 +218,18 @@ export function ConversationThread({
   // `renderItem` à partir de l'index : sans quoi `renderItem` devrait fermer
   // sur `items` entier et changerait d'identité à chaque message, empêchant
   // `React.memo(MessageRow)` de sauter le rendu des lignes inchangées.
+  // Ce que Jean-Claude a déjà écrit dans le fil : une carte qui reprend mot pour
+  // mot la phrase juste au-dessus la tait (décision A3, Yann, 2 décembre).
+  const spoken = useMemo(
+    () =>
+      new Set(
+        (messages.data?.items ?? [])
+          .filter((message) => message.role === "assistant")
+          .map((message) => message.content.trim()),
+      ),
+    [messages.data],
+  );
+
   const items = useMemo((): ThreadItem[] => {
     const sorted = [
       ...(messages.data?.items ?? []).map((message): ThreadItem => ({ id: message.id, message })),
@@ -490,6 +502,7 @@ export function ConversationThread({
                       <SuggestionPointer
                         key={suggestion.id}
                         suggestion={suggestion}
+                        repeatsThread={spoken.has(suggestion.message.trim())}
                         onOpen={() =>
                           pane.open({
                             kind: "suggestion",
@@ -503,6 +516,7 @@ export function ConversationThread({
                     <SuggestionCard
                       key={suggestion.id}
                       suggestion={suggestion}
+                      repeatsThread={spoken.has(suggestion.message.trim())}
                       pendingAction={
                         resolve.isPending && resolve.variables?.id === suggestion.id
                           ? resolve.variables.action
@@ -531,7 +545,7 @@ export function ConversationThread({
                     `gap` et le `padding` de la liste), et sans elle la ligne
                     passait à moitié sous la saisie dès que le fil défile. */}
                 {send.isPending ? (
-                  <View style={[styles.bubble, styles.plain]}>
+                  <View style={[styles.bubble, styles.plain, styles.thinking]}>
                     <ThinkingIndicator />
                   </View>
                 ) : null}
@@ -667,8 +681,12 @@ const styles = StyleSheet.create({
    * à 85 % ni d'être rentrée de son propre padding — elle se lit sur toute la
    * colonne, alignée sur les autres textes de l'écran.
    */
-  plain: { alignSelf: "flex-start", maxWidth: "100%", paddingHorizontal: 0 },
-  bubbleText: { fontFamily: FONT_FAMILY, fontSize: fontSize.md, lineHeight: 22 },
+  // Sans fond, le remplissage vertical ne servait qu'à creuser l'écart avec le
+  // message suivant : 52 à 60 pt entre deux messages, contre 40 entre une réponse
+  // et sa carte (audit du 2 décembre). Retiré, le rythme devient régulier.
+  plain: { alignSelf: "flex-start", maxWidth: "100%", paddingHorizontal: 0, paddingVertical: 0 },
+  bubbleText: { fontFamily: FONT_FAMILY, fontSize: fontSize.md, lineHeight: lineHeight.md },
+  thinking: { paddingVertical: spacing.md },
   intro: {
     fontFamily: FONT_FAMILY,
     fontSize: fontSize.sm,
