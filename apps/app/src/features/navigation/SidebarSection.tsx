@@ -283,7 +283,7 @@ export function UnreadBadge({
       className="min-w-[18px] items-center justify-center rounded-full bg-[red] px-1.5"
       style={{ height: 18 }}
     >
-      <Text className="text-[10px] font-semibold leading-none text-white">
+      <Text className="text-xs font-semibold leading-none text-white">
         {count > 0 ? count : "?"}
       </Text>
     </View>

@@ -2,7 +2,8 @@
 name: Jean-Claude
 description: Assistant conversationnel et second cerveau personnel — web, iOS, Android, desktop.
 colors:
-  azur: "#107FEA"
+  azur: "#0F76DA"
+  azur-chosen: "#107FEA"
   azur-soft: "#E3E4FC"
   ink: "#18181B"
   ink-strong: "#2C2C2B"
@@ -40,7 +41,7 @@ typography:
     fontSize: "16px"
     fontWeight: 400
     lineHeight: 1.5
-  body-sm:
+  body-small:
     fontFamily: "Arial, Helvetica, sans-serif"
     fontSize: "14px"
     fontWeight: 400
@@ -136,9 +137,12 @@ Une palette neutre zinc, une couleur d'assistant, deux teintes d'aplat par type
 d'élément d'agenda.
 
 ### Primary
-- **Azur de l'assistant** (#107FEA ; sombre #818CF8) : boutons principaux,
+- **Azur de l'assistant** (#0F76DA affiché, pour #107FEA choisi ; sombre #818CF8) : boutons principaux,
   pastille du logo, élément actif, bandeau du jour courant dans l'agenda,
-  liens. Remplacé par la couleur choisie dans les réglages.
+  liens. Remplacé par la couleur choisie dans les réglages. En thème clair,
+  `buildPalette` l'assombrit juste assez pour qu'un texte blanc s'y lise à
+  4,5:1 (décision A1, 2 décembre) : −7 % pour l'azur, −18 % au plus pour l'ambre,
+  rien pour le bleu et le rose. L'aplat voilé garde la teinte choisie.
 - **Azur voilé** (#E3E4FC ; sombre #242745) : bulle de l'utilisateur, fond de
   l'élément sélectionné dans la barre latérale. Calculé par `softenAccent()`
   à partir de la couleur choisie.
@@ -228,8 +232,12 @@ fenêtres flottantes.
 ## Components
 
 - **Bouton** (`shared/ui/button.tsx`, issu de shadcn) : `default`, `outline`,
-  `secondary`, `ghost`, `destructive`, plus `confirm` et `form` ajoutés au
-  dépôt. Hauteurs : 40 px, 36 px au-delà de 640 px ; petit : 36/32 px.
+  `secondary`, `ghost`, `destructive`, `link`. Trois hauteurs, identiques sur
+  toutes les largeurs : `sm` 32 (zone tactile étendue à 44), `default` 40,
+  `lg` 44. Désactivé : gris creusé et texte atténué, jamais de transparence.
+  Pas d'ombre.
+- **Champ** (`shared/ui/input.tsx`) : 40 px, texte 16 px partout, anneau azur
+  au focus.
 - **Texte** (`shared/ui/text.tsx`) : applique Arial et l'encre forte au
   semi-gras.
 - **Saisie de message** (`features/conversation/Composer.tsx`) : gélule grise,
@@ -261,6 +269,21 @@ fenêtres flottantes.
 8. Les interrupteurs vert / rouge.
 9. Arial.
 
+## Jetons (phase 2, 2 décembre)
+
+Tous dans `packages/design/src/tokens.ts`, visibles sur la page interne
+`/styleguide`.
+
+- **Texte** : `fontSize` xs 12, sm 14, md 16, lg 20, xl 24, xxl 32, chacune
+  avec son `lineHeight` (16, 20, 24, 28, 32, 40). Plus de 10 ni 11 px.
+- **Contrôles** : `controlHeight` compact 32, default 40, touch 44.
+- **Profondeur** : `elevation.flat` (trait) et `elevation.floating` (menus,
+  fenêtres, volet par-dessus).
+- **Mouvement** : `duration` 150 / 200 / 250 ms, `EASE_OUT`. Le web coupe les
+  transitions quand « réduire les animations » est activé.
+- **Focus** : sur le web, tout élément cliquable prend un contour de 2 px dans
+  la couleur d'assistant au clavier (`global.css`).
+
 ## Do's and Don'ts
 
 **À faire**
@@ -280,18 +303,16 @@ fenêtres flottantes.
 
 Détail et propositions dans `design-audit/PLAN.md`.
 
-1. **Contraste de l'azur** : texte blanc sur #107FEA = 4,0:1, sous le seuil AA
-   de 4,5:1 (boutons principaux, bandeau du jour).
-2. **Bouton désactivé** : azur à 50 % sous texte blanc = 1,9:1 (« Recevoir un
-   code », « Relier ma boîte ») ; il se lit mal.
+1. ~~**Contraste de l'azur**~~ : corrigé en phase 2 (A1).
+2. ~~**Bouton désactivé**~~ : corrigé pour `Button` ; les boutons propres à un
+   écran (« Recevoir un code », envoi) suivent en phase 3.
 3. **Tablette (768 px)** : rail + barre latérale permanents laissent ~420 px au
    contenu ; les descriptions des réglages tiennent dans 80 px de large.
-4. **Texte plus petit sur tablette que sur téléphone** (`sm:text-sm`, `sm:h-9`).
-5. **Neuf tailles de texte**, dont 15 valeurs arbitraires `text-[10px]` /
-   `text-[11px]`.
-6. **Cinq hauteurs de bouton** (28, 32, 36, 40, 44 px) et sept variantes.
-7. **42 fichiers** avec des `Pressable` bruts, sans état de focus visible au
-   clavier.
+4. ~~**Texte plus petit sur tablette**~~ : corrigé pour `Button` et `Input`.
+5. ~~**Valeurs arbitraires 10 / 11 px**~~ : ramenées à 12 px.
+6. ~~**Cinq hauteurs de bouton**~~ : trois dans `Button` ; les boutons propres
+   à un écran suivent en phase 3.
+7. ~~**Focus invisible au clavier**~~ : règle commune sur le web.
 8. **Conversation** : la phrase de l'assistant est répétée mot pour mot dans
    la carte de proposition juste en dessous ; écarts verticaux irréguliers
    entre messages (24 à 56 px).

@@ -45,7 +45,7 @@ des sections est inchangé.
 - Bouton plein et bandeau du jour : texte blanc sur azur = 4,0:1. Proposition :
   `buildPalette` calcule un **azur de remplissage** assombri juste assez pour
   atteindre 4,5:1 (#107FEA → #0F76DA, -7 % de luminosité, teinte inchangée),
-  valable pour les 8 couleurs d'assistant. **À arbitrer (A1).**
+  valable pour les 8 couleurs d'assistant. **Validé (A1).**
 - Bouton désactivé : fond gris creusé + texte encre douce au lieu de l'azur à
   50 % (1,9:1 aujourd'hui).
 - Focus clavier visible (anneau azur 2 px) sur tous les `Pressable`.
@@ -53,7 +53,7 @@ des sections est inchangé.
 ### 3. Mise en page
 - **Tablette** : de 768 à 1024 px, la barre latérale se replie sur le rail
   (elle s'ouvre au clic, comme aujourd'hui sur téléphone) ; elle reste
-  permanente au-delà. Le contenu passe de ~420 à ~700 px. **À arbitrer (A2)**,
+  permanente au-delà. Le contenu passe de ~420 à ~700 px. **Validé (A2)**,
   c'est un changement de comportement.
 - Le texte ne rétrécit plus au-delà de 640 px : 16 px partout pour le corps.
 - Colonnes bornées homogènes : 720 px (fil, listes, mails), 560 px (réglages,
@@ -66,10 +66,10 @@ des sections est inchangé.
   → *fait pour le point de validation, voir plus bas.*
 - **Conversation** : rythme vertical régulier (24 px entre deux messages d'un
   même auteur, 32 entre deux auteurs) ; carte de proposition sans répéter la
-  phrase déjà écrite au-dessus (**A3**, car c'est un changement de contenu
+  phrase déjà écrite au-dessus (**A3 validé**, changement de contenu
   affiché).
 - **Mes listes / Todo** : métadonnées « Liste de tâches · Dossier » montrées
-  au survol ou dans le menu « … » plutôt que sur chaque carte (**A4**) ;
+  au survol ou dans le menu « … » plutôt que sur chaque carte (**A4 validé**) ;
   indentation des tâches 56 → 32 px sur téléphone.
 - **Agenda** : titre non tronqué sur téléphone (« Décembre 2026 » passe sous
   l'en-tête) ; suppression du blanc sous l'en-tête de liste.
@@ -81,14 +81,14 @@ des sections est inchangé.
 - **Connexion** : champ au même style que les autres (bord 1 px, anneau azur
   au focus), mention à 12 px, logo étincelle au-dessus du nom.
 - **Version « V0.00.xx »** : 12 px, encre douce, sans fond — présente mais
-  plus discrète. **À arbitrer (A5)** : la garder dans chaque en-tête ou la
+  plus discrète. **Validé (A5)** : la garder dans chaque en-tête ou la
   déplacer dans Réglages.
 
 ### 5. États
 Pour chaque composant de base : survol, focus, appui, désactivé, chargement,
 vide, erreur — présentés sur la page `/styleguide`.
 
-## Décisions qui attendent Yann
+## Décisions — toutes validées par Yann le 2 décembre
 
 | #  | Question                                                                 | Recommandation              |
 | -- | ------------------------------------------------------------------------ | --------------------------- |
@@ -105,7 +105,18 @@ vide, erreur — présentés sur la page `/styleguide`.
 - « Nouvel espace collaboratif » est tronqué en « Nouvel espace collabo… » à
   768 px.
 
-## Ordre de travail après accord
+## Avancement
+
+- **Phase 1** — audit, `DESIGN.md`, plan, accueil : fait.
+- **Phase 2** — fait le 2 décembre : jetons (interlignages, hauteurs de
+  contrôle, profondeur, durées), A1 (contraste de l'accent, testé sur les huit
+  couleurs), `Button` (3 hauteurs fixes, désactivé lisible, sans ombre),
+  `Input` (16 px partout), focus clavier commun, sélection et curseur dans les
+  couleurs de l'app, « réduire les animations », 10 / 11 px → 12 px, page
+  `/styleguide`. Captures : `design-audit/after/styleguide-*`.
+- **Phase 3** — à faire : A2 à A5 et les écrans, dans l'ordre ci-dessous.
+
+## Ordre de travail
 
 1. Phase 2 : jetons dans `@jc/design`, composants de base et leurs états,
    page `/styleguide`.
