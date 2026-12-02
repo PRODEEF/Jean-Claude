@@ -20,7 +20,7 @@
   --card-foreground: #18181b;
   --popover: #ffffff;
   --popover-foreground: #18181b;
-  --primary: #107fea;
+  --primary: #0f76da;
   --primary-foreground: #ffffff;
   --accent-soft: #e3e4fc;
   --accent-soft-foreground: #18181b;
@@ -34,7 +34,7 @@
   --destructive-foreground: #ffffff;
   --border: #e4e4e7;
   --input: #e4e4e7;
-  --ring: #107fea;
+  --ring: #0f76da;
 }
 
 /**
@@ -50,6 +50,41 @@
  * `ThemeProvider` pose sur sa racine. Un gris à 30 % d'opacité reste discret
  * sur fond clair comme sur fond sombre.
  */
+/**
+ * Focus clavier visible sur tout ce qui se clique — web uniquement.
+ *
+ * L'audit du 2 décembre a relevé 42 fichiers où un `Pressable` brut ne montrait
+ * aucun focus : on posait le doigt, jamais le clavier. Une règle commune les
+ * couvre tous. Elle vit dans la couche `base` de Tailwind et sous `:where()`,
+ * donc un composant qui dessine déjà son propre anneau (`outline-none` +
+ * `focus-visible:ring`, comme `Button`) garde le sien.
+ */
+@layer base {
+  :where([role="button"], [role="link"], [role="checkbox"], [role="switch"], [role="tab"], [role="menuitem"], a, [tabindex="0"]):focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    background: var(--accent-soft);
+    color: var(--accent-soft-foreground);
+  }
+
+  input,
+  textarea {
+    caret-color: var(--primary);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
 * {
   scrollbar-width: thin;
   scrollbar-color: rgba(128, 128, 128, 0.3) transparent;

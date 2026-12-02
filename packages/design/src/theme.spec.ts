@@ -1,0 +1,46 @@
+import { ASSISTANT_ACCENTS, darkPalette, lightPalette } from "./tokens";
+import { buildPalette, contrastRatio, darkenUntilReadable, MIN_TEXT_CONTRAST, softenAccent } from "./theme";
+
+describe("buildPalette", () => {
+  it("assombrit l'azur par défaut juste assez pour qu'un texte blanc s'y lise", () => {
+    const palette = buildPalette("light");
+    expect(palette.accent).toBe("#0F76DA");
+    expect(palette.accentText).toBe("#FFFFFF");
+    expect(contrastRatio(palette.accent, "#FFFFFF")).toBeGreaterThanOrEqual(MIN_TEXT_CONTRAST);
+  });
+
+  it("rend chacune des huit couleurs d'assistant lisible sous un texte blanc en thème clair", () => {
+    for (const { value } of ASSISTANT_ACCENTS) {
+      const palette = buildPalette("light", value);
+      expect(contrastRatio(palette.accent, palette.accentText)).toBeGreaterThanOrEqual(
+        MIN_TEXT_CONTRAST,
+      );
+    }
+  });
+
+  it("laisse intacte une couleur déjà conforme", () => {
+    expect(buildPalette("light", "#2563EB").accent).toBe("#2563EB");
+  });
+
+  it("garde la teinte choisie, non assombrie, pour l'aplat voilé", () => {
+    expect(buildPalette("light", "#D97706").accentSoft).toBe(softenAccent("#D97706", "light"));
+    expect(buildPalette("light", "#D97706").accent).not.toBe("#D97706");
+  });
+
+  it("ne touche pas à l'accent en thème sombre, où l'assombrir réduirait son contraste", () => {
+    expect(buildPalette("dark")).toBe(darkPalette);
+    expect(buildPalette("dark", "#107FEA").accent).toBe("#107FEA");
+  });
+
+  it("ne modifie pas les fonds ni les textes du thème", () => {
+    const palette = buildPalette("light", "#DB2777");
+    expect(palette.background).toBe(lightPalette.background);
+    expect(palette.text).toBe(lightPalette.text);
+  });
+});
+
+describe("darkenUntilReadable", () => {
+  it("renvoie la couleur telle quelle si elle est malformée", () => {
+    expect(darkenUntilReadable("rouge", "#FFFFFF")).toBe("rouge");
+  });
+});

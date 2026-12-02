@@ -12,6 +12,8 @@ import { Icon } from "@/shared/ui/icon";
 import { VersionLabel } from "@/shared/ui/screen-shell";
 import { Text } from "@/shared/ui/text";
 import { useCurrentUser } from "@/shared/hooks/use-current-user";
+import { useBreakpoint } from "@/shared/hooks/use-breakpoint";
+import { cn } from "@/shared/lib/utils";
 
 /**
  * Écran d'accueil : aucune conversation ouverte.
@@ -30,6 +32,7 @@ export default function ChatHomeScreen() {
   const router = useRouter();
   const queryClient = useQueryClient();
   const { firstName } = useCurrentUser();
+  const breakpoint = useBreakpoint();
   const { folderId } = useLocalSearchParams<{ folderId?: string }>();
   const [draft, setDraft] = useState("");
   const inputRef = useRef<TextInput>(null);
@@ -98,37 +101,49 @@ export default function ChatHomeScreen() {
   ) : null;
 
   return (
-    <View className="flex-1 items-center justify-center gap-3 bg-background p-6">
+    <View className="flex-1 items-center justify-center bg-background p-6">
       <View style={styles.version}>
         <VersionLabel />
       </View>
 
-      <View className="size-10 items-center justify-center rounded-lg bg-primary">
-        <Icon as={Sparkles} size={20} className="text-primary-foreground" />
+      {/* Le bloc remonte un peu au-dessus du milieu : centré au pixel près, il
+          paraît tomber, l'œil plaçant le centre d'un écran plus haut. */}
+      <View style={styles.block}>
+        <View className="size-12 items-center justify-center rounded-xl bg-primary">
+          <Icon as={Sparkles} size={24} className="text-primary-foreground" />
+        </View>
+
+        <Text
+          className={cn(
+            "mt-4 text-center font-semibold text-foreground",
+            breakpoint === "expanded" ? "text-3xl leading-10" : "text-2xl leading-8",
+          )}
+          style={styles.greeting}
+        >
+          {firstName
+            ? `Bonjour ${firstName}, qu'est-ce qu'on fait aujourd'hui ?`
+            : "Qu'est-ce qu'on fait aujourd'hui ?"}
+        </Text>
+
+        {createError ? <View className="mt-3">{createError}</View> : null}
+
+        {/* Bornée comme le fil : la même saisie ne doit pas s'étaler sur un écran
+            large ici et rester en colonne là-bas. */}
+        <View style={styles.composer}>{composer}</View>
+
+        {/* Formulation neutre : la barre latérale est à gauche sur desktop mais
+            en tiroir sur téléphone. */}
+        <Text className="mt-3 text-center text-sm text-muted-foreground">
+          Ou reprenez une conversation déjà ouverte.
+        </Text>
       </View>
-
-      <Text className="text-center text-xl font-medium text-foreground">
-        {firstName
-          ? `Bonjour ${firstName}, qu'est-ce qu'on fait aujourd'hui ?`
-          : "Qu'est-ce qu'on fait aujourd'hui ?"}
-      </Text>
-
-      {createError}
-
-      {/* Bornée comme le fil : la même saisie ne doit pas s'étaler sur un écran
-          large ici et rester en colonne là-bas. */}
-      <View style={styles.composer}>{composer}</View>
-
-      {/* Formulation neutre : la barre latérale est à gauche sur desktop mais
-          en tiroir sur téléphone. */}
-      <Text className="text-center text-sm text-muted-foreground">
-        Ou reprenez une conversation déjà ouverte.
-      </Text>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  composer: { width: "100%", maxWidth: 640, marginTop: spacing.sm },
+  block: { width: "100%", alignItems: "center", marginBottom: spacing.xxxl },
+  greeting: { maxWidth: 720 },
+  composer: { width: "100%", maxWidth: 640, marginTop: spacing.xl },
   version: { position: "absolute", top: spacing.md, right: spacing.md },
 });

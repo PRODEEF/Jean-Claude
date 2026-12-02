@@ -56,7 +56,7 @@ export function YearGrid({ anchor, events, onSelectMonth }: YearGridProps) {
           <View className="flex-row">
             {WEEKDAY_INITIALS.map((initial, index) => (
               <View key={`${initial}-${index}`} className="w-[14.28%] items-center">
-                <Text className="text-muted-foreground text-[10px]">{initial}</Text>
+                <Text className="text-muted-foreground text-xs">{initial}</Text>
               </View>
             ))}
           </View>
@@ -74,7 +74,7 @@ export function YearGrid({ anchor, events, onSelectMonth }: YearGridProps) {
                       taille, les atténuer ne suffit plus à les distinguer. */}
                   {day.getMonth() === month.getMonth() ? (
                     <Text
-                      className={`text-[10px] ${
+                      className={`text-xs ${
                         isToday
                           ? "bg-primary text-primary-foreground h-4 w-4 rounded-full text-center leading-4"
                           : busyDays.has(dayKey(day))
