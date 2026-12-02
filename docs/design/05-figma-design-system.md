@@ -5,33 +5,27 @@ Valeurs alignées sur `04-inspirations.md` (relevé du 1er décembre 2026).
 Noms de jetons : ceux de shadcn (`200-app.md`). Attention au faux ami :
 `primary` = ancien `accent` de `@jc/design` ; `accent` = fond de survol.
 
-## Limites du plan Figma (Starter)
+## Plan Figma
 
-Deux écarts avec le plan initial, imposés par le plan du fichier :
-
-| Prévu | Réalisé | Pourquoi |
-| --- | --- | --- |
-| 5 pages : Cover, Foundations, Components, Screens, Voice | 3 pages : Foundations, Components, Screens | Starter = 3 pages max. `Cover` est la section d'en-tête de la page Foundations ; `Voice` est à créer comme section de `Screens` |
-| `Semantic` avec modes Light / Dark | Deux collections : `Semantic` (mode Light) et `Semantic Dark` (mode Dark), mêmes noms de variables | Starter = 1 mode par collection |
-
-Passage en Professional : fusionner `Semantic Dark` dans `Semantic` comme
-second mode, et recréer les pages `Cover` et `Voice`.
+Le fichier est passé en Professional (seat Dev) le 2026-12-02 : les deux écarts
+du plan Starter (3 pages, 1 mode par collection) sont levés. Voir le journal.
 
 ## Pages
 
-| Page | Id |
-| --- | --- |
-| Foundations | `0:1` (cadre documenté `9:2`) |
-| Components | `5:2` |
-| Screens | `5:3` |
+| Page | Id | Contenu |
+| --- | --- | --- |
+| Cover | `19:2` | Section Cover (cadre `9:3`) |
+| Foundations | `0:1` | Cadre documenté `9:2` : Palettes, Typographie, Espacements, Rayons, Élévation |
+| Components | `5:2` | Button (`15:698`) et suivants |
+| Screens | `5:3` | Sections d'écrans |
+| Voice | `19:3` | Vide : vocal (orbe, états) |
 
 ## Collections de variables
 
 | Collection | Id | Mode | Variables | Scopes |
 | --- | --- | --- | --- | --- |
 | Primitives | `VariableCollectionId:7:2` | Value | 35 | `[]` (masquées) |
-| Semantic | `VariableCollectionId:7:38` | Light | 35 | selon le jeton, jamais `ALL_SCOPES` |
-| Semantic Dark | `VariableCollectionId:7:74` | Dark | 35 | idem |
+| Semantic | `VariableCollectionId:7:38` | Light (`7:1`), Dark (`17:0`) | 35 | selon le jeton, jamais `ALL_SCOPES` |
 | Spacing | `VariableCollectionId:8:2` | Value | 13 | `GAP` (spacing), `WIDTH_HEIGHT` (size) |
 | Radius | `VariableCollectionId:8:16` | Value | 5 | `CORNER_RADIUS` |
 
@@ -57,7 +51,7 @@ Les teintes `teal`, `amber`, `rose`, `violet` (et leurs variantes sombres) ne
 viennent pas de `04` : elles servent uniquement à `chart-2..5` (dérivées des
 presets d'assistant de `@jc/design`). À valider.
 
-### Semantic / Semantic Dark (35 noms identiques)
+### Semantic (35 jetons, modes Light / Dark)
 
 `background` · `foreground` · `card` · `card-foreground` · `popover` ·
 `popover-foreground` · `primary` · `primary-foreground` · `secondary` ·
@@ -109,11 +103,22 @@ couleur choisie par l'utilisateur (§5.1).
 `Elevation/1-ring` (anneau 1 px, couleur liée à la variable `border`) ·
 `Elevation/2-light` · `Elevation/2-dark` (menus, popovers) ·
 `Elevation/3-light` · `Elevation/3-dark` (feuilles). Niveau 0 : aucun effet.
-Les effets n'ont pas de mode : d'où les paires clair / sombre.
+Les effets n'ont pas de mode : d'où les paires clair / sombre (sauf
+`Elevation/1-ring`, dont la couleur suit le mode de `border`).
+
+## Basculer en sombre
+
+Poser le mode Dark de `Semantic` sur un cadre :
+`frame.setExplicitVariableModeForCollection(semantic, '17:0')`. Les panneaux
+sombres de Foundations (`Semantic — Dark`, `Élévation — Dark`) fonctionnent
+ainsi : leurs jetons sont ceux de `Semantic`, plus aucun lien vers une collection
+séparée.
 
 ## Journal de mise à jour
 
 | Date | Changement |
 | --- | --- |
 | 2026-12-01 | Création : pages, 5 collections, 8 text styles, 5 effect styles, page Foundations documentée. Tokens créés directement sur les valeurs mesurées de `04` (`primary` `#246BFE`, fond clair `#F8F6F3`, sombre neutre `#121212` étagé, `radius/lg` 16, `radius/xl` 22, titres -3,5 %) : aucune valeur ancienne (`#3B5BDB`, `#FBFAF8`) n'a été créée, donc aucune correction en place. |
-| 2026-12-01 | Écarts du plan Starter (3 pages, 1 mode par collection) consignés ci-dessus. |
+| 2026-12-01 | Écarts du plan Starter (3 pages, 1 mode par collection) consignés (levés le 2026-12-02, voir ci-dessous). |
+| 2026-12-02 | Plan Professional : `Semantic Dark` fusionnée dans `Semantic` (second mode Dark `17:0`, 35 valeurs copiées, ids et noms de variables conservés). Les 156 liaisons (fills, strokes) de la page Foundations ont été reliées aux variables `Semantic` et les deux panneaux sombres passés en mode Dark explicite ; aucune liaison restante vers `Semantic Dark` (Components et styles vérifiés), puis collection supprimée. Button `15:698` (lié à `Semantic`) vérifié en capture : bascule correctement en Dark. |
+| 2026-12-02 | Pages `Cover` (`19:2`, section Cover déplacée depuis Foundations, fond lié à `background`) et `Voice` (`19:3`, vide) créées ; Cover placée en premier. |
