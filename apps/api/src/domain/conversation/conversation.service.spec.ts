@@ -26,7 +26,11 @@ import type { ITaskRepository } from "../task/task.repository.interface.js";
 import { TaskService } from "../task/task.service.js";
 import type { IMemoryRepository } from "../memory/memory.repository.interface.js";
 import type { IUserRepository, ProfileRecord } from "../user/user.repository.interface.js";
-import { ConversationService, foldTaskListIntoRecurringEvent } from "./conversation.service.js";
+import {
+  ConversationService,
+  foldTaskListIntoRecurringEvent,
+  withUserWording,
+} from "./conversation.service.js";
 import type { IConversationRepository } from "./conversation.repository.interface.js";
 import type { IWorkspaceEventRepository } from "../workspace-event/workspace-event.repository.interface.js";
 import { WorkspaceEventService } from "../workspace-event/workspace-event.service.js";
@@ -5889,5 +5893,73 @@ describe("foldTaskListIntoRecurringEvent", () => {
 
     expect(result).toHaveLength(1);
     expect(result[0]?.input["items"]).toEqual(["Déjà là"]);
+  });
+});
+
+describe("withUserWording", () => {
+  // Mercredi 2 décembre 2026, 1 h 35 à Paris.
+  const NOW = new Date("2026-12-02T00:35:00.000Z");
+  const MESSAGE = [
+    "Peux tu m'ajouter cette tache à demain 1000 titre PRO",
+    "",
+    "- PATRICK : Souveraineté : Organiser visio TugDual",
+    "- PATRICK : Benchmark Whatsapp ?",
+    "- PATRICK : Verre Noël (Florian !)",
+  ].join("\n");
+  const proposal = (items: string[], dueAt = "2026-12-04T09:00:00.000Z"): LlmToolCall => ({
+    id: "call-1",
+    name: "suggest_task_list",
+    input: {
+      message: "Je te la pose demain à 10h ?",
+      lists: [{ title: "PRO", kind: "todo", dueAt, items: items.map((title) => ({ title })) }],
+    },
+  });
+  const listOf = (call: LlmToolCall) => (call.input["lists"] as Record<string, unknown>[])[0];
+
+  it("reprend les lignes de l'utilisateur telles quelles, sans la puce", () => {
+    const fixed = withUserWording(
+      proposal([
+        "- PATRICK : Souveraineté : Organiser visio TugDual",
+        "Benchmark Whatsapp ?",
+        "- Verre Noël (Florian !)",
+      ]),
+      MESSAGE,
+      NOW,
+      "Europe/Paris",
+    );
+    expect(listOf(fixed)?.["items"]).toEqual([
+      { title: "PATRICK : Souveraineté : Organiser visio TugDual" },
+      { title: "PATRICK : Benchmark Whatsapp ?" },
+      { title: "PATRICK : Verre Noël (Florian !)" },
+    ]);
+  });
+
+  it("pose la liste au jour nommé par l'utilisateur, à l'heure choisie par le modèle", () => {
+    const fixed = withUserWording(proposal(["a", "b", "c"]), MESSAGE, NOW, "Europe/Paris");
+    // Demain = jeudi 3, 10 h à Paris ; le modèle avait mis vendredi 4.
+    expect(listOf(fixed)?.["dueAt"]).toBe("2026-12-03T09:00:00.000Z");
+  });
+
+  it("ne touche pas au jour quand le message en nomme plusieurs", () => {
+    const fixed = withUserWording(
+      proposal(["a"]),
+      "Décale de lundi à mardi :\n- a\n- b",
+      NOW,
+      "Europe/Paris",
+    );
+    expect(listOf(fixed)?.["dueAt"]).toBe("2026-12-04T09:00:00.000Z");
+  });
+
+  it("laisse une ligne du modèle qui ne ressemble à aucune ligne de l'utilisateur", () => {
+    const fixed = withUserWording(
+      {
+        ...proposal([]),
+        input: { lists: [{ title: "PRO", items: [{ title: "Acheter du pain" }, { title: "x" }] }] },
+      },
+      MESSAGE,
+      NOW,
+      "Europe/Paris",
+    );
+    expect(listOf(fixed)?.["items"]).toEqual([{ title: "Acheter du pain" }, { title: "x" }]);
   });
 });
