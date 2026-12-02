@@ -144,7 +144,7 @@ export function TimeGrid({
       {hasAllDay ? (
         <View className="border-border flex-row border-b">
           <View style={{ width: GUTTER_WIDTH }} className="justify-center px-1">
-            <Text className="text-muted-foreground text-[10px]">journée</Text>
+            <Text className="text-muted-foreground text-xs">journée</Text>
           </View>
           {perDay.map((column) => (
             <View key={column.day.toISOString()} className="min-h-8 flex-1 gap-0.5 p-0.5">
@@ -159,7 +159,7 @@ export function TimeGrid({
                   <EventMark event={event} />
                   <Text
                     numberOfLines={1}
-                    className="text-accent-soft-foreground flex-1 text-[11px] leading-4"
+                    className="text-accent-soft-foreground flex-1 text-xs leading-4"
                   >
                     {event.title}
                   </Text>
@@ -176,7 +176,7 @@ export function TimeGrid({
       {hasTasks ? (
         <View className="border-border flex-row border-b">
           <View style={{ width: GUTTER_WIDTH }} className="justify-center px-1">
-            <Text className="text-muted-foreground text-[10px]">listes</Text>
+            <Text className="text-muted-foreground text-xs">listes</Text>
           </View>
           {perDay.map((column) => (
             <DropZone
@@ -194,13 +194,13 @@ export function TimeGrid({
                   accessibilityLabel={`Ouvrir la liste ${list.title}`}
                   className="bg-muted rounded px-1 py-0.5"
                 >
-                  <Text numberOfLines={1} className="text-muted-foreground text-[11px] leading-4">
+                  <Text numberOfLines={1} className="text-muted-foreground text-xs leading-4">
                     {list.title}
                   </Text>
                 </DraggablePressable>
               ))}
               {column.lists.length > MAX_TASKS_PER_COLUMN ? (
-                <Text className="text-muted-foreground px-1 text-[10px]">
+                <Text className="text-muted-foreground px-1 text-xs">
                   +{column.lists.length - MAX_TASKS_PER_COLUMN}
                 </Text>
               ) : null}
@@ -216,7 +216,7 @@ export function TimeGrid({
           <View style={{ width: GUTTER_WIDTH }}>
             {HOURS.map((hour) => (
               <View key={hour} style={{ height: HOUR_HEIGHT }} className="items-end pr-1 pt-0.5">
-                <Text className="text-muted-foreground text-[10px]">{hour}h</Text>
+                <Text className="text-muted-foreground text-xs">{hour}h</Text>
               </View>
             ))}
           </View>
@@ -283,7 +283,7 @@ export function TimeGrid({
                   <Icon as={ListChecks} size={10} className="text-accent-soft-foreground" />
                   <Text
                     numberOfLines={1}
-                    className={`text-accent-soft-foreground flex-1 text-[11px] leading-4 ${
+                    className={`text-accent-soft-foreground flex-1 text-xs leading-4 ${
                       isListDone(box.list) ? "line-through opacity-60" : ""
                     }`}
                   >
@@ -315,12 +315,12 @@ export function TimeGrid({
                     <EventMark event={box.event} />
                     <Text
                       numberOfLines={1}
-                      className="text-accent-soft-foreground flex-1 text-[11px] leading-4"
+                      className="text-accent-soft-foreground flex-1 text-xs leading-4"
                     >
                       {box.event.title}
                     </Text>
                   </View>
-                  <Text numberOfLines={1} className="text-muted-foreground text-[10px] leading-3">
+                  <Text numberOfLines={1} className="text-muted-foreground text-xs leading-3">
                     {formatTime(box.event.startsAt)}
                   </Text>
                 </Pressable>

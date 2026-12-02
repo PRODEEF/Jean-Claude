@@ -157,7 +157,7 @@ export function MonthGrid({
                       ))}
                       {hidden > 0 ? (
                         <View style={{ pointerEvents: "none" }}>
-                          <Text className="text-muted-foreground px-1 text-[11px]">
+                          <Text className="text-muted-foreground px-1 text-xs">
                             {hidden === 1 ? "1 autre" : `${hidden} autres`}
                           </Text>
                         </View>
@@ -248,7 +248,7 @@ function EntryLine({
         <EventMark event={event} />
         <Text
           numberOfLines={1}
-          className="text-accent-soft-foreground flex-1 text-[11px] leading-4"
+          className="text-accent-soft-foreground flex-1 text-xs leading-4"
         >
           {event.allDay ? event.title : `${formatTime(event.startsAt)} ${event.title}`}
         </Text>
@@ -264,7 +264,7 @@ function EntryLine({
       <Icon as={ListChecks} size={10} className="text-accent-soft-foreground" />
       <Text
         numberOfLines={1}
-        className={`text-accent-soft-foreground flex-1 text-[11px] leading-4 ${
+        className={`text-accent-soft-foreground flex-1 text-xs leading-4 ${
           done ? "line-through opacity-60" : ""
         }`}
       >

@@ -810,6 +810,13 @@ export class ConversationService {
     const lastMessage = dialogue[dialogue.length - 1];
     // Les mots exacts de l'utilisateur : la proposition reprend ses lignes et son jour.
     const lastUserText = lastMessage && lastMessage.role === "user" ? lastMessage.content : "";
+    // Les lignes viennent du dernier message qui en porte : après « Oui » ou « mets-la à
+    // 11h », la proposition refaite doit garder les lignes dictées plus haut (Yann, 2 décembre).
+    const linesSource =
+      [...dialogue]
+        .reverse()
+        .find((message) => message.role === "user" && bulletLines(message.content).length >= 2)
+        ?.content ?? lastUserText;
     const command =
       lastMessage && lastMessage.role === "user" ? parseSlashCommand(lastMessage.content) : null;
 
@@ -1052,7 +1059,7 @@ export class ConversationService {
                       now,
                       context.timezone,
                     ),
-                    lastUserText,
+                    { lines: linesSource, day: lastUserText },
                     now,
                     context.timezone,
                   ),
@@ -3153,9 +3160,10 @@ function describeTaskListRules(decided: Suggestion[]): string[] {
     "(`dueTime`). Matin = 10:00, après-midi = 16:00, soir = 20:00. Jamais de date",
     "ni de moment dans le titre.",
     "",
-    "Dans un texte collé, les puces, les cases « [ ] », les astérisques, les lignes",
-    "vides et les « X2 » d'un intitulé ne sont pas du contenu : c'est du bruit, ils",
-    "n'entrent pas dans la liste. Le reste de chaque ligne se recopie mot pour mot.",
+    "Dans un texte collé, les puces, les cases « [ ] », les lignes vides et les",
+    "« X2 » d'un intitulé ne sont pas du contenu : c'est du bruit, ils n'entrent pas",
+    "dans la liste. Le reste de chaque ligne se recopie mot pour mot, astérisques",
+    "compris : « ***** » en fin de ligne est une convention de l'utilisateur.",
     "",
     // Yann, 1er décembre : dix lignes « PATRICK : … » sous « titre PRO » avaient perdu
     // leur « PATRICK : » — la règle de séparation s'appliquait à une seule liste.
@@ -3263,6 +3271,11 @@ const CARD_IS_THE_CONFIRMATION = [
   "question de ta part est une réponse : appelle l'outil maintenant. N'écris jamais",
   "« c'est noté », « rendez-vous noté » ou « c'est posé » sans avoir appelé l'outil",
   "dans ce même tour : sans carte, rien n'est noté.",
+  // Yann, 2 décembre : « vous pouvez valider » → « La carte ci-dessus est maintenant
+  // validée. » alors qu'elle attendait toujours.
+  "Tu ne valides jamais une carte : seul l'utilisateur le fait, d'un geste. N'écris",
+  "jamais « la carte est validée » ni « je valide » ; si on te demande de valider,",
+  "rappelle en une phrase le bouton Valider de la carte.",
 ];
 
 /**
@@ -4089,16 +4102,18 @@ function describeTiming(
  */
 export function withUserWording(
   toolCall: LlmToolCall,
-  userText: string,
+  userText: string | { lines: string; day: string },
   now: Date,
   timezone: string,
 ): LlmToolCall {
-  if (toolCall.name !== SUGGEST_TASK_LIST.name || userText.trim() === "") return toolCall;
+  const source = typeof userText === "string" ? { lines: userText, day: userText } : userText;
+  if (toolCall.name !== SUGGEST_TASK_LIST.name) return toolCall;
+  if (source.lines.trim() === "" && source.day.trim() === "") return toolCall;
   const lists = toolCall.input["lists"];
   if (!Array.isArray(lists)) return toolCall;
 
-  const lines = bulletLines(userText);
-  const day = singleNamedDay(userText, now, timezone);
+  const lines = bulletLines(source.lines);
+  const day = singleNamedDay(source.day, now, timezone);
   const inOrder = lists.length === 1 && itemsOf(lists[0]).length === lines.length;
 
   const rewritten = lists.map((entry: unknown) => {
@@ -4135,7 +4150,9 @@ function itemsOf(entry: unknown): Record<string, unknown>[] {
 function bulletLines(text: string): string[] {
   return text.split(/\r?\n/).flatMap((line) => {
     const match = /^\s*(?:[-*•–]|\d+[.)])\s+(?:\[[ xX]?\]\s*)?(.+)$/.exec(line);
-    const content = match?.[1]?.replace(/\*\*/g, "").trim();
+    // Seul le gras « **mot** » est de la mise en forme ; « ***** » en fin de ligne est
+    // une convention de l'utilisateur et se garde (Yann, 2 décembre).
+    const content = match?.[1]?.replace(/\*\*([^*]+)\*\*/g, "$1").trim();
     return content ? [content] : [];
   });
 }

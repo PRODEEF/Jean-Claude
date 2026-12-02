@@ -35,6 +35,20 @@ export const fontSize = {
   xxl: 32,
 } as const;
 
+/**
+ * Interlignage associé à chaque taille, en pt. Une taille ne s'emploie
+ * qu'avec le sien : c'est ce qui garde un rythme vertical régulier d'un écran
+ * à l'autre (audit du 2 décembre : 24 à 56 px entre deux messages).
+ */
+export const lineHeight = {
+  xs: 16,
+  sm: 20,
+  md: 24,
+  lg: 28,
+  xl: 32,
+  xxl: 40,
+} as const;
+
 export const fontWeight = {
   regular: "400",
   medium: "500",
@@ -50,6 +64,49 @@ export const fontWeight = {
  * la souris tolérerait moins.
  */
 export const MIN_TOUCH_TARGET = 44;
+
+/**
+ * Trois hauteurs de contrôle au lieu des cinq relevées à l'audit (28 à 44).
+ * `compact` : dans une carte ou une ligne dense (Valider / Ignorer) ;
+ * `default` : boutons et champs ; `touch` : action principale sur téléphone.
+ */
+export const controlHeight = {
+  compact: 32,
+  default: 40,
+  touch: MIN_TOUCH_TARGET,
+} as const;
+
+/**
+ * Deux niveaux de profondeur seulement. Une carte se détache par un trait, pas
+ * par une ombre (« la règle du trait plutôt que l'ombre », DESIGN.md) ; seul ce
+ * qui flotte au-dessus du contenu — menu, fenêtre, volet par-dessus — en porte une.
+ */
+export const elevation = {
+  flat: { web: "none", shadowColor: "#000000", shadowOpacity: 0, shadowRadius: 0, shadowOffsetY: 0, androidElevation: 0 },
+  floating: {
+    web: "0 8px 24px rgba(0, 0, 0, 0.12), 0 2px 6px rgba(0, 0, 0, 0.08)",
+    shadowColor: "#000000",
+    shadowOpacity: 0.12,
+    shadowRadius: 24,
+    shadowOffsetY: 8,
+    androidElevation: 8,
+  },
+} as const;
+
+/**
+ * Durées d'animation, en ms. Au-delà de 300 ms une interface paraît lente ;
+ * en deçà de 150 ms le mouvement ne se perçoit plus. Animer `transform` et
+ * `opacity` seulement, et ne rien animer quand « réduire les animations » est
+ * activé.
+ */
+export const duration = {
+  fast: 150,
+  base: 200,
+  slow: 250,
+} as const;
+
+/** Sortie douce (« ease-out » marqué) : le mouvement part vite et se pose. */
+export const EASE_OUT = [0.23, 1, 0.32, 1] as const;
 
 export type Palette = {
   background: string;

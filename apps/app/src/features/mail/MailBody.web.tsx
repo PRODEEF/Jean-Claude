@@ -33,7 +33,7 @@ export function MailBody({
     return `<!doctype html><html><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${images}; style-src 'unsafe-inline'">
 <base target="_blank">
-<style>body{margin:0;font:14px/1.5 -apple-system,BlinkMacSystemFont,sans-serif;word-wrap:break-word;overflow-wrap:anywhere}img{max-width:100%;height:auto}table{max-width:100%}a{color:#107fea}${blocked}</style>
+<style>body{margin:0;font:14px/1.5 -apple-system,BlinkMacSystemFont,sans-serif;word-wrap:break-word;overflow-wrap:anywhere}img{max-width:100%;height:auto}table{max-width:100%}a{color:#0f76da}${blocked}</style>
 </head><body>${html}</body></html>`;
   }, [html, showImages]);
 
