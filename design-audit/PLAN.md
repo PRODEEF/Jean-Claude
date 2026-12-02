@@ -115,7 +115,7 @@ vide, erreur — présentés sur la page `/styleguide`.
   `Input` (16 px partout), focus clavier commun, sélection et curseur dans les
   couleurs de l'app, « réduire les animations », 10 / 11 px → 12 px, page
   `/styleguide`. Captures : `design-audit/after/styleguide-*`.
-- **Phase 3** — en cours. Conversation faite (V0.00.48) : A3, rythme vertical, carte de liste pleine largeur sur téléphone, bouton d'envoi gris au repos, marges de l'accueil sur téléphone. A5 : la version reste en place, déjà en 12 px gris. Barre latérale faite (V0.00.49) : A2. Restent A4 et les autres écrans.
+- **Phase 3** — en cours. Conversation faite (V0.00.48) : A3, rythme vertical, carte de liste pleine largeur sur téléphone, bouton d'envoi gris au repos, marges de l'accueil sur téléphone. A5 : la version reste en place, déjà en 12 px gris. Barre latérale, Mes listes et agenda faits (V0.00.49) : A2, A4 (mentions par défaut au survol, date gardée), agenda sur téléphone (titre, vues, trou sous les listes). Le retrait de 56 pt des tâches est gardé : il aligne les cases sous le titre, c'est voulu. Restent : connexion et réglages, mails, retours, canal permanent.
 
 ## Ordre de travail
 

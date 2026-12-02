@@ -40,6 +40,16 @@ import { Text } from "@/shared/ui/text";
  */
 
 /** Cadre de la carte. Resserré sur grand écran seulement : au doigt, l'espace laisse de la marge à l'erreur. */
+/**
+ * Le pointeur sait-il survoler ? Faux sur téléphone et tablette, web compris :
+ * sans survol, ce qui ne se montre qu'au survol ne se montrerait jamais.
+ */
+const CAN_HOVER =
+  Platform.OS === "web" &&
+  typeof window !== "undefined" &&
+  typeof window.matchMedia === "function" &&
+  window.matchMedia("(hover: hover)").matches;
+
 export function TaskListCardFrame({
   children,
   desktop,
@@ -103,6 +113,7 @@ export function TaskListCardHeader({
   repeat,
   compact = false,
   revealOnHover = false,
+  quietDefaults = false,
   singleLine = false,
 }: {
   /**
@@ -118,6 +129,14 @@ export function TaskListCardHeader({
    * Au doigt il n'y a pas de survol : sur téléphone ils restent affichés.
    */
   revealOnHover?: boolean;
+  /**
+   * Sur le web, tait « Liste de tâches » et « Dossier » tant qu'ils ne disent que
+   * la valeur par défaut ; ils reviennent au survol et au focus. Une liste
+   * d'achats ou un vrai nom de dossier restent toujours affichés (décision A4,
+   * Yann, 2 décembre). Sur téléphone rien ne change : pas de survol, et
+   * « Modifier la liste » les porte aussi.
+   */
+  quietDefaults?: boolean;
   /** Réduit les boutons et les marges : la ligne repliée prend moins de hauteur. */
   compact?: boolean;
   /** Pour les libellés d'accessibilité. */
@@ -144,7 +163,7 @@ export function TaskListCardHeader({
   const root = useRef<View>(null);
   const [shown, setShown] = useState(false);
   useEffect(() => {
-    if (!revealOnHover || Platform.OS !== "web") return;
+    if ((!revealOnHover && !quietDefaults) || !CAN_HOVER) return;
     // Sur le web, le ref d'une View est le nœud DOM.
     const node = root.current as unknown as HTMLElement | null;
     if (!node) return;
@@ -160,7 +179,7 @@ export function TaskListCardHeader({
       node.removeEventListener("focusin", show);
       node.removeEventListener("focusout", hideAgain);
     };
-  }, [revealOnHover]);
+  }, [revealOnHover, quietDefaults]);
 
   const typeContent = (
     <>
@@ -242,11 +261,20 @@ export function TaskListCardHeader({
     </Button>
   );
 
-  const hide = revealOnHover && Platform.OS === "web" && !shown;
+  const hide = revealOnHover && CAN_HOVER && !shown;
+  const quiet = quietDefaults && CAN_HOVER && !shown;
+  const quietType = quiet && !shopping;
+  const quietFolder = quiet && folderName === undefined;
+  // Même traitement que `hidden` ci-dessous : sur une ligne qui passe à la ligne,
+  // une mention seulement transparente laisserait un trou sous le titre.
+  const quietClass = singleLine ? "opacity-0" : "hidden";
   // `group-hover` ne passe pas par react-native-web : le survol est écouté sur le nœud DOM.
   // Sur une seule ligne, les éléments cachés ne réservent pas leur place : sans cela ils
   // écraseraient le titre dans un volet étroit, qui s'afficherait vide.
-  const hidden = hide ? (singleLine ? "w-0 overflow-hidden opacity-0" : "opacity-0") : undefined;
+  // Sur plusieurs lignes, ces éléments passent à la ligne sous le titre : seulement
+  // transparents, ils y laissaient un trou de 60 pt dans la Todo de l'agenda sur
+  // écran étroit (audit du 2 décembre). Ils sont alors retirés de la mise en page.
+  const hidden = hide ? (singleLine ? "w-0 overflow-hidden opacity-0" : "hidden") : undefined;
 
   return (
     <View ref={root} className="relative">
@@ -278,8 +306,8 @@ export function TaskListCardHeader({
             hidden,
           )}
         >
-          {type}
-          {folder}
+          {quietType ? <View className={quietClass}>{type}</View> : type}
+          {quietFolder ? <View className={quietClass}>{folder}</View> : folder}
           {timeSlot}
         </View>
         {/* Pousse l'échéance à droite quand tout tient sur la ligne ; elle

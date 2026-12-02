@@ -271,6 +271,7 @@ export function ListCard({
         <TaskListCardHeader
           compact={flat}
           revealOnHover={flat}
+          quietDefaults={!flat}
           singleLine={flat && desktop}
           title={list.title}
           shopping={shopping}
