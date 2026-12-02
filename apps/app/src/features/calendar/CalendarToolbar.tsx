@@ -58,7 +58,12 @@ export function CalendarToolbar({
   // Sur téléphone, flèches compactes (32 pt) dont la zone tactile déborde jusqu'aux 44 :
   // à 44 pleins, le mois en titre était tronqué en « Décembre 2… ».
   const arrowSize = compact ? controlHeight.compact : MIN_TOUCH_TARGET;
-  const arrowStyle = { minWidth: arrowSize, minHeight: arrowSize, width: arrowSize, height: arrowSize };
+  const arrowStyle = {
+    minWidth: arrowSize,
+    minHeight: arrowSize,
+    width: arrowSize,
+    height: arrowSize,
+  };
   const arrowSlop = (MIN_TOUCH_TARGET - arrowSize) / 2;
 
   const switcher = <SegmentedControl options={VIEWS} value={view} onChange={onViewChange} />;
