@@ -10,6 +10,7 @@ import { useAssistantChannel } from "@/features/navigation/use-sidebar-data";
 import { ScreenShell } from "@/shared/ui/screen-shell";
 import { useAssistantName, useCompleteOnboarding, useProfile } from "@/shared/hooks/use-profile";
 import { useTheme } from "@/shared/providers/theme-provider";
+import { useBreakpoint } from "@/shared/hooks/use-breakpoint";
 
 /**
  * Les quatre sujets du canal, tels que le serveur les borne (A.10), en mots
@@ -44,6 +45,7 @@ export default function AssistantScreen() {
   const { data: profile } = useProfile();
   const completeOnboarding = useCompleteOnboarding();
   const [feedbackOpen, setFeedbackOpen] = useState(false);
+  const compact = useBreakpoint() === "compact";
 
   // Le canal est créé à la volée au premier accès, côté serveur. Même clé
   // que la barre : sans ça, la pastille restait à 0 alors que l'accueil
@@ -84,9 +86,13 @@ export default function AssistantScreen() {
             accessibilityLabel="Donner votre avis"
           >
             <MessageSquarePlus size={18} color={palette.textMuted} />
-            <Text style={[styles.feedbackLabel, { color: palette.textMuted }]}>
-              Donner votre avis
-            </Text>
+            {/* Sur téléphone, l'icône seule : avec son libellé, le bouton réduisait
+                le nom de l'assistant à « Jean-Cla… » (audit du 2 décembre). */}
+            {compact ? null : (
+              <Text style={[styles.feedbackLabel, { color: palette.textMuted }]}>
+                Donner votre avis
+              </Text>
+            )}
           </Pressable>
         </View>
       }
