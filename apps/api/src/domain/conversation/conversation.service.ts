@@ -808,6 +808,8 @@ export class ConversationService {
     // message de l'utilisateur, quel que soit le geste qui l'y a amené —
     // envoi, correction ou reprise.
     const lastMessage = dialogue[dialogue.length - 1];
+    // Les mots exacts de l'utilisateur : la proposition reprend ses lignes et son jour.
+    const lastUserText = lastMessage && lastMessage.role === "user" ? lastMessage.content : "";
     const command =
       lastMessage && lastMessage.role === "user" ? parseSlashCommand(lastMessage.content) : null;
 
@@ -1038,14 +1040,19 @@ export class ConversationService {
                 // n'est pas un doublon (Yann, 1er décembre : « PRO » à 11h30 après
                 // « PRO » à 10h était écartée).
                 withoutExistingLists(
-                  withCorrectedDueDates(
-                    withListIdOfTasks(
-                      withVerifiedTaskIds(
-                        withVerifiedFolders(toolCall, todo.filing?.folders ?? []),
+                  withUserWording(
+                    withCorrectedDueDates(
+                      withListIdOfTasks(
+                        withVerifiedTaskIds(
+                          withVerifiedFolders(toolCall, todo.filing?.folders ?? []),
+                          todo.lists,
+                        ),
                         todo.lists,
                       ),
-                      todo.lists,
+                      now,
+                      context.timezone,
                     ),
+                    lastUserText,
                     now,
                     context.timezone,
                   ),
@@ -4060,4 +4067,127 @@ function describeTiming(
     `Tour : premier mot ${since(timing.firstText)}, proposition ${since(timing.proposing)}, ` +
     `fin ${since(end)}, consigne ${timing.inputTokens} jetons.`
   );
+}
+
+/**
+ * Les lignes et le jour de l'utilisateur, recopiés par le serveur dans la liste
+ * proposée. Yann, 2 décembre : dix lignes « PATRICK : … » collées, « demain 10h » —
+ * le modèle avait retiré « PATRICK : » de quatre lignes, gardé les tirets, et posé la
+ * liste au surlendemain. La consigne ne suffisait pas : le serveur recopie.
+ *
+ * Lignes : quand le message porte au moins deux lignes à puces (« - », « * », « • »,
+ * « 1. », cases « [ ] »), chaque ligne proposée qui leur ressemble (mêmes mots pour
+ * moitié au moins) est remplacée par la ligne de l'utilisateur, telle quelle. Une
+ * seule liste au même nombre de lignes : remplacées dans l'ordre.
+ *
+ * Jour : quand le message ne nomme qu'un jour (« demain », « après-demain », « jeudi »,
+ * « jeudi prochain »), il remplace le jour calculé par le modèle, à la même heure.
+ */
+export function withUserWording(
+  toolCall: LlmToolCall,
+  userText: string,
+  now: Date,
+  timezone: string,
+): LlmToolCall {
+  if (toolCall.name !== SUGGEST_TASK_LIST.name || userText.trim() === "") return toolCall;
+  const lists = toolCall.input["lists"];
+  if (!Array.isArray(lists)) return toolCall;
+
+  const lines = bulletLines(userText);
+  const day = singleNamedDay(userText, now, timezone);
+  const inOrder = lists.length === 1 && itemsOf(lists[0]).length === lines.length;
+
+  const rewritten = lists.map((entry: unknown) => {
+    if (typeof entry !== "object" || entry === null) return entry;
+    const record = { ...(entry as Record<string, unknown>) };
+
+    if (lines.length >= 2) {
+      record["items"] = itemsOf(entry).map((item, index) => {
+        const title = typeof item["title"] === "string" ? item["title"] : "";
+        const exact = inOrder ? lines[index] : closestLine(title, lines);
+        return exact ? { ...item, title: exact } : item;
+      });
+    }
+    if (day !== null && typeof record["dueAt"] === "string") {
+      record["dueAt"] = sameWallTimeOn(record["dueAt"], day, timezone);
+    }
+    return record;
+  });
+
+  return { ...toolCall, input: { ...toolCall.input, lists: rewritten } };
+}
+
+function itemsOf(entry: unknown): Record<string, unknown>[] {
+  if (typeof entry !== "object" || entry === null || !("items" in entry)) return [];
+  const items = entry.items;
+  return Array.isArray(items)
+    ? items.filter(
+        (item): item is Record<string, unknown> => typeof item === "object" && item !== null,
+      )
+    : [];
+}
+
+/** Les lignes à puces du message, sans la puce, la case ni le gras. */
+function bulletLines(text: string): string[] {
+  return text.split(/\r?\n/).flatMap((line) => {
+    const match = /^\s*(?:[-*•–]|\d+[.)])\s+(?:\[[ xX]?\]\s*)?(.+)$/.exec(line);
+    const content = match?.[1]?.replace(/\*\*/g, "").trim();
+    return content ? [content] : [];
+  });
+}
+
+/** La ligne de l'utilisateur la plus proche, si elle partage au moins la moitié des mots. */
+function closestLine(title: string, lines: string[]): string | undefined {
+  const words = wordSet(title);
+  if (words.size === 0) return undefined;
+  let best: { line: string; score: number } | undefined;
+  for (const line of lines) {
+    const other = wordSet(line);
+    const shared = [...words].filter((word) => other.has(word)).length;
+    const score = shared / Math.max(words.size, 1);
+    if (!best || score > best.score) best = { line, score };
+  }
+  return best && best.score >= 0.5 ? best.line : undefined;
+}
+
+function wordSet(text: string): Set<string> {
+  return new Set(
+    text
+      .toLowerCase()
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .split(/[^a-z0-9]+/)
+      .filter((word) => word.length > 1),
+  );
+}
+
+/** Le seul jour nommé dans le message, résolu ; `null` s'il n'y en a aucun ou plusieurs. */
+function singleNamedDay(text: string, now: Date, timezone: string): string | null {
+  const normalized = text
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/-/g, " ");
+  const found = new Set(
+    [
+      ...normalized.matchAll(
+        /\b(apres demain|demain|(?:lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)(?: prochain)?)\b/g,
+      ),
+    ].map((match) => match[1] ?? ""),
+  );
+  // « après-demain » contient « demain » : seul le plus long compte.
+  if (found.has("apres demain")) found.delete("demain");
+  if (found.size !== 1) return null;
+  const [expression] = [...found];
+  return expression
+    ? parseRelativeDateFr(expression.replace("apres", "après"), now, timezone)
+    : null;
+}
+
+/** La même heure murale que `iso`, posée sur le jour `day`. */
+function sameWallTimeOn(iso: string, day: string, timezone: string): string {
+  const instant = new Date(iso);
+  if (Number.isNaN(instant.getTime())) return iso;
+  const wall = toWall(instant, timezone);
+  return withWallTime(day, { hours: wall.getUTCHours(), minutes: wall.getUTCMinutes() }, timezone);
 }
