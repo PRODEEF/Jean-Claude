@@ -1,3 +1,4 @@
+import { isPlainConsent } from "@jc/domain";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -307,9 +308,29 @@ export function ConversationThread({
       stickToBottom.current = true;
       setDraft("");
       attachments.reset();
+      // « Oui » à la carte en attente la valide, comme le bouton (Yann, 2 décembre) :
+      // envoyé au modèle, il refaisait la proposition et réécrivait les lignes.
+      const waiting = pending.length === 1 ? pending[0] : undefined;
+      if (waiting && attachmentIds.length === 0 && isPlainConsent(content)) {
+        resolve.mutate(
+          { id: waiting.id, action: "accept" },
+          {
+            onSuccess: (result) => {
+              const created = result.taskLists[0];
+              if (!created || !pane.available) return;
+              pane.open({
+                kind: "list",
+                listId: created.id,
+                ...(created.dueAt ? { view: "todo" as const } : {}),
+              });
+            },
+          },
+        );
+        return;
+      }
       submit(content, inputMode, attachmentIds);
     },
-    [draft, send.isPending, submit, attachments],
+    [draft, send.isPending, submit, attachments, pending, resolve, pane],
   );
 
   // Ne dépend ni de `items` (voir le calcul de `previous` ci-dessus) ni de

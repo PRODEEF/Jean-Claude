@@ -810,6 +810,13 @@ export class ConversationService {
     const lastMessage = dialogue[dialogue.length - 1];
     // Les mots exacts de l'utilisateur : la proposition reprend ses lignes et son jour.
     const lastUserText = lastMessage && lastMessage.role === "user" ? lastMessage.content : "";
+    // Les lignes viennent du dernier message qui en porte : après « Oui » ou « mets-la à
+    // 11h », la proposition refaite doit garder les lignes dictées plus haut (Yann, 2 décembre).
+    const linesSource =
+      [...dialogue]
+        .reverse()
+        .find((message) => message.role === "user" && bulletLines(message.content).length >= 2)
+        ?.content ?? lastUserText;
     const command =
       lastMessage && lastMessage.role === "user" ? parseSlashCommand(lastMessage.content) : null;
 
@@ -1052,7 +1059,7 @@ export class ConversationService {
                       now,
                       context.timezone,
                     ),
-                    lastUserText,
+                    { lines: linesSource, day: lastUserText },
                     now,
                     context.timezone,
                   ),
@@ -4089,16 +4096,18 @@ function describeTiming(
  */
 export function withUserWording(
   toolCall: LlmToolCall,
-  userText: string,
+  userText: string | { lines: string; day: string },
   now: Date,
   timezone: string,
 ): LlmToolCall {
-  if (toolCall.name !== SUGGEST_TASK_LIST.name || userText.trim() === "") return toolCall;
+  const source = typeof userText === "string" ? { lines: userText, day: userText } : userText;
+  if (toolCall.name !== SUGGEST_TASK_LIST.name) return toolCall;
+  if (source.lines.trim() === "" && source.day.trim() === "") return toolCall;
   const lists = toolCall.input["lists"];
   if (!Array.isArray(lists)) return toolCall;
 
-  const lines = bulletLines(userText);
-  const day = singleNamedDay(userText, now, timezone);
+  const lines = bulletLines(source.lines);
+  const day = singleNamedDay(source.day, now, timezone);
   const inOrder = lists.length === 1 && itemsOf(lists[0]).length === lines.length;
 
   const rewritten = lists.map((entry: unknown) => {

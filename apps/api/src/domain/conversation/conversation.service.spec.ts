@@ -5960,6 +5960,26 @@ describe("withUserWording", () => {
     expect(listOf(fixed)?.["dueAt"]).toBe("2026-12-03T09:00:00.000Z");
   });
 
+  it("reprend les lignes d'un message précédent quand la réponse n'en porte pas (« Oui »)", () => {
+    const fixed = withUserWording(
+      proposal([
+        "- PATRICK : Souveraineté : Organiser visio TugDual",
+        "Benchmark Whatsapp ?",
+        "Verre Noël (Florian !)",
+      ]),
+      { lines: MESSAGE, day: "Oui" },
+      NOW,
+      "Europe/Paris",
+    );
+    expect(listOf(fixed)?.["items"]).toEqual([
+      { title: "PATRICK : Souveraineté : Organiser visio TugDual" },
+      { title: "PATRICK : Benchmark Whatsapp ?" },
+      { title: "PATRICK : Verre Noël (Florian !)" },
+    ]);
+    // « Oui » ne nomme aucun jour : celui de la proposition reste.
+    expect(listOf(fixed)?.["dueAt"]).toBe("2026-12-04T09:00:00.000Z");
+  });
+
   it("ne touche pas au jour quand le message en nomme plusieurs", () => {
     const fixed = withUserWording(
       proposal(["a"]),
