@@ -5980,6 +5980,19 @@ describe("withUserWording", () => {
     expect(listOf(fixed)?.["dueAt"]).toBe("2026-12-04T09:00:00.000Z");
   });
 
+  it("garde les astérisques d'une ligne, mais retire le gras", () => {
+    const fixed = withUserWording(
+      proposal(["Appeler le notaire", "Relire le contrat"]),
+      "- Appeler le notaire *****\n- **Relire** le contrat",
+      NOW,
+      "Europe/Paris",
+    );
+    expect(listOf(fixed)?.["items"]).toEqual([
+      { title: "Appeler le notaire *****" },
+      { title: "Relire le contrat" },
+    ]);
+  });
+
   it("ne touche pas au jour quand le message en nomme plusieurs", () => {
     const fixed = withUserWording(
       proposal(["a"]),

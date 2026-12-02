@@ -1,46 +1,35 @@
 /**
- * Réponses qui valent « oui » à une proposition en attente (Yann, 2 décembre : « si je
- * dis oui, cela doit faire office de validation »). Un « oui » tapé ou dicté valide la
- * carte comme le bouton Valider, sans repasser par le modèle — qui, relancé, refaisait
- * la proposition et réécrivait les lignes.
- *
- * Liste fermée et courte : seule une réponse qui ne dit rien d'autre que l'accord est
- * reconnue. « Oui mais à 11h » n'en est pas une, elle part au modèle.
+ * Mots d'accord : un message qui n'en contient que ceux-ci, plus des mots de
+ * politesse, valide la carte en attente sans repasser par le modèle. Yann, 2 décembre :
+ * « Oui » puis « Parfait merci vous pouvez valider » étaient renvoyés au modèle, qui
+ * refaisait la proposition au lieu de la valider.
  */
-const CONSENTS = new Set([
-  "oui",
-  "ouais",
-  "ok",
-  "okay",
-  "dac",
-  "d accord",
-  "go",
-  "vas y",
-  "valide",
-  "je valide",
-  "c est bon",
-  "parfait",
-  "top",
-  "nickel",
-  "yes",
-  "oui vas y",
-  "oui go",
-  "oui c est bon",
-  "oui parfait",
-  "oui merci",
-  "ok merci",
-  "parfait merci",
-  "oui valide",
-  "ok valide",
-]);
+const CONSENT_WORDS = new Set([
+  "oui", "ouais", "ok", "okay", "dac", "accord", "go", "valide", "valider", "validez",
+  "validé", "bon", "parfait", "top", "nickel", "yes", "super", "impeccable", "genial",
+  "banco", "ajoute", "ajouter", "ajoutez", "enregistre", "enregistrer", "enregistrez",
+  "vas", "allez", "allons",
+].map(normalize));
 
-/** Vrai quand le message ne dit que « oui » (ou l'une de ses variantes). */
+/** Mots qui accompagnent un accord sans rien y ajouter. */
+const FILLER_WORDS = new Set([
+  "merci", "beaucoup", "vous", "tu", "pouvez", "peux", "pourriez", "pourrais", "je", "j",
+  "te", "la", "le", "les", "l", "c", "est", "s", "il", "plait", "stp", "svp", "bien",
+  "tout", "carte", "liste", "proposition", "ca", "cela", "alors", "donc", "y", "d",
+  "moi", "en", "effet", "ah", "eh", "bah", "ben", "tres", "oh", "cool",
+].map(normalize));
+
+function normalize(text: string): string {
+  return text.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+}
+
+/**
+ * Vrai si le message ne fait que dire oui : « Oui », « Parfait merci vous pouvez
+ * valider », « Ok vas-y ». Faux dès qu'il porte autre chose — « Oui mais à 11h »,
+ * « ok pour jeudi » — qui doit aller au modèle.
+ */
 export function isPlainConsent(text: string): boolean {
-  const normalized = text
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
-    .replace(/[^a-z]+/g, " ")
-    .trim();
-  return normalized.length > 0 && CONSENTS.has(normalized);
+  const words = normalize(text).split(/[^a-z]+/).filter((word) => word.length > 0);
+  if (!words.some((word) => CONSENT_WORDS.has(word))) return false;
+  return words.every((word) => CONSENT_WORDS.has(word) || FILLER_WORDS.has(word));
 }

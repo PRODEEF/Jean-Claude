@@ -3160,9 +3160,10 @@ function describeTaskListRules(decided: Suggestion[]): string[] {
     "(`dueTime`). Matin = 10:00, après-midi = 16:00, soir = 20:00. Jamais de date",
     "ni de moment dans le titre.",
     "",
-    "Dans un texte collé, les puces, les cases « [ ] », les astérisques, les lignes",
-    "vides et les « X2 » d'un intitulé ne sont pas du contenu : c'est du bruit, ils",
-    "n'entrent pas dans la liste. Le reste de chaque ligne se recopie mot pour mot.",
+    "Dans un texte collé, les puces, les cases « [ ] », les lignes vides et les",
+    "« X2 » d'un intitulé ne sont pas du contenu : c'est du bruit, ils n'entrent pas",
+    "dans la liste. Le reste de chaque ligne se recopie mot pour mot, astérisques",
+    "compris : « ***** » en fin de ligne est une convention de l'utilisateur.",
     "",
     // Yann, 1er décembre : dix lignes « PATRICK : … » sous « titre PRO » avaient perdu
     // leur « PATRICK : » — la règle de séparation s'appliquait à une seule liste.
@@ -3270,6 +3271,11 @@ const CARD_IS_THE_CONFIRMATION = [
   "question de ta part est une réponse : appelle l'outil maintenant. N'écris jamais",
   "« c'est noté », « rendez-vous noté » ou « c'est posé » sans avoir appelé l'outil",
   "dans ce même tour : sans carte, rien n'est noté.",
+  // Yann, 2 décembre : « vous pouvez valider » → « La carte ci-dessus est maintenant
+  // validée. » alors qu'elle attendait toujours.
+  "Tu ne valides jamais une carte : seul l'utilisateur le fait, d'un geste. N'écris",
+  "jamais « la carte est validée » ni « je valide » ; si on te demande de valider,",
+  "rappelle en une phrase le bouton Valider de la carte.",
 ];
 
 /**
@@ -4144,7 +4150,9 @@ function itemsOf(entry: unknown): Record<string, unknown>[] {
 function bulletLines(text: string): string[] {
   return text.split(/\r?\n/).flatMap((line) => {
     const match = /^\s*(?:[-*•–]|\d+[.)])\s+(?:\[[ xX]?\]\s*)?(.+)$/.exec(line);
-    const content = match?.[1]?.replace(/\*\*/g, "").trim();
+    // Seul le gras « **mot** » est de la mise en forme ; « ***** » en fin de ligne est
+    // une convention de l'utilisateur et se garde (Yann, 2 décembre).
+    const content = match?.[1]?.replace(/\*\*([^*]+)\*\*/g, "$1").trim();
     return content ? [content] : [];
   });
 }
