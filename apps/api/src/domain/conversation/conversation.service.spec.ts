@@ -949,6 +949,26 @@ describe("ConversationService", () => {
       expect(system).toContain("conversation dédiée");
     });
 
+    it("ne répète qu'une fois les règles communes et garde une seule liste sous un titre donné", async () => {
+      const llm = makeLlm();
+      const repo = makeRepository({
+        findById: jest.fn().mockResolvedValue(makeConversation({ kind: "assistant" })),
+      });
+
+      await drain(makeService(repo, llm), {
+        content: "Ajoute demain 10h, titre PRO",
+        inputMode: "text",
+        attachmentIds: [],
+      });
+
+      const system = lastRequest(llm).system ?? "";
+      // Ménage du 2 décembre : ces deux règles étaient répétées trois fois.
+      expect(system.split("Une proposition se fait par l'outil").length - 1).toBe(1);
+      expect(system.split("donne aussi `durationMinutes`").length - 1).toBe(1);
+      expect(system).toContain("c'est UNE liste, lignes intactes");
+      expect(system).toContain("dans cet ordre de priorité");
+    });
+
     it("demande au modèle de proposer tout de suite une liste dictée, recopiée telle quelle", async () => {
       const llm = makeLlm();
       const repo = makeRepository({

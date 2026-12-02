@@ -9,7 +9,10 @@ import type {
   UpdateConversation,
 } from "@jc/domain";
 import { httpError } from "../../core/http.js";
-import { removeAttachmentObjects, signAttachmentUrls } from "../../core/storage/attachment-storage.js";
+import {
+  removeAttachmentObjects,
+  signAttachmentUrls,
+} from "../../core/storage/attachment-storage.js";
 import type { Database } from "../../core/supabase/database.types.js";
 import { forUser } from "../../core/supabase/supabase.js";
 import type { IConversationRepository } from "./conversation.repository.interface.js";
@@ -129,7 +132,10 @@ async function toMessages(
   return rows.map((row) => toMessage(row, urlByPath));
 }
 
-async function toSingleMessage(client: SupabaseClient<Database>, row: MessageRow): Promise<Message> {
+async function toSingleMessage(
+  client: SupabaseClient<Database>,
+  row: MessageRow,
+): Promise<Message> {
   const paths = (row.message_attachments ?? []).map((a) => a.storage_path);
   const urlByPath = await signAttachmentUrls(client, paths);
   return toMessage(row, urlByPath);
