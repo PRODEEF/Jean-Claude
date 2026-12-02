@@ -808,6 +808,8 @@ export class ConversationService {
     // message de l'utilisateur, quel que soit le geste qui l'y a amené —
     // envoi, correction ou reprise.
     const lastMessage = dialogue[dialogue.length - 1];
+    // Les mots exacts de l'utilisateur : la proposition reprend ses lignes et son jour.
+    const lastUserText = lastMessage && lastMessage.role === "user" ? lastMessage.content : "";
     const command =
       lastMessage && lastMessage.role === "user" ? parseSlashCommand(lastMessage.content) : null;
 
@@ -1038,14 +1040,19 @@ export class ConversationService {
                 // n'est pas un doublon (Yann, 1er décembre : « PRO » à 11h30 après
                 // « PRO » à 10h était écartée).
                 withoutExistingLists(
-                  withCorrectedDueDates(
-                    withListIdOfTasks(
-                      withVerifiedTaskIds(
-                        withVerifiedFolders(toolCall, todo.filing?.folders ?? []),
+                  withUserWording(
+                    withCorrectedDueDates(
+                      withListIdOfTasks(
+                        withVerifiedTaskIds(
+                          withVerifiedFolders(toolCall, todo.filing?.folders ?? []),
+                          todo.lists,
+                        ),
                         todo.lists,
                       ),
-                      todo.lists,
+                      now,
+                      context.timezone,
                     ),
+                    lastUserText,
                     now,
                     context.timezone,
                   ),
@@ -3135,40 +3142,9 @@ const COMMAND_NOTES: Record<
  */
 function describeTaskListRules(decided: Suggestion[]): string[] {
   const rules = [
-    ...DURATION_RULES,
-    ...CARD_IS_THE_CONFIRMATION,
-    "",
-    // Yann, 1er décembre : « ajoute-moi demain à 10h ceci » avec dix lignes collées a
-    // donné trois tours de questions (séparer ? corriger ? fusionner ?) et aucune carte.
-    "DEMANDE DIRECTE — RÈGLE PRIORITAIRE. Quand l'utilisateur te demande d'ajouter,",
-    "de noter ou de poser une tâche, une todoliste ou un rendez-vous en donnant son",
-    "contenu (« ajoute à demain 10h ceci : … », « mets-moi … samedi matin »), appelle",
-    "l'outil DANS CE TOUR, sans poser aucune question. Recopie chaque ligne exactement",
-    "comme il l'a écrite : ni correction, ni reformulation, ni fusion, ni suppression",
-    "de doublon, ni séparation en plusieurs listes, même si une ligne paraît",
-    "incomplète, en double ou mal orthographiée. Le titre qu'il donne (« titre PRO »)",
-    "est le titre de la liste ; sans titre, prends son sujet en un ou deux mots. S'il",
-    "existe déjà, le même jour à la même heure, une liste du même titre, ajoute-y les",
-    "lignes (`suggest_task_list_items`) ; à une autre heure, c'est une nouvelle liste.",
-    // Sans aucun mot, le serveur relance le modèle pour une phrase : l'attente doublait.
-    "Écris toujours, avec l'appel, UNE phrase courte (« Je te la pose demain à 10h ? »),",
-    "jamais plus, sans jamais commenter la forme de ce",
-    "qu'il a écrit (orthographe, ligne incomplète, doublon) : ce sont ses mots. Cette",
-    "règle l'emporte sur toutes celles qui suivent, sauf une : un jour donné sans heure",
-    "ni moment, où tu demandes l'heure comme indiqué plus bas.",
-    "",
-    "Si l'utilisateur demande explicitement de transformer l'échange en",
-    "todoliste, ne le décris pas en texte : appelle `suggest_task_list` tout",
-    "de suite, comme pour n'importe quelle autre proposition — la demande",
-    "explicite ne dispense pas de la faire valider.",
-    "",
-    "Une liste se propose remplie. Tant que l'utilisateur n'a pas dit ce qu'elle",
-    "contient — « les courses samedi » sans rien de listé —, n'appelle pas",
-    "`suggest_task_list` : demande-lui d'abord ce qu'il faut y mettre.",
     "",
     "Une ligne par article. « De quoi faire des lasagnes » se décline en ses",
-    "ingrédients, une ligne chacun ; « des légumes » ne se devine pas : demande",
-    "lesquels avant de proposer. Une tâche énoncée (« devoirs de maths ») se",
+    "ingrédients, une ligne chacun. Une tâche énoncée (« devoirs de maths ») se",
     "reprend telle quelle, sans demander de détail que l'utilisateur n'a pas évoqué.",
     "",
     "Le jour et le moment dits plus tôt dans l'échange valent pour la liste",
@@ -3177,34 +3153,22 @@ function describeTaskListRules(decided: Suggestion[]): string[] {
     "(`dueTime`). Matin = 10:00, après-midi = 16:00, soir = 20:00. Jamais de date",
     "ni de moment dans le titre.",
     "",
-    "Quand l'utilisateur donne un jour sans moment — « mets-le à demain », « pour",
-    "samedi » — ne devine pas l'heure et n'appelle pas `suggest_task_list` tout de",
-    "suite : demande-la d'abord, en texte, en proposant une heure dans la même",
-    "phrase — « Pouvez-vous me donner l'heure ? 10h, cela vous va ? » (heure",
-    "proposée : matin 10:00, après-midi 16:00, soir 20:00). Aucune carte n'apparaît",
-    "avant sa réponse ; appelle l'outil ensuite, avec l'heure retenue. Un moment",
-    "déjà dit (« demain matin ») suffit : ne le redemande pas. Si aucun jour n'est",
-    "mentionné, la liste reste sans date et tu ne poses pas la question.",
+    "Dans un texte collé, les puces, les cases « [ ] », les astérisques, les lignes",
+    "vides et les « X2 » d'un intitulé ne sont pas du contenu : c'est du bruit, ils",
+    "n'entrent pas dans la liste. Le reste de chaque ligne se recopie mot pour mot.",
     "",
-    "Dans un texte collé, les marques de mise en forme — lignes vides entre blocs,",
-    "astérisques, « X2 » dans l'intitulé — ne sont pas du contenu : c'est du bruit,",
-    "pas une consigne. Le titre est le sujet en clair (« Sport »), chaque ligne est",
-    "un article ou un exercice, et aucune de ces marques n'entre dans la liste.",
-    "",
-    "Un message qui mêle des sujets nettement distincts — une liste collée de",
-    "plusieurs dizaines de lignes dont les lignes portent des étiquettes (« PLANCHE :",
-    "… », « PÊCHE A LA CARPE : … », « APPART' : … », « ACHAT : … ») — se sépare : une",
-    "liste par sujet, autant que c'est logique, nommée d'après le sujet, et une liste",
-    "« Autre » pour ce qui n'en relève d'aucun. L'étiquette devient le titre de la",
-    "liste et disparaît de chaque ligne. Une seule carte porte toutes les listes ;",
-    "dis dans `message` combien il y en a et que l'utilisateur peut préférer une",
-    "seule liste (« Je vois 4 sujets : Planche, Pêche, Appart', Achats. Je les",
-    "sépare ? »). S'il répond vouloir une seule liste, rappelle l'outil avec une",
-    "seule liste : elle remplace la carte en attente. Quand l'utilisateur donne une",
-    "heure (« à 14h »), donne-la à la première liste et à chacune la même `dueAt`",
-    "avec sa `durationMinutes` estimée (30, 60, 150…) : le serveur les enchaîne.",
-    "Aucun seuil de lignes : deux sujets distincts suffisent, un seul sujet ne se",
-    "sépare pas, même long.",
+    // Yann, 1er décembre : dix lignes « PATRICK : … » sous « titre PRO » avaient perdu
+    // leur « PATRICK : » — la règle de séparation s'appliquait à une seule liste.
+    "Séparer en plusieurs listes, seulement si l'utilisateur n'a donné AUCUN titre et",
+    "que son texte mêle des sujets nettement distincts, annoncés par des étiquettes",
+    "différentes (« PLANCHE : … », « PÊCHE A LA CARPE : … », « APPART' : … »). Alors :",
+    "une liste par sujet, nommée d'après l'étiquette, l'étiquette retirée des lignes, une",
+    "liste « Autre » pour le reste, une seule carte, et `message` dit combien il y en a",
+    "(« Je vois 4 sujets : Planche, Pêche, Appart', Achats. Je les sépare ? »). S'il",
+    "préfère une seule liste, rappelle l'outil avec une seule liste : elle remplace la",
+    "carte en attente. Avec une heure (« à 14h »), chaque liste reçoit la même `dueAt`",
+    "et sa `durationMinutes` : le serveur les enchaîne. Avec un titre donné, ou une même",
+    "étiquette sur chaque ligne (« PATRICK : … »), c'est UNE liste, lignes intactes.",
     "",
     "Ne recopie pas le contenu des listes dans ta réponse : la carte le montre, et",
     "n'y cite jamais un article qui n'y figure pas. N'annonce jamais une liste",
@@ -3225,6 +3189,63 @@ function describeTaskListRules(decided: Suggestion[]): string[] {
   }
 
   return rules;
+}
+
+/**
+ * Tâches, listes et rendez-vous, en un seul bloc et dans un ordre de priorité
+ * explicite (ménage du 2 décembre). Les règles communes — la carte vaut
+ * confirmation, la durée d'un créneau — n'y figurent qu'une fois : elles étaient
+ * répétées trois fois, et des règles contradictoires (« recopie telle quelle » /
+ * « sépare par sujet ») faisaient poser des questions au lieu de proposer.
+ */
+function describeAgendaRules(tools: LlmTool[], decided: Suggestion[]): string[] {
+  const lists = tools.includes(SUGGEST_TASK_LIST);
+  const recurring = tools.includes(SUGGEST_RECURRING_EVENT);
+  const events = tools.includes(SUGGEST_EVENTS);
+  if (!lists && !recurring && !events) return [];
+
+  return [
+    "",
+    "## Tâches, listes et rendez-vous — dans cet ordre de priorité",
+    "",
+    // Yann, 1er décembre : « ajoute-moi demain à 10h ceci » avec dix lignes collées a
+    // donné trois tours de questions (séparer ? corriger ? fusionner ?) et aucune carte.
+    "1. DEMANDE DIRECTE — RÈGLE PRIORITAIRE. Quand l'utilisateur te demande d'ajouter,",
+    "de noter ou de poser une tâche, une todoliste ou un rendez-vous en donnant son",
+    "contenu (« ajoute à demain 10h ceci : … », « mets-moi … samedi matin »),",
+    "appelle `suggest_task_list` (ou l'outil du rendez-vous) DANS CE TOUR,",
+    "sans poser aucune question. Recopie chaque ligne exactement",
+    "comme il l'a écrite : ni correction, ni reformulation, ni fusion, ni suppression",
+    "de doublon, même si une ligne paraît incomplète, en double ou mal orthographiée.",
+    "Le titre qu'il donne (« titre PRO ») est le titre de la liste ; sans titre, prends",
+    "son sujet en un ou deux mots. S'il existe déjà, le même jour à la même heure, une",
+    "liste du même titre, ajoute-y les lignes (`suggest_task_list_items`) ; à une autre",
+    "heure, c'est une nouvelle liste. Écris toujours, avec l'appel, UNE phrase courte",
+    "(« Je te la pose demain à 10h ? »), jamais plus, sans jamais commenter la forme de",
+    "ce qu'il a écrit (orthographe, ligne incomplète, doublon) : ce sont ses mots.",
+    "",
+    "2. Les questions, en dernier recours, et seulement dans deux cas :",
+    "- une liste demandée sans son contenu (« les courses samedi », « des légumes ») :",
+    "  demande ce qu'il faut y mettre, sans rien proposer avant ;",
+    "- un jour donné sans heure ni moment (« mets-le à demain », « pour samedi ») :",
+    "  demande l'heure en en proposant une :",
+    "  « Pouvez-vous me donner l'heure ? 10h, cela vous va ? »",
+    "  (matin 10:00, après-midi 16:00, soir 20:00).",
+    "  Aucune carte n'apparaît avant sa réponse ; appelle l'outil ensuite, avec l'heure retenue. Un",
+    "  moment déjà dit (« demain matin ») suffit.",
+    "  Si aucun jour n'est mentionné, la liste reste sans date et tu ne poses pas la question.",
+    "Aucune autre question avant la carte : ni « je sépare ? », ni « je corrige ? », ni",
+    "« je fusionne ? ». La carte se corrige d'un geste.",
+    "",
+    "3. Les propositions spontanées : quand l'échange laisse deviner une liste, une",
+    "échéance ou un rendez-vous que l'utilisateur n'a pas demandés, propose-les par",
+    "l'outil, sans interrompre la conversation, et seulement quand c'est net.",
+    ...CARD_IS_THE_CONFIRMATION,
+    ...DURATION_RULES,
+    ...(lists ? describeTaskListRules(decided) : []),
+    ...(recurring ? RECURRING_EVENT_RULES : []),
+    ...(events ? EVENTS_RULES : []),
+  ];
 }
 
 /**
@@ -3259,7 +3280,6 @@ const DURATION_RULES = [
 ];
 
 const RECURRING_EVENT_RULES = [
-  ...CARD_IS_THE_CONFIRMATION,
   "",
   "Quand l'utilisateur mentionne un rendez-vous ou une activité qui se",
   "répète — « kiné tous les mardis à 18h », « réunion chaque lundi »,",
@@ -3282,11 +3302,9 @@ const RECURRING_EVENT_RULES = [
   "un créneau récurrent. Un rendez-vous daté sans mention de répétition",
   "relève de `suggest_events`, pas de celui-ci. Ne présente jamais le",
   "rendez-vous comme déjà posé.",
-  ...DURATION_RULES,
 ];
 
 const EVENTS_RULES = [
-  ...CARD_IS_THE_CONFIRMATION,
   "",
   "Quand l'utilisateur mentionne un ou plusieurs rendez-vous ponctuels — sans",
   "règle de répétition — à noter dans l'agenda, appelle `suggest_events` avec",
@@ -3302,7 +3320,6 @@ const EVENTS_RULES = [
   "§12.1. Utilise `suggest_recurring_event` à la place dès que la demande",
   "porte sur une répétition. Ne présente jamais les rendez-vous comme déjà",
   "posés.",
-  ...DURATION_RULES,
 ];
 
 function buildSystemPrompt(
@@ -3373,10 +3390,7 @@ function buildSystemPrompt(
 
     // Mêmes consignes qu'en conversation classique : une demande de rendez-vous
     // ou de todoliste doit produire la même carte, où qu'elle soit formulée.
-    if (todo.tools.includes(SUGGEST_TASK_LIST))
-      channel.push(...describeTaskListRules(todo.decided));
-    if (todo.tools.includes(SUGGEST_RECURRING_EVENT)) channel.push(...RECURRING_EVENT_RULES);
-    if (todo.tools.includes(SUGGEST_EVENTS)) channel.push(...EVENTS_RULES);
+    channel.push(...describeAgendaRules(todo.tools, todo.decided));
     if (todo.tools.includes(SUGGEST_MEMORY)) channel.push(...MEMORY_RULES);
     if (todo.tools.includes(SUGGEST_UPDATE_SETTINGS)) {
       channel.push(...settingsRules(context.preferences));
@@ -3448,7 +3462,7 @@ function buildSystemPrompt(
     );
   }
 
-  if (todo.tools.includes(SUGGEST_TASK_LIST)) lines.push(...describeTaskListRules(todo.decided));
+  lines.push(...describeAgendaRules(todo.tools, todo.decided));
 
   // Exposer l'outil ne suffit pas : sa description est lue au moment de choisir,
   // pas au moment de décider s'il y a lieu de choisir. Les gestes d'entretien
@@ -3499,10 +3513,6 @@ function buildSystemPrompt(
       "existe déjà, même si l'utilisateur demande de recommencer.",
     );
   }
-
-  if (todo.tools.includes(SUGGEST_RECURRING_EVENT)) lines.push(...RECURRING_EVENT_RULES);
-
-  if (todo.tools.includes(SUGGEST_EVENTS)) lines.push(...EVENTS_RULES);
 
   if (todo.tools.includes(NAME_CONVERSATION)) {
     lines.push(
@@ -3815,7 +3825,8 @@ function settingsRules(preferences: UserPreferences | null): string[] {
     ...current,
     "",
     "Quand l'utilisateur demande de changer un réglage de l'application — thème, couleur",
-    "ou nom de l'assistant, vue d'ouverture du calendrier, rappels, heures de la journée —",
+    "ou nom de l'assistant, vue d'ouverture du calendrier, rappels, heures de la journée,",
+    "heure du point du matin, ville, taille du texte, espacement des lignes, bandeau —",
     "appelle `suggest_update_settings`. Ne l'appelle que sur demande explicite, jamais pour",
     "un réglage déjà tel quel. Pour tout autre réglage (modèle, capacités de l'assistant,",
     "compte), dis qu'il se règle dans les Réglages. Ne dis jamais que c'est fait : demande.",
@@ -4060,4 +4071,127 @@ function describeTiming(
     `Tour : premier mot ${since(timing.firstText)}, proposition ${since(timing.proposing)}, ` +
     `fin ${since(end)}, consigne ${timing.inputTokens} jetons.`
   );
+}
+
+/**
+ * Les lignes et le jour de l'utilisateur, recopiés par le serveur dans la liste
+ * proposée. Yann, 2 décembre : dix lignes « PATRICK : … » collées, « demain 10h » —
+ * le modèle avait retiré « PATRICK : » de quatre lignes, gardé les tirets, et posé la
+ * liste au surlendemain. La consigne ne suffisait pas : le serveur recopie.
+ *
+ * Lignes : quand le message porte au moins deux lignes à puces (« - », « * », « • »,
+ * « 1. », cases « [ ] »), chaque ligne proposée qui leur ressemble (mêmes mots pour
+ * moitié au moins) est remplacée par la ligne de l'utilisateur, telle quelle. Une
+ * seule liste au même nombre de lignes : remplacées dans l'ordre.
+ *
+ * Jour : quand le message ne nomme qu'un jour (« demain », « après-demain », « jeudi »,
+ * « jeudi prochain »), il remplace le jour calculé par le modèle, à la même heure.
+ */
+export function withUserWording(
+  toolCall: LlmToolCall,
+  userText: string,
+  now: Date,
+  timezone: string,
+): LlmToolCall {
+  if (toolCall.name !== SUGGEST_TASK_LIST.name || userText.trim() === "") return toolCall;
+  const lists = toolCall.input["lists"];
+  if (!Array.isArray(lists)) return toolCall;
+
+  const lines = bulletLines(userText);
+  const day = singleNamedDay(userText, now, timezone);
+  const inOrder = lists.length === 1 && itemsOf(lists[0]).length === lines.length;
+
+  const rewritten = lists.map((entry: unknown) => {
+    if (typeof entry !== "object" || entry === null) return entry;
+    const record = { ...(entry as Record<string, unknown>) };
+
+    if (lines.length >= 2) {
+      record["items"] = itemsOf(entry).map((item, index) => {
+        const title = typeof item["title"] === "string" ? item["title"] : "";
+        const exact = inOrder ? lines[index] : closestLine(title, lines);
+        return exact ? { ...item, title: exact } : item;
+      });
+    }
+    if (day !== null && typeof record["dueAt"] === "string") {
+      record["dueAt"] = sameWallTimeOn(record["dueAt"], day, timezone);
+    }
+    return record;
+  });
+
+  return { ...toolCall, input: { ...toolCall.input, lists: rewritten } };
+}
+
+function itemsOf(entry: unknown): Record<string, unknown>[] {
+  if (typeof entry !== "object" || entry === null || !("items" in entry)) return [];
+  const items = entry.items;
+  return Array.isArray(items)
+    ? items.filter(
+        (item): item is Record<string, unknown> => typeof item === "object" && item !== null,
+      )
+    : [];
+}
+
+/** Les lignes à puces du message, sans la puce, la case ni le gras. */
+function bulletLines(text: string): string[] {
+  return text.split(/\r?\n/).flatMap((line) => {
+    const match = /^\s*(?:[-*•–]|\d+[.)])\s+(?:\[[ xX]?\]\s*)?(.+)$/.exec(line);
+    const content = match?.[1]?.replace(/\*\*/g, "").trim();
+    return content ? [content] : [];
+  });
+}
+
+/** La ligne de l'utilisateur la plus proche, si elle partage au moins la moitié des mots. */
+function closestLine(title: string, lines: string[]): string | undefined {
+  const words = wordSet(title);
+  if (words.size === 0) return undefined;
+  let best: { line: string; score: number } | undefined;
+  for (const line of lines) {
+    const other = wordSet(line);
+    const shared = [...words].filter((word) => other.has(word)).length;
+    const score = shared / Math.max(words.size, 1);
+    if (!best || score > best.score) best = { line, score };
+  }
+  return best && best.score >= 0.5 ? best.line : undefined;
+}
+
+function wordSet(text: string): Set<string> {
+  return new Set(
+    text
+      .toLowerCase()
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .split(/[^a-z0-9]+/)
+      .filter((word) => word.length > 1),
+  );
+}
+
+/** Le seul jour nommé dans le message, résolu ; `null` s'il n'y en a aucun ou plusieurs. */
+function singleNamedDay(text: string, now: Date, timezone: string): string | null {
+  const normalized = text
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/-/g, " ");
+  const found = new Set(
+    [
+      ...normalized.matchAll(
+        /\b(apres demain|demain|(?:lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)(?: prochain)?)\b/g,
+      ),
+    ].map((match) => match[1] ?? ""),
+  );
+  // « après-demain » contient « demain » : seul le plus long compte.
+  if (found.has("apres demain")) found.delete("demain");
+  if (found.size !== 1) return null;
+  const [expression] = [...found];
+  return expression
+    ? parseRelativeDateFr(expression.replace("apres", "après"), now, timezone)
+    : null;
+}
+
+/** La même heure murale que `iso`, posée sur le jour `day`. */
+function sameWallTimeOn(iso: string, day: string, timezone: string): string {
+  const instant = new Date(iso);
+  if (Number.isNaN(instant.getTime())) return iso;
+  const wall = toWall(instant, timezone);
+  return withWallTime(day, { hours: wall.getUTCHours(), minutes: wall.getUTCMinutes() }, timezone);
 }
