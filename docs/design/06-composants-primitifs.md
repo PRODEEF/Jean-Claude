@@ -8,6 +8,12 @@ Starter (« tool call limit »), après le Button. Seuls les éléments de la
 section « Réalisé » existent dans Figma. Le Button n'a pas été vérifié
 visuellement : la capture a été produite mais n'a pas pu être consultée.
 
+**Reprise du 2 décembre 2026 : bloquée.** Après un nouveau `create_session`
+(réussi), `use_figma` et `get_screenshot` refusent encore les appels (même
+message de limite du plan Starter). Rien n'a été créé ni modifié depuis. La
+liste « Reste à faire » est inchangée ; le passage de Button `sm` à
+`size/touch-target` (44) n'a pas été appliqué : l'écart (sm = 36) reste en place.
+
 ## Réalisé
 
 | Élément | Id | Détail |
