@@ -707,7 +707,7 @@ function ListPane({
           <>
             {groups.map((group) => (
               <View key={group.label}>
-                <Text className="text-muted-foreground bg-muted/40 px-3 py-1 text-xs font-semibold">
+                <Text className="text-muted-foreground bg-muted/40 select-none px-3 py-1 text-xs font-semibold">
                   {group.label}
                 </Text>
                 {group.items.map((message) => (
@@ -769,6 +769,13 @@ function ListPane({
   );
 }
 
+/**
+ * Le texte des lignes n'est pas sélectionnable : une liste de mails se manie comme
+ * celle d'Outlook, au clic. Glisser la souris dessus surlignait les mots de dix
+ * mails sans en choisir aucun (Yann, 3 décembre) ; Maj + clic et Ctrl + clic
+ * restent les gestes pour en choisir plusieurs. Le texte d'un mail s'ouvre, lui,
+ * dans le volet de lecture, où il se copie.
+ */
 function MessageRow({
   message,
   account,
@@ -795,7 +802,6 @@ function MessageRow({
     <Pressable
       onPress={(event) => {
         const mode = pickMode(event);
-        // Le navigateur surligne le texte au Maj + clic : la sélection de mails n'en est pas une de texte.
         if (mode !== "open") globalThis.getSelection?.()?.removeAllRanges();
         onOpen(mode);
       }}
@@ -812,7 +818,10 @@ function MessageRow({
       <View className="min-w-0 flex-1 gap-0.5">
         <View className="flex-row items-center justify-between gap-2">
           <Text
-            className={cn("min-w-0 shrink text-sm", message.seen ? "" : "font-semibold")}
+            className={cn(
+              "min-w-0 shrink select-none text-sm",
+              message.seen ? "" : "font-semibold",
+            )}
             numberOfLines={1}
           >
             {top}
@@ -823,25 +832,30 @@ function MessageRow({
               <Icon as={Paperclip} size={12} className="text-muted-foreground" />
             ) : null}
             {message.date ? (
-              <Text className="text-muted-foreground text-xs">{formatMailDate(message.date)}</Text>
+              <Text className="text-muted-foreground select-none text-xs">
+                {formatMailDate(message.date)}
+              </Text>
             ) : null}
           </View>
         </View>
         {showSubject ? (
           <Text
-            className={cn("text-sm", message.seen ? "text-muted-foreground" : "font-semibold")}
+            className={cn(
+              "select-none text-sm",
+              message.seen ? "text-muted-foreground" : "font-semibold",
+            )}
             numberOfLines={1}
           >
             {subject}
           </Text>
         ) : null}
         {showExcerpt && message.preview ? (
-          <Text className="text-muted-foreground text-xs" numberOfLines={1}>
+          <Text className="text-muted-foreground select-none text-xs" numberOfLines={1}>
             {message.preview}
           </Text>
         ) : null}
         {account ? (
-          <Text className="text-muted-foreground text-xs" numberOfLines={1}>
+          <Text className="text-muted-foreground select-none text-xs" numberOfLines={1}>
             {account}
           </Text>
         ) : null}
