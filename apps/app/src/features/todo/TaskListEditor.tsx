@@ -9,7 +9,14 @@ import {
 } from "react-native";
 import { ChevronsLeft, ChevronsRight, NotebookPen } from "lucide-react-native";
 import type { Task, TaskListWithTasks } from "@jc/domain";
-import { dateOfCalendarDay, pasteIntoTitle, splitTaskLines } from "@jc/domain";
+import {
+  dateOfCalendarDay,
+  pasteIntoTitle,
+  rangeKeys,
+  removeRows,
+  rowsAsText,
+  splitTaskLines,
+} from "@jc/domain";
 import { formatDayLabel, formatFullDay } from "@/shared/lib/dates";
 import { FONT_FAMILY } from "@/shared/lib/fonts";
 import { cn } from "@/shared/lib/utils";
@@ -115,6 +122,17 @@ export const TaskListEditor = memo(function TaskListEditor({
   const pendingFocus = useRef<string | null>(null);
   /** Dernière sélection connue du champ actif : sert à savoir si le curseur est en début de ligne. */
   const selection = useRef<{ key: string; start: number; end: number } | null>(null);
+  /**
+   * Lignes choisies comme on choisit du texte (glisser d'une ligne à l'autre,
+   * Maj + flèches). Les lignes sont des champs séparés : le navigateur ne sait
+   * pas sélectionner à travers plusieurs champs, la sélection est donc la nôtre.
+   */
+  const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
+  const pickedRef = useRef(picked);
+  pickedRef.current = picked;
+  const anchor = useRef<string | null>(null);
+  const cursor = useRef<string | null>(null);
+  const container = useRef<View>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   /** Sortie d'édition différée : le focus passe souvent d'une ligne à sa voisine. */
   const leaving = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -303,6 +321,39 @@ export const TaskListEditor = memo(function TaskListEditor({
     apply(next, true);
   };
 
+  const pick = (from: string, to: string) => {
+    anchor.current = from;
+    cursor.current = to;
+    // La ligne vierge du bas n'est pas une tâche : elle n'entre pas dans la sélection.
+    setPicked(new Set(rangeKeys(rowsRef.current, from, to).filter((key) => key !== "draft")));
+  };
+
+  const clearPicked = () => {
+    anchor.current = null;
+    cursor.current = null;
+    setPicked((now) => (now.size === 0 ? now : new Set()));
+  };
+
+  const removePicked = () => {
+    const next = removeRows(rowsRef.current, pickedRef.current);
+    // Il y a toujours une ligne vierge en bas pour continuer à écrire.
+    if (!next.some((row) => row.key === "draft")) {
+      next.push({ key: "draft", title: "", depth: 0, done: false });
+    }
+    clearPicked();
+    apply(next, true);
+  };
+
+  /** Maj + flèche : étend la sélection d'une ligne, ou la commence depuis la ligne active. */
+  const extendPicked = (direction: 1 | -1) => {
+    const order = rowsRef.current;
+    const from = anchor.current;
+    const at = order.findIndex((row) => row.key === cursor.current);
+    const target = order[at + direction];
+    if (from === null || !target) return;
+    pick(from, target.key);
+  };
+
   /**
    * Un texte de plusieurs lignes collé dans une ligne : une tâche par ligne
    * collée (Yann, 3 décembre). Le champ d'une ligne n'a qu'une ligne : sans ce
@@ -417,7 +468,16 @@ export const TaskListEditor = memo(function TaskListEditor({
 
     if (pressed === "ArrowUp" || pressed === "ArrowDown") {
       event.preventDefault();
-      move(index, pressed === "ArrowUp" ? -1 : 1);
+      const direction = pressed === "ArrowUp" ? -1 : 1;
+      const row = rows[index];
+      const target = rows[index + direction];
+      // Maj + flèche : on passe de l'écriture à la sélection de lignes.
+      if (event.nativeEvent.shiftKey && row && target && target.key !== "draft") {
+        inputs.current.get(row.key)?.blur();
+        pick(row.key, target.key);
+        return;
+      }
+      move(index, direction);
       return;
     }
 
@@ -438,8 +498,97 @@ export const TaskListEditor = memo(function TaskListEditor({
     }
   };
 
+  // Glisser d'une ligne à l'autre : la sélection de lignes prend le relais du texte.
+  useEffect(() => {
+    if (Platform.OS !== "web") return;
+    const root = container.current as unknown as HTMLElement | null;
+    if (!root) return;
+    const keyAt = (target: EventTarget | null): string | null =>
+      target instanceof Element
+        ? (target.closest("[data-row-key]")?.getAttribute("data-row-key") ?? null)
+        : null;
+    let from: string | null = null;
+    const onDown = (event: MouseEvent) => {
+      // Seul un appui dans le texte d'une ligne commence le geste : la case, la
+      // poignée de déplacement et « voir plus » gardent le leur.
+      from =
+        event.button === 0 && event.target instanceof HTMLInputElement ? keyAt(event.target) : null;
+    };
+    const onMove = (event: MouseEvent) => {
+      if (from === null || event.buttons !== 1) return;
+      const over = keyAt(document.elementFromPoint(event.clientX, event.clientY));
+      if (over === null || (over === from && pickedRef.current.size === 0)) return;
+      event.preventDefault();
+      (document.activeElement as HTMLElement | null)?.blur();
+      window.getSelection()?.removeAllRanges();
+      pick(from, over);
+    };
+    const onUp = () => {
+      from = null;
+    };
+    root.addEventListener("mousedown", onDown);
+    document.addEventListener("mousemove", onMove);
+    document.addEventListener("mouseup", onUp);
+    return () => {
+      root.removeEventListener("mousedown", onDown);
+      document.removeEventListener("mousemove", onMove);
+      document.removeEventListener("mouseup", onUp);
+    };
+  }, []);
+
+  // Tant que des lignes sont choisies, le clavier agit sur elles : Supprimer les
+  // retire, Cmd/Ctrl + C ou X les copie en texte, Échap referme.
+  const hasPicked = picked.size > 0;
+  useEffect(() => {
+    if (Platform.OS !== "web" || !hasPicked) return;
+    const textOfPicked = () => rowsAsText(rowsRef.current, pickedRef.current);
+    const onKey = (event: KeyboardEvent) => {
+      const command = event.metaKey || event.ctrlKey;
+      if (event.key === "Escape") {
+        event.preventDefault();
+        clearPicked();
+      } else if (event.key === "Delete" || event.key === "Backspace") {
+        event.preventDefault();
+        removePicked();
+      } else if (event.key === "ArrowUp" || event.key === "ArrowDown") {
+        event.preventDefault();
+        const direction = event.key === "ArrowUp" ? -1 : 1;
+        if (event.shiftKey) {
+          extendPicked(direction);
+        } else {
+          const at = rowsRef.current.findIndex((row) => row.key === cursor.current);
+          const target = rowsRef.current[at + direction] ?? rowsRef.current[at];
+          clearPicked();
+          if (target) focus(target.key);
+        }
+      } else if (!command && event.key.length === 1) {
+        clearPicked();
+      }
+    };
+    const onCopy = (event: ClipboardEvent) => {
+      event.preventDefault();
+      event.clipboardData?.setData("text/plain", textOfPicked());
+    };
+    const onCut = (event: ClipboardEvent) => {
+      onCopy(event);
+      removePicked();
+    };
+    // Un appui ailleurs referme la sélection (celui d'une ligne en commence une autre).
+    const onDown = () => clearPicked();
+    document.addEventListener("keydown", onKey);
+    document.addEventListener("copy", onCopy);
+    document.addEventListener("cut", onCut);
+    document.addEventListener("mousedown", onDown, true);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.removeEventListener("copy", onCopy);
+      document.removeEventListener("cut", onCut);
+      document.removeEventListener("mousedown", onDown, true);
+    };
+  }, [hasPicked]);
+
   return (
-    <View className="gap-0.5">
+    <View ref={container} className="gap-0.5">
       {rows.map((row, index) => (
         <EditorRow
           key={row.key}
@@ -452,6 +601,7 @@ export const TaskListEditor = memo(function TaskListEditor({
           isLast={index === rows.length - 1}
           active={focusedKey === row.key}
           matched={titleMatchesQuery(row.title, query)}
+          selected={picked.has(row.key)}
           task={row.id ? list.tasks.find((candidate) => candidate.id === row.id) : undefined}
           canIndentRow={canIndent(rows, index)}
           insertBefore={insertBefore}
@@ -584,6 +734,7 @@ function EditorRow({
   isLast,
   active,
   matched,
+  selected,
   task,
   canIndentRow,
   insertBefore,
@@ -614,6 +765,8 @@ function EditorRow({
   isLast: boolean;
   active: boolean;
   matched: boolean;
+  /** Ligne choisie par la sélection de lignes. */
+  selected: boolean;
   task: Task | undefined;
   canIndentRow: boolean;
   insertBefore: number | null;
@@ -686,6 +839,11 @@ function EditorRow({
       row.removeEventListener("mouseleave", leave);
     };
   }, [rowRef]);
+  // La sélection de lignes retrouve la ligne sous le pointeur par cet attribut.
+  useEffect(() => {
+    if (Platform.OS !== "web") return;
+    (rowRef.current as unknown as HTMLElement | null)?.setAttribute("data-row-key", row.key);
+  }, [rowRef, row.key]);
   useEffect(() => {
     if (active) {
       setLingering(true);
@@ -703,7 +861,8 @@ function EditorRow({
     <View
       ref={rowRef}
       style={taskRowStyle(row.depth, rowHeight)}
-      className={`relative flex-row items-center gap-2 rounded-md ${matched ? "bg-accent-soft" : ""}`}
+      accessibilityState={{ selected }}
+      className={`relative flex-row items-center gap-2 rounded-md ${matched || selected ? "bg-accent-soft" : ""}`}
     >
       {marked ? <View className="bg-primary absolute inset-x-0 top-0 h-0.5" /> : null}
       <TaskRowCheckbox
