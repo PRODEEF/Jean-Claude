@@ -1,12 +1,13 @@
-import type { ReactNode, RefObject } from "react";
+import { useState, type ReactNode, type RefObject } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View, type ViewStyle } from "react-native";
-import { ChevronLeft } from "lucide-react-native";
+import { ChevronLeft, Search, X } from "lucide-react-native";
 import { fontSize, fontWeight, MIN_TOUCH_TARGET, spacing } from "@jc/design";
 import { FONT_FAMILY } from "@/shared/lib/fonts";
 import { APP_VERSION } from "@/shared/lib/version";
 import { useBreakpoint } from "@/shared/hooks/use-breakpoint";
 import { useSidebarCollapsed } from "@/shared/providers/sidebar-chrome";
 import { useTheme } from "@/shared/providers/theme-provider";
+import { HeaderSearchBar, type HeaderSearch } from "@/shared/ui/header-search";
 
 /**
  * Plafond de la colonne de contenu, selon ce qu'elle porte.
@@ -46,6 +47,8 @@ export function contentColumn(compact: boolean, maxWidth: number): ViewStyle {
 
 export type ScreenHeaderProps = {
   title: string;
+  /** Barre de recherche du bandeau, pour les écrans qui en ont une. */
+  search?: HeaderSearch | undefined;
   /** Commande de droite : le « … » d'un fil, le bouton d'ajout d'un écran. */
   action?: ReactNode;
   /** Retour vers la liste — n'a de sens que lorsque la barre latérale est escamotée. */
@@ -64,14 +67,49 @@ export type ScreenHeaderProps = {
  * commande ni le même retour, et une hauteur laissée au contenu ferait sauter
  * le bandeau d'un écran à l'autre.
  */
-export function ScreenHeader({ title, action, onBack }: ScreenHeaderProps) {
+export function ScreenHeader({ title, search, action, onBack }: ScreenHeaderProps) {
   const { palette } = useTheme();
   const collapsed = useSidebarCollapsed();
+  const compact = useBreakpoint() === "compact";
+  // Sur téléphone la barre n'a pas la place de côtoyer le titre : une loupe
+  // l'ouvre à la place du titre, et la croix la referme.
+  const [searchOpen, setSearchOpen] = useState(false);
+
+  if (search && compact && searchOpen) {
+    return (
+      <View
+        style={[
+          styles.header,
+          styles.withSearch,
+          { borderBottomColor: palette.border },
+          collapsed ? { paddingLeft: spacing.md + 40 + spacing.sm } : null,
+        ]}
+      >
+        {/* Prend la place qui reste : à pleine largeur, la barre repoussait la croix hors de l'écran. */}
+        <View style={styles.searchOpen}>
+          <HeaderSearchBar {...search} autoFocus />
+        </View>
+        <Pressable
+          onPress={() => {
+            search.onChange("");
+            setSearchOpen(false);
+          }}
+          accessibilityRole="button"
+          accessibilityLabel="Fermer la recherche"
+          hitSlop={8}
+          style={styles.back}
+        >
+          <X size={20} color={palette.textMuted} />
+        </Pressable>
+      </View>
+    );
+  }
 
   return (
     <View
       style={[
         styles.header,
+        search ? styles.withSearch : null,
         { borderBottomColor: palette.border },
         // Le bouton qui rouvre la barre occupe le coin gauche : le titre
         // commence à sa droite. 12 pt de marge, 40 pt de bouton, 8 pt d'air.
@@ -92,9 +130,34 @@ export function ScreenHeader({ title, action, onBack }: ScreenHeaderProps) {
         </Pressable>
       ) : null}
 
-      <Text numberOfLines={1} style={[styles.title, { color: palette.text }]}>
+      <Text
+        numberOfLines={1}
+        style={[
+          styles.title,
+          search && !compact ? styles.titleBesideSearch : null,
+          { color: palette.text },
+        ]}
+      >
         {title}
       </Text>
+
+      {/* Au centre du bandeau sur ordinateur, comme Outlook ; en loupe sur téléphone. */}
+      {search && !compact ? (
+        <View style={styles.searchSlot}>
+          <HeaderSearchBar {...search} />
+        </View>
+      ) : null}
+      {search && compact ? (
+        <Pressable
+          onPress={() => setSearchOpen(true)}
+          accessibilityRole="button"
+          accessibilityLabel={search.accessibilityLabel}
+          hitSlop={8}
+          style={styles.back}
+        >
+          <Search size={20} color={palette.textMuted} />
+        </Pressable>
+      ) : null}
 
       {action}
 
@@ -135,6 +198,12 @@ export type ScreenShellProps = ScreenHeaderProps & {
   scrolls?: boolean;
   /** Donne la main sur le défilement de la page — cadrage d'une grille horaire. */
   scrollRef?: RefObject<ScrollView | null>;
+  /**
+   * Partie figée sous le bandeau : elle ne défile pas avec la page. Les filtres de
+   * « Mes listes » y restent à portée pendant qu'on parcourt les listes (Yann,
+   * 3 décembre : « figer la partie Mes dossiers de todo »).
+   */
+  pinned?: ReactNode;
 };
 
 /**
@@ -152,13 +221,26 @@ export function ScreenShell({
   maxWidth = READING_MAX_WIDTH,
   scrolls = true,
   scrollRef,
+  search,
+  pinned,
 }: ScreenShellProps) {
   const { palette } = useTheme();
   const compact = useBreakpoint() === "compact";
 
   return (
     <View style={[styles.root, { backgroundColor: palette.background }]}>
-      <ScreenHeader title={title} action={action} onBack={onBack} />
+      <ScreenHeader title={title} search={search} action={action} onBack={onBack} />
+
+      {pinned ? (
+        <View
+          style={[
+            styles.pinned,
+            { backgroundColor: palette.background, borderBottomColor: palette.border },
+          ]}
+        >
+          <View style={contentColumn(compact, maxWidth)}>{pinned}</View>
+        </View>
+      ) : null}
 
       {scrolls ? (
         <ScrollView
@@ -193,6 +275,11 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
+  // Au-dessus de ce qui suit le bandeau : les résultats de la recherche le recouvrent.
+  withSearch: { zIndex: 20, overflow: "visible" },
+  titleBesideSearch: { flex: 0, flexShrink: 0, minWidth: 120, maxWidth: 240 },
+  searchOpen: { flex: 1, minWidth: 0 },
+  searchSlot: { flex: 1, minWidth: 0, alignItems: "center", paddingHorizontal: spacing.md },
   title: {
     fontFamily: FONT_FAMILY,
     flex: 1,
@@ -204,5 +291,6 @@ const styles = StyleSheet.create({
     fontSize: fontSize.xs,
   },
   scroll: { flex: 1 },
+  pinned: { paddingVertical: spacing.sm, borderBottomWidth: 1 },
   content: { paddingVertical: spacing.lg, gap: spacing.lg },
 });

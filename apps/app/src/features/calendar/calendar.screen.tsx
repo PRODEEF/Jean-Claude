@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ScrollView, View } from "react-native";
 import { useRouter } from "expo-router";
 import { ListPlus, Plus } from "lucide-react-native";
-import type { CalendarEntry, TaskList, TaskListWithTasks } from "@jc/domain";
+import type { CalendarEntry, CalendarSearchResult, TaskList, TaskListWithTasks } from "@jc/domain";
 import {
   busyIntervalsOfDay,
   calendarDayOf,
@@ -35,7 +35,9 @@ import { TaskListDialog, type TaskListTarget } from "@/features/todo/TaskListDia
 import { MonthGrid } from "./MonthGrid";
 import { TimeGrid, type ListDropTarget } from "./TimeGrid";
 import { YearGrid } from "./YearGrid";
+import { CalendarSearchResults } from "./CalendarSearchResults";
 import { useCalendarEvents, useListOccurrences } from "./hooks/use-calendar-events";
+import { useCalendarSearch } from "./hooks/use-calendar-search";
 import {
   addDays,
   addMonths,
@@ -113,6 +115,23 @@ export function CalendarScreen() {
   const showList = (list: TaskListWithTasks) =>
     pane.available ? pane.open(listPaneContent(list)) : setListDetail(list);
   // Ce que le volet montre appartient au calendrier : il se ferme avec lui.
+  const pickResult = (result: CalendarSearchResult) => {
+    // Amener le calendrier sur la date trouvée, puis l'ouvrir : sans cela, le
+    // résultat s'ouvrirait sur un écran qui montre tout autre chose.
+    if (result.at) {
+      const when = new Date(result.at);
+      setAnchor(when);
+      setSelectedDay(startOfDay(when));
+    }
+    setQuery("");
+    if (result.kind === "list") {
+      const list = storedLists?.find((candidate) => candidate.id === result.id);
+      if (list) showList(list);
+      return;
+    }
+    const entry = found.entryById.get(result.id);
+    if (entry) openEvent(entry);
+  };
   const closePane = pane.close;
   useEffect(() => closePane, [closePane]);
   const router = useRouter();
@@ -122,6 +141,10 @@ export function CalendarScreen() {
   const range = useMemo(() => rangeOf(days), [days]);
   const { data, isPending, isError } = useCalendarEvents(range);
   const { data: storedLists } = useTaskLists();
+  // Recherche du bandeau : rendez-vous et listes de toute la période, pas seulement
+  // de celle qu'on voit (Yann, 3 décembre).
+  const [query, setQuery] = useState("");
+  const found = useCalendarSearch(query, storedLists);
   const { data: occurrences } = useListOccurrences(range);
   // La grille horaire n'apparaît qu'une fois ses trois lectures arrivées pour la période
   // affichée (rendez-vous, listes, dates des séries). Avant, elle se dessinait vide puis se
@@ -354,6 +377,23 @@ export function CalendarScreen() {
   return (
     <ScreenShell
       title="Calendrier"
+      search={{
+        value: query,
+        onChange: setQuery,
+        placeholder: "Chercher un rendez-vous ou une liste",
+        accessibilityLabel: "Chercher un rendez-vous ou une liste",
+        ...(found.active
+          ? {
+              results: (
+                <CalendarSearchResults
+                  results={found.results}
+                  loading={found.loading}
+                  onPick={pickResult}
+                />
+              ),
+            }
+          : {}),
+      }}
       action={
         // Deux créations et non une : ce qu'on pose sur une journée est soit un
         // rendez-vous, soit ce qu'on doit y boucler. Le second bouton évite le
