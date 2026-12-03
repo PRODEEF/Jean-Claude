@@ -46,3 +46,4 @@ export * from "./undo/undo-stack";
 export * from "./calendar/calendar-undo";
 export * from "./mail/my-ksuite";
 export * from "./task/paste-lines";
+export * from "./task/row-selection";
