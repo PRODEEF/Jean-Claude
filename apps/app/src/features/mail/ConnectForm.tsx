@@ -27,7 +27,7 @@ export function ConnectForm({ onDone }: { onDone?: () => void }) {
   const [password, setPassword] = useState("");
   const [host, setHost] = useState<string>(MAIL_PROVIDERS[0].host);
 
-  const canSubmit = address.trim().length > 0 && password.length > 0 && !connect.isPending;
+  const canSubmit = address.trim().length > 0 && password.trim().length > 0 && !connect.isPending;
   const providerName = MAIL_PROVIDERS.find((entry) => entry.id === provider)?.label ?? "";
   const needsAppPassword = APP_PASSWORD_PROVIDERS.includes(provider);
 
