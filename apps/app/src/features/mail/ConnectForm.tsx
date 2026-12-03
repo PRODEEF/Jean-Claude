@@ -1,6 +1,11 @@
 import { useState } from "react";
 import { View } from "react-native";
-import { APP_PASSWORD_PROVIDERS, MAIL_PROVIDERS, type MailProviderId } from "@jc/domain";
+import {
+  APP_PASSWORD_PROVIDERS,
+  isMyKSuiteAddress,
+  MAIL_PROVIDERS,
+  type MailProviderId,
+} from "@jc/domain";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
 import { SegmentedControl } from "@/shared/ui/segmented-control";
@@ -16,6 +21,10 @@ const APP_PASSWORD_HINTS: Partial<Record<MailProviderId, string>> = {
   outlook:
     "Hotmail / Outlook n'accepte presque plus de mot de passe d'application : la connexion échoue le plus souvent. Pour lire vos mails Hotmail ici, activez le transfert automatique vers une autre boîte (Infomaniak, OVH ou Gmail) dans les réglages d'Outlook.com.",
 };
+
+/** Adresses gratuites d'Infomaniak : leur mot de passe se crée dans my kSuite, pas dans le Manager. */
+const MY_KSUITE_HINT =
+  "Une adresse ikmail, ik.me ou etik.com a un mot de passe par application. Sur ksuite.infomaniak.com/mail : menu ⋮ à droite de l'adresse › Paramètres de l'adresse › Gérer le mot de passe › Ajouter un appareil › Nouvel appareil. Copiez-le tout de suite (il ne s'affiche qu'une fois) et collez-le ici.";
 
 /** Largeur d'un formulaire court (adresse, mot de passe, serveur). */
 const FORM_COLUMN = 560;
@@ -82,7 +91,11 @@ export function ConnectForm({ onDone }: { onDone?: () => void }) {
         {/* Le mot de passe habituel est refusé chez ces fournisseurs : on le dit avant
             l'échec, pas après. */}
         {needsAppPassword ? (
-          <Text className="text-muted-foreground text-xs">{APP_PASSWORD_HINTS[provider]}</Text>
+          <Text className="text-muted-foreground text-xs">
+            {provider === "infomaniak" && isMyKSuiteAddress(address)
+              ? MY_KSUITE_HINT
+              : APP_PASSWORD_HINTS[provider]}
+          </Text>
         ) : null}
       </View>
 

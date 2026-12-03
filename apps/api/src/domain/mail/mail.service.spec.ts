@@ -657,6 +657,13 @@ describe("connectFailureMessage", () => {
     expect(connectFailureMessage(authFailure, "mail.infomaniak.com")).toContain("Manager");
   });
 
+  it("envoie une adresse ikmail vers my kSuite, pas vers le Manager", () => {
+    const message = connectFailureMessage(authFailure, "mail.infomaniak.com", "yann@ikmail.com");
+
+    expect(message).toContain("Ajouter un appareil");
+    expect(message).not.toContain("Manager");
+  });
+
   it("distingue un serveur injoignable d'un mot de passe refusé", () => {
     const down = Object.assign(new Error("getaddrinfo ENOTFOUND"), { code: "ENOTFOUND" });
     expect(connectFailureMessage(down, "ssl0.ovh.net")).toBe(
