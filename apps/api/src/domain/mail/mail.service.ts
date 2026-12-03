@@ -346,7 +346,8 @@ export function connectFailureMessage(error: unknown, host: string): string {
       return (
         "Microsoft a refusé la connexion. Hotmail / Outlook n'accepte plus, en général, " +
         "de mot de passe pour une application comme Jean-Claude, même un mot de passe " +
-        "d'application : la connexion par votre compte Microsoft est en préparation."
+        "d'application. Activez plutôt le transfert automatique de vos mails Hotmail vers " +
+        "une autre boîte (Infomaniak, OVH ou Gmail), puis reliez celle-ci."
       );
     }
     if (host === "imap.gmail.com") {
