@@ -14,7 +14,7 @@ const APP_PASSWORD_HINTS: Partial<Record<MailProviderId, string>> = {
   gmail:
     "Gmail demande un « mot de passe d'application » : Compte Google › Sécurité › Validation en deux étapes (à activer), puis « Mots de passe des applications ». Collez les 16 lettres ici.",
   outlook:
-    "Hotmail / Outlook demande un « mot de passe d'application », à créer dans la sécurité de votre compte Microsoft. Microsoft le refuse souvent désormais : la connexion par votre compte Microsoft est en préparation.",
+    "Hotmail / Outlook n'accepte presque plus de mot de passe d'application : la connexion échoue le plus souvent. Pour lire vos mails Hotmail ici, activez le transfert automatique vers une autre boîte (Infomaniak, OVH ou Gmail) dans les réglages d'Outlook.com.",
 };
 
 /** Largeur d'un formulaire court (adresse, mot de passe, serveur). */
