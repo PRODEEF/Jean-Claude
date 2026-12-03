@@ -1,0 +1,82 @@
+/**
+ * Sélection de mails au clavier, comme dans Outlook et Hotmail : ↑ et ↓ passent
+ * d'un mail à l'autre, Maj + ↑ et Maj + ↓ étendent une plage, Ctrl ou Cmd + A
+ * prend tout, Échap annule. La règle est ici et non dans l'écran, pour valoir
+ * identiquement sur toutes les plateformes qui auront un clavier.
+ *
+ * Les mails sont désignés par leur clé (`compte:numéro`), dans l'ordre où la
+ * liste les montre.
+ */
+
+export type MailKeyAction = "up" | "down" | "extend-up" | "extend-down" | "all" | "clear";
+
+export type MailSelection = {
+  /** Mails sélectionnés. Vide : aucun ne l'est, seul le mail ouvert compte. */
+  keys: string[];
+  /** Début de la plage. */
+  anchor: string | null;
+  /** Bout mobile de la plage : celui que Maj + flèche déplace. */
+  cursor: string | null;
+};
+
+export type MailKeyResult = MailSelection & {
+  /** Le mail à ouvrir, quand la flèche seule change de mail ; `null` sinon. */
+  open: string | null;
+};
+
+/**
+ * Applique une touche à la sélection. Renvoie `null` quand elle ne change rien
+ * (liste vide) : l'appelant laisse alors la touche au navigateur.
+ */
+export function applyMailKey(
+  order: readonly string[],
+  state: MailSelection,
+  opened: string | null,
+  action: MailKeyAction,
+): MailKeyResult | null {
+  const last = order.length - 1;
+  if (last < 0) return null;
+
+  const indexOf = (key: string | null): number => (key === null ? -1 : order.indexOf(key));
+  const clamp = (index: number): number => Math.min(last, Math.max(0, index));
+  const at = (index: number): string => order[clamp(index)] ?? order[0] ?? "";
+
+  if (action === "clear") {
+    const rest = state.cursor ?? opened;
+    return { keys: [], anchor: rest, cursor: rest, open: null };
+  }
+
+  if (action === "all") {
+    return {
+      keys: order.length > 1 ? [...order] : [],
+      anchor: at(0),
+      cursor: at(last),
+      open: null,
+    };
+  }
+
+  const base = state.anchor ?? opened ?? at(0);
+  const known = state.cursor ?? opened;
+  const step = action === "down" || action === "extend-down" ? 1 : -1;
+
+  // Sans mail de départ, la première flèche tombe sur le premier mail.
+  const from = indexOf(known);
+  const target = at(from < 0 ? 0 : from + step);
+
+  if (action === "up" || action === "down") {
+    return { keys: [], anchor: target, cursor: target, open: target };
+  }
+
+  const start = indexOf(base);
+  const end = indexOf(target);
+  const [low, high] = start <= end ? [start, end] : [end, start];
+  const range = low < 0 ? [] : order.slice(low, high + 1);
+
+  return {
+    // Revenue sur son point de départ, la plage n'est plus une sélection.
+    keys: range.length > 1 ? range : [],
+    anchor: base,
+    cursor: target,
+    open: null,
+  };
+}
