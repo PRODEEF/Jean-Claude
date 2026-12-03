@@ -1,4 +1,9 @@
-import { APP_PASSWORD_PROVIDERS, MAIL_PROVIDERS, mailHostSchema } from "./mail.schema";
+import {
+  APP_PASSWORD_PROVIDERS,
+  connectMailAccountSchema,
+  MAIL_PROVIDERS,
+  mailHostSchema,
+} from "./mail.schema";
 
 describe("mailHostSchema", () => {
   it("accepte les serveurs des fournisseurs proposés", () => {
@@ -25,5 +30,28 @@ describe("fournisseurs", () => {
   it("dit que Hotmail / Outlook demande un mot de passe d'application", () => {
     expect(APP_PASSWORD_PROVIDERS).toContain("outlook");
     expect(APP_PASSWORD_PROVIDERS).not.toContain("ovh");
+  });
+});
+
+describe("connexion d'une boîte", () => {
+  const base = { address: "camille@ikmail.com", host: "mail.infomaniak.com" };
+
+  it("retire l'espace ou le retour à la ligne collé au bout d'un mot de passe", () => {
+    const parsed = connectMailAccountSchema.safeParse({
+      ...base,
+      password: "  abcd1234efgh5678\n",
+    });
+
+    expect(parsed.success && parsed.data.password).toBe("abcd1234efgh5678");
+  });
+
+  it("garde un espace placé au milieu du mot de passe", () => {
+    const parsed = connectMailAccountSchema.safeParse({ ...base, password: "abcd efgh" });
+
+    expect(parsed.success && parsed.data.password).toBe("abcd efgh");
+  });
+
+  it("refuse un mot de passe fait seulement d'espaces", () => {
+    expect(connectMailAccountSchema.safeParse({ ...base, password: "   " }).success).toBe(false);
   });
 });
