@@ -1,8 +1,9 @@
-import { useState, type ReactNode } from "react";
-import { Pressable, StyleSheet, TextInput, View } from "react-native";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Platform, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { Search, X } from "lucide-react-native";
 import { controlHeight, elevation, fontSize, radius, spacing } from "@jc/design";
 import { FONT_FAMILY } from "@/shared/lib/fonts";
+import { useShortcuts } from "@/shared/providers/shortcuts";
 import { useTheme } from "@/shared/providers/theme-provider";
 
 export type HeaderSearch = {
@@ -37,6 +38,20 @@ export function HeaderSearchBar({
 }: HeaderSearch & { autoFocus?: boolean }) {
   const { palette } = useTheme();
   const [focused, setFocused] = useState(false);
+  const input = useRef<TextInput>(null);
+  const { registerSearchField } = useShortcuts();
+
+  // Cmd/Ctrl + F amène ici, texte sélectionné : on retape par-dessus sans effacer.
+  useEffect(
+    () =>
+      registerSearchField(() => {
+        input.current?.focus();
+        if (Platform.OS === "web") (input.current as unknown as HTMLInputElement | null)?.select();
+      }),
+    [registerSearchField],
+  );
+
+  const hint = Platform.OS === "web" && !focused && value.length === 0 ? findShortcut() : null;
 
   return (
     <View style={styles.root}>
@@ -44,17 +59,21 @@ export function HeaderSearchBar({
         style={[
           styles.field,
           {
-            backgroundColor: palette.surface,
-            borderColor: focused ? palette.accent : palette.border,
+            // La barre se détache du bandeau : fond teinté de l'accent et trait d'accent,
+            // pour qu'on la voie avant tout le reste (Yann, 3 décembre).
+            backgroundColor: palette.accentSoft,
+            borderColor: palette.accent,
+            boxShadow: focused ? `0 0 0 3px ${palette.accent}40` : "none",
           },
         ]}
       >
-        <Search size={16} color={palette.textMuted} />
+        <Search size={16} color={palette.accentSoftText} />
         <TextInput
+          ref={input}
           value={value}
           onChangeText={onChange}
           placeholder={placeholder}
-          placeholderTextColor={palette.textMuted}
+          placeholderTextColor={placeholderColor(palette.accentSoftText)}
           accessibilityLabel={accessibilityLabel}
           returnKeyType="search"
           autoCorrect={false}
@@ -69,6 +88,15 @@ export function HeaderSearchBar({
           className="web:outline-none"
           style={[styles.input, { color: palette.text }]}
         />
+        {hint ? (
+          <Text
+            accessibilityElementsHidden
+            importantForAccessibility="no"
+            style={[styles.hint, { color: palette.accentSoftText, borderColor: palette.accent }]}
+          >
+            {hint}
+          </Text>
+        ) : null}
         {value.length > 0 ? (
           <Pressable
             onPress={() => onChange("")}
@@ -77,7 +105,7 @@ export function HeaderSearchBar({
             hitSlop={8}
             style={styles.clear}
           >
-            <X size={14} color={palette.textMuted} />
+            <X size={14} color={palette.accentSoftText} />
           </Pressable>
         ) : null}
       </View>
@@ -100,6 +128,17 @@ export function HeaderSearchBar({
   );
 }
 
+/** Le raccourci à afficher : ⌘F sur Mac, Ctrl F ailleurs. */
+function findShortcut(): string {
+  const mac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
+  return mac ? "⌘F" : "Ctrl F";
+}
+
+/** Le texte d'invite : l'encre de l'aplat à 70 %, pour rester lisible sur la teinte d'accent. */
+function placeholderColor(ink: string): string {
+  return `${ink}B3`;
+}
+
 const styles = StyleSheet.create({
   root: { width: "100%", maxWidth: HEADER_SEARCH_MAX_WIDTH, position: "relative" },
   field: {
@@ -112,6 +151,15 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
   },
   input: { flex: 1, fontFamily: FONT_FAMILY, fontSize: fontSize.md, minWidth: 0 },
+  hint: {
+    fontFamily: FONT_FAMILY,
+    fontSize: fontSize.xs,
+    paddingHorizontal: spacing.xs,
+    paddingVertical: 1,
+    borderWidth: 1,
+    borderRadius: radius.sm,
+    opacity: 0.8,
+  },
   clear: { width: 24, height: 24, alignItems: "center", justifyContent: "center" },
   results: {
     position: "absolute",
