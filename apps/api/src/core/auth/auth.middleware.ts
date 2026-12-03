@@ -1,5 +1,6 @@
 import { createMiddleware } from "hono/factory";
 import { httpError } from "../http.js";
+import { recordTiming } from "../server-timing.js";
 import { getUser } from "../supabase/supabase.js";
 import { extractBearerToken } from "./extract-bearer-token.js";
 
@@ -29,7 +30,9 @@ export const auth = createMiddleware<AuthEnv>(async (c, next) => {
   const token = extractBearerToken(c.req.header("Authorization"));
   if (!token) throw httpError(401, "Token d'authentification manquant.");
 
+  const startedAuth = performance.now();
   const user = await getUser(token);
+  recordTiming(c, "auth", performance.now() - startedAuth);
   if (!user?.email) throw httpError(401, "Session invalide ou expirée.");
 
   c.set("user", {
