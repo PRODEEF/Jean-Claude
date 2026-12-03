@@ -12,7 +12,6 @@ import {
   Reply,
   ReplyAll,
   RefreshCw,
-  Search,
   Trash2,
   X,
 } from "lucide-react-native";
@@ -43,7 +42,6 @@ import { cn } from "@/shared/lib/utils";
 import { Button } from "@/shared/ui/button";
 import { ContextMenu } from "@/shared/ui/context-menu";
 import { Icon } from "@/shared/ui/icon";
-import { Input } from "@/shared/ui/input";
 import { READING_MAX_WIDTH, ScreenShell } from "@/shared/ui/screen-shell";
 import { SegmentedControl } from "@/shared/ui/segmented-control";
 import { Text } from "@/shared/ui/text";
@@ -51,6 +49,7 @@ import { api } from "@/shared/lib/api";
 import { MailAvatar } from "./MailAvatar";
 import { ConnectForm } from "./ConnectForm";
 import { MailBody } from "./MailBody";
+import { MailCommandBar } from "./MailCommandBar";
 import { ColumnResizer, FOLDERS_RANGE, LIST_RANGE, useColumnWidths } from "./MailColumns";
 import { MailCompose } from "./MailCompose";
 import { MailSettings } from "./MailSettings";
@@ -90,10 +89,22 @@ import {
 export function MailScreen() {
   const accounts = useMailAccounts();
   const connected = (accounts.data?.length ?? 0) > 0;
+  const [search, setSearch] = useState("");
 
   return (
     <ScreenShell
       title="Mails"
+      // La recherche vit dans le bandeau, comme Outlook : expéditeur, objet ou texte.
+      search={
+        connected
+          ? {
+              value: search,
+              onChange: setSearch,
+              placeholder: "Rechercher un mail (expéditeur, objet ou texte)",
+              accessibilityLabel: "Chercher un mail",
+            }
+          : undefined
+      }
       maxWidth={READING_MAX_WIDTH}
       // Une fois reliée, la boîte porte ses propres défilements, un par colonne.
       scrolls={!connected}
@@ -107,7 +118,7 @@ export function MailScreen() {
       ) : accounts.data.length === 0 ? (
         <ConnectForm />
       ) : (
-        <Mailbox accounts={accounts.data} />
+        <Mailbox accounts={accounts.data} search={search} onSearch={setSearch} />
       )}
     </ScreenShell>
   );
@@ -120,7 +131,15 @@ function viewKey(view: MailView): string {
   return view.kind === "all" ? "all" : `${view.accountId}:${view.folder}`;
 }
 
-function Mailbox({ accounts }: { accounts: MailAccount[] }) {
+function Mailbox({
+  accounts,
+  search,
+  onSearch,
+}: {
+  accounts: MailAccount[];
+  search: string;
+  onSearch: (value: string) => void;
+}) {
   const expanded = useBreakpoint() === "expanded";
   const [chosen, setChosen] = useState<MailView | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -160,7 +179,6 @@ function Mailbox({ accounts }: { accounts: MailAccount[] }) {
   // Recherche, filtre « non lus » et nombre de mails demandés. Chacun repart de
   // zéro quand on change de vue : « plus de mails » dans un dossier n'a pas de
   // sens dans un autre.
-  const [search, setSearch] = useState("");
   const [query, setQuery] = useState("");
   const [unseenOnly, setUnseenOnly] = useState(false);
   const [more, setMore] = useState<{ scope: string; limit: number } | null>(null);
@@ -302,8 +320,6 @@ function Mailbox({ accounts }: { accounts: MailAccount[] }) {
         restore.mutate(undo.trashed);
         setUndo(null);
       }}
-      search={search}
-      onSearch={setSearch}
       unseenOnly={unseenOnly}
       onUnseenOnly={setUnseenOnly}
       filtering={query !== "" || unseenOnly}
@@ -312,7 +328,7 @@ function Mailbox({ accounts }: { accounts: MailAccount[] }) {
       showAccount={view.kind === "all"}
       preview={preview}
       addressOf={addressOf}
-      onRefresh={() => void list.refetch()}
+      onRefresh={expanded ? undefined : () => void list.refetch()}
       refreshing={list.isFetching}
       onSelect={(next, mode) => {
         const nextKey = mailKey(next);
@@ -414,6 +430,32 @@ function Mailbox({ accounts }: { accounts: MailAccount[] }) {
   const setSeen = useSetMailSeen();
   const move = useMoveMail();
   const setFlag = useSetMailFlag();
+  // Barre d'actions (ordinateur) : les gestes visent la sélection, sinon le mail
+  // ouvert — d'où « Marquer comme lu » en masse, sur des mails qu'on ne lira pas.
+  const summaries = targets.map((target) =>
+    messages.find((entry) => entry.accountId === target.accountId && entry.uid === target.uid),
+  );
+  const anyUnseen = summaries.some((entry) => entry !== undefined && !entry.seen);
+  const allFlagged = targets.length > 0 && summaries.every((entry) => entry?.flagged === true);
+  const targetFolders = useMailFolders(targets[0]?.accountId ?? "", targets.length > 0);
+  const moveTargets = (destination: MoveMail) => {
+    if (targets.length === 0) return;
+    const batch = targets;
+    if (current && batch.some((t) => t.uid === current.uid && t.accountId === current.accountId)) {
+      setOpened(null);
+    }
+    setPicking(null);
+    for (const target of batch) move.mutate({ ...target, destination });
+  };
+  const flagTargets = () => {
+    const flagged = !allFlagged;
+    for (const target of targets) setFlag.mutate({ ...target, flagged });
+  };
+  const seenTargets = () => {
+    // Un seul non lu suffit à proposer « lu » : on vide d'abord ce qui reste à lire.
+    const seen = anyUnseen;
+    for (const target of targets) setSeen.mutate({ ...target, seen });
+  };
   const openedFolders = useMailFolders(current?.accountId ?? "", current !== null);
   const openedFolderName =
     openedFolders.data?.find((entry) => entry.path === current?.folder)?.name ?? "";
@@ -424,30 +466,34 @@ function Mailbox({ accounts }: { accounts: MailAccount[] }) {
       inTrash={openedFolderName === "Corbeille"}
       inArchive={openedFolderName === "Archives"}
       actionError={move.isError ? move.error.message : null}
+      // Sur ordinateur, supprimer, archiver, déplacer, indicateur et lu / non lu sont
+      // dans la barre d'actions : ne pas les redoubler dans la lecture.
       onMove={
-        current
-          ? (destination) =>
-              destination.to === "trash"
-                ? trashTargets()
-                : move.mutate(
-                    {
-                      accountId: current.accountId,
-                      folder: current.folder,
-                      uid: current.uid,
-                      destination,
-                    },
-                    {
-                      // Le mail a quitté le dossier : on referme sa lecture.
-                      onSuccess: () => {
-                        setOpened(null);
-                        if (!expanded) setStage("list");
+        expanded
+          ? undefined
+          : current
+            ? (destination) =>
+                destination.to === "trash"
+                  ? trashTargets()
+                  : move.mutate(
+                      {
+                        accountId: current.accountId,
+                        folder: current.folder,
+                        uid: current.uid,
+                        destination,
                       },
-                    },
-                  )
-          : undefined
+                      {
+                        // Le mail a quitté le dossier : on referme sa lecture.
+                        onSuccess: () => {
+                          setOpened(null);
+                          if (!expanded) setStage("list");
+                        },
+                      },
+                    )
+            : undefined
       }
       onToggleFlag={
-        current && message.data
+        !expanded && current && message.data
           ? () =>
               setFlag.mutate({
                 accountId: current.accountId,
@@ -459,7 +505,7 @@ function Mailbox({ accounts }: { accounts: MailAccount[] }) {
       }
       folder={current?.folder ?? INBOX_PATH}
       onMarkUnread={
-        current
+        !expanded && current
           ? () => {
               setSeen.mutate({
                 accountId: current.accountId,
@@ -516,36 +562,54 @@ function Mailbox({ accounts }: { accounts: MailAccount[] }) {
   // Les séparateurs se glissent : la largeur choisie est retenue sur l'appareil.
   const { widths, setWidths, persist } = columns;
   return (
-    <View className="flex-1 flex-row">
-      <View style={{ width: widths.folders }}>{foldersPane}</View>
-      <ColumnResizer
-        label="Largeur de la colonne des dossiers"
-        width={widths.folders}
-        range={FOLDERS_RANGE}
-        onResize={(folders) => setWidths({ ...widths, folders })}
-        onCommit={(folders) => {
-          setWidths({ ...widths, folders });
-          persist({ ...widths, folders });
-        }}
-      />
-      {settingsOpen ? (
-        <View className="min-w-0 flex-1">{settingsPane}</View>
-      ) : (
-        <>
-          <View style={{ width: widths.list }}>{listPane}</View>
-          <ColumnResizer
-            label="Largeur de la liste des mails"
-            width={widths.list}
-            range={LIST_RANGE}
-            onResize={(list) => setWidths({ ...widths, list })}
-            onCommit={(list) => {
-              setWidths({ ...widths, list });
-              persist({ ...widths, list });
-            }}
-          />
-          <View className="min-w-0 flex-1">{composePane ?? readPane}</View>
-        </>
+    <View className="flex-1">
+      {settingsOpen || composing ? null : (
+        <MailCommandBar
+          noTarget={targets.length === 0}
+          inTrash={inTrashView}
+          folders={(targetFolders.data ?? []).filter((entry) => entry.path !== targets[0]?.folder)}
+          flagged={allFlagged}
+          anyUnseen={anyUnseen}
+          refreshing={list.isFetching}
+          onDelete={trashTargets}
+          onArchive={() => moveTargets({ to: "archive" })}
+          onMoveTo={(folder) => moveTargets({ to: "folder", folder })}
+          onToggleFlag={flagTargets}
+          onToggleSeen={seenTargets}
+          onRefresh={() => void list.refetch()}
+        />
       )}
+      <View className="flex-1 flex-row">
+        <View style={{ width: widths.folders }}>{foldersPane}</View>
+        <ColumnResizer
+          label="Largeur de la colonne des dossiers"
+          width={widths.folders}
+          range={FOLDERS_RANGE}
+          onResize={(folders) => setWidths({ ...widths, folders })}
+          onCommit={(folders) => {
+            setWidths({ ...widths, folders });
+            persist({ ...widths, folders });
+          }}
+        />
+        {settingsOpen ? (
+          <View className="min-w-0 flex-1">{settingsPane}</View>
+        ) : (
+          <>
+            <View style={{ width: widths.list }}>{listPane}</View>
+            <ColumnResizer
+              label="Largeur de la liste des mails"
+              width={widths.list}
+              range={LIST_RANGE}
+              onResize={(list) => setWidths({ ...widths, list })}
+              onCommit={(list) => {
+                setWidths({ ...widths, list });
+                persist({ ...widths, list });
+              }}
+            />
+            <View className="min-w-0 flex-1">{composePane ?? readPane}</View>
+          </>
+        )}
+      </View>
     </View>
   );
 }
@@ -563,8 +627,6 @@ function ListPane({
   onDeletePicked,
   undo,
   onUndo,
-  search,
-  onSearch,
   unseenOnly,
   onUnseenOnly,
   filtering,
@@ -595,8 +657,6 @@ function ListPane({
   /** Le dernier lot jeté, et combien ne pourront pas revenir. */
   undo: { count: number; lost: number } | null;
   onUndo: () => void;
-  search: string;
-  onSearch: (value: string) => void;
   unseenOnly: boolean;
   onUnseenOnly: (value: boolean) => void;
   /** Une recherche ou un filtre est en cours : la liste vide ne veut pas dire « dossier vide ». */
@@ -609,14 +669,14 @@ function ListPane({
   /** Ce que montre chaque ligne : expéditeur, objet, début du mail. */
   preview: MailPreview;
   addressOf: (accountId: string) => string;
-  onRefresh: () => void;
+  /** Absent sur ordinateur : « Synchroniser » est dans la barre d'actions au-dessus. */
+  onRefresh: (() => void) | undefined;
   /** Une lecture est en cours : le bouton tourne et ne se relance pas. */
   refreshing: boolean;
   onSelect: (message: MailMessageSummary, mode: PickMode) => void;
   /** Absent quand les dossiers sont déjà visibles à côté. */
   onShowFolders: (() => void) | undefined;
 }) {
-  const [searching, setSearching] = useState(false);
   const groups = groupByDay(messages);
 
   return (
@@ -638,50 +698,26 @@ function ListPane({
             {title}
           </Text>
         </View>
-        <View className="flex-row items-center">
-          <Button
-            variant="ghost"
-            size="sm"
-            onPress={() => {
-              // Refermer la recherche l'efface : une liste filtrée à l'insu de
-              // l'utilisateur ferait croire à un dossier presque vide.
-              if (searching) onSearch("");
-              setSearching(!searching);
-            }}
-            accessibilityRole="button"
-            accessibilityLabel={searching ? "Fermer la recherche" : "Chercher un mail"}
-          >
-            <Icon as={searching ? X : Search} className="size-4" />
-          </Button>
-          {/* Le bouton tourne tant que la lecture dure : immobile, on ne savait pas s'il
-              travaillait (Yann, 30 novembre : « ne tourne pas, dark pattern »). */}
-          <Button
-            variant="ghost"
-            size="sm"
-            onPress={onRefresh}
-            disabled={refreshing}
-            accessibilityRole="button"
-            accessibilityLabel={refreshing ? "Actualisation en cours" : "Actualiser les mails"}
-            accessibilityState={{ busy: refreshing }}
-          >
-            <Icon as={RefreshCw} className={refreshing ? "size-4 animate-spin" : "size-4"} />
-          </Button>
-        </View>
+        {onRefresh ? (
+          <View className="flex-row items-center">
+            {/* Le bouton tourne tant que la lecture dure : immobile, on ne savait pas s'il
+                travaillait (Yann, 30 novembre : « ne tourne pas, dark pattern »). */}
+            <Button
+              variant="ghost"
+              size="sm"
+              onPress={onRefresh}
+              disabled={refreshing}
+              accessibilityRole="button"
+              accessibilityLabel={refreshing ? "Actualisation en cours" : "Actualiser les mails"}
+              accessibilityState={{ busy: refreshing }}
+            >
+              <Icon as={RefreshCw} className={refreshing ? "size-4 animate-spin" : "size-4"} />
+            </Button>
+          </View>
+        ) : null}
       </View>
 
       <View className="border-border gap-2 border-b px-3 py-2">
-        {searching ? (
-          <Input
-            value={search}
-            onChangeText={onSearch}
-            placeholder="Expéditeur, objet ou texte"
-            autoFocus
-            autoCapitalize="none"
-            autoCorrect={false}
-            returnKeyType="search"
-            accessibilityLabel="Chercher un mail"
-          />
-        ) : null}
         <SegmentedControl
           options={[
             { value: "all", label: "Tous" },
