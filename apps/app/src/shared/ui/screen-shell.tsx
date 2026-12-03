@@ -85,7 +85,10 @@ export function ScreenHeader({ title, search, action, onBack }: ScreenHeaderProp
           collapsed ? { paddingLeft: spacing.md + 40 + spacing.sm } : null,
         ]}
       >
-        <HeaderSearchBar {...search} autoFocus />
+        {/* Prend la place qui reste : à pleine largeur, la barre repoussait la croix hors de l'écran. */}
+        <View style={styles.searchOpen}>
+          <HeaderSearchBar {...search} autoFocus />
+        </View>
         <Pressable
           onPress={() => {
             search.onChange("");
@@ -275,6 +278,7 @@ const styles = StyleSheet.create({
   // Au-dessus de ce qui suit le bandeau : les résultats de la recherche le recouvrent.
   withSearch: { zIndex: 20, overflow: "visible" },
   titleBesideSearch: { flex: 0, flexShrink: 0, minWidth: 120, maxWidth: 240 },
+  searchOpen: { flex: 1, minWidth: 0 },
   searchSlot: { flex: 1, minWidth: 0, alignItems: "center", paddingHorizontal: spacing.md },
   title: {
     fontFamily: FONT_FAMILY,
