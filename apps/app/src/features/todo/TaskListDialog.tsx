@@ -9,6 +9,7 @@ import {
   type TaskList,
   type TaskListKind,
   type UpdateTaskList,
+  splitTaskLines,
 } from "@jc/domain";
 import { ApiError } from "@jc/api-client";
 import { Button } from "@/shared/ui/button";
@@ -209,7 +210,7 @@ function ListForm({
   };
 
   const saveItems = (list: TaskList) => {
-    const items = itemsOf(itemsText);
+    const items = splitTaskLines(itemsText);
     const done = () => {
       onClose();
       onCreated?.(list);
@@ -533,14 +534,6 @@ export function parseEnd(dueAt: string | null, startTime: string, endTime: strin
     return { ok: false, message: "La fin doit être après le début." };
   }
   return { ok: true, value: end };
-}
-
-/** Une tâche par ligne : les puces saisies à la main (« - », « • ») ne font pas partie du titre. */
-function itemsOf(text: string): string[] {
-  return text
-    .split("\n")
-    .map((line) => line.trim().replace(/^[-•*]\s*/, ""))
-    .filter((line) => line.length > 0);
 }
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {

@@ -9,7 +9,7 @@ import {
 } from "react-native";
 import { ChevronsLeft, ChevronsRight, NotebookPen } from "lucide-react-native";
 import type { Task, TaskListWithTasks } from "@jc/domain";
-import { dateOfCalendarDay } from "@jc/domain";
+import { dateOfCalendarDay, pasteIntoTitle, splitTaskLines } from "@jc/domain";
 import { formatDayLabel, formatFullDay } from "@/shared/lib/dates";
 import { FONT_FAMILY } from "@/shared/lib/fonts";
 import { cn } from "@/shared/lib/utils";
@@ -303,6 +303,43 @@ export const TaskListEditor = memo(function TaskListEditor({
     apply(next, true);
   };
 
+  /**
+   * Un texte de plusieurs lignes collé dans une ligne : une tâche par ligne
+   * collée (Yann, 3 décembre). Le champ d'une ligne n'a qu'une ligne : sans ce
+   * geste, le navigateur colle tout bout à bout, retours à la ligne perdus.
+   */
+  const pasteLines = (index: number, lines: string[]) => {
+    const row = rows[index];
+    if (!row) return;
+
+    const caret =
+      selection.current?.key === row.key
+        ? selection.current
+        : { start: row.title.length, end: row.title.length };
+    const titles = pasteIntoTitle(row.title, caret.start, caret.end, lines);
+    const [first = "", ...others] = titles;
+
+    // La ligne vierge du bas (`draft`) reste en bas : le texte collé prend des
+    // lignes neuves, et on peut continuer à écrire dessous.
+    const wasDraft = row.key === "draft";
+    const head: Row = { ...row, key: wasDraft ? makeKey() : row.key, title: first };
+    const created: Row[] = others.map((title) => ({
+      key: makeKey(),
+      title,
+      depth: row.depth,
+      done: false,
+    }));
+    const next = [
+      ...rows.slice(0, index),
+      head,
+      ...created,
+      ...(wasDraft ? [{ key: "draft", title: "", depth: 0 as const, done: false }] : []),
+      ...rows.slice(index + 1),
+    ];
+    pendingFocus.current = wasDraft ? "draft" : (created[created.length - 1]?.key ?? head.key);
+    apply(next, true);
+  };
+
   const move = (index: number, direction: 1 | -1) => {
     const target = rows[index + direction];
     if (target) focus(target.key);
@@ -422,6 +459,7 @@ export const TaskListEditor = memo(function TaskListEditor({
           textColor={row.done ? palette.textMuted : palette.text}
           onToggle={() => toggle(index)}
           onEdit={(title) => edit(index, title)}
+          onPasteLines={(lines) => pasteLines(index, lines)}
           onKeyPress={(event) => key(event, index)}
           onSelection={(start, end) => {
             selection.current = { key: row.key, start, end };
@@ -562,6 +600,7 @@ function EditorRow({
   onIndent,
   onOpenTask,
   registerInput,
+  onPasteLines,
   resolveDrop,
   onHover,
   onDrop,
@@ -591,10 +630,31 @@ function EditorRow({
   onIndent: () => void;
   onOpenTask: (task: Task) => void;
   registerInput: (instance: TextInput | null) => void;
+  /** Texte de plusieurs lignes collé dans cette ligne, une tâche par ligne. */
+  onPasteLines: (lines: string[]) => void;
   resolveDrop: (sourceKey: string, targetIndex: number, place: "before" | "after") => number | null;
   onHover: (insertBefore: number | null) => void;
   onDrop: (sourceKey: string, insertBefore: number) => void;
 }) {
+  // Le champ web n'expose pas `onPaste` : l'écoute se pose sur le nœud lui-même.
+  const input = useRef<TextInput | null>(null);
+  const pasteRef = useRef(onPasteLines);
+  pasteRef.current = onPasteLines;
+  useEffect(() => {
+    if (Platform.OS !== "web") return;
+    const node = input.current as unknown as HTMLElement | null;
+    if (!node) return;
+    const onPaste = (event: ClipboardEvent) => {
+      const lines = splitTaskLines(event.clipboardData?.getData("text") ?? "");
+      // Une seule ligne : le collage ordinaire du navigateur suffit.
+      if (lines.length < 2) return;
+      event.preventDefault();
+      pasteRef.current(lines);
+    };
+    node.addEventListener("paste", onPaste);
+    return () => node.removeEventListener("paste", onPaste);
+  }, []);
+
   const draggable =
     Platform.OS === "web" &&
     row.key !== "draft" &&
@@ -654,7 +714,10 @@ function EditorRow({
       />
 
       <TextInput
-        ref={registerInput}
+        ref={(instance) => {
+          input.current = instance;
+          registerInput(instance);
+        }}
         value={row.title}
         onChangeText={onEdit}
         onKeyPress={onKeyPress}

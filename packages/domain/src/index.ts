@@ -45,3 +45,4 @@ export * from "./workspace-event/workspace-event.schema";
 export * from "./undo/undo-stack";
 export * from "./calendar/calendar-undo";
 export * from "./mail/my-ksuite";
+export * from "./task/paste-lines";
