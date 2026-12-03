@@ -35,7 +35,6 @@ import {
 } from "@/features/conversation/ConversationDropDialog";
 import { ConversationNameRow } from "@/features/conversation/ConversationNameRow";
 import { FeedbackDialog } from "@/features/feedback/FeedbackDialog";
-import { SearchDialog } from "@/features/search/SearchDialog";
 import { FolderContextMenu, type FolderMenuTarget } from "@/features/folder/FolderContextMenu";
 import { FolderDeleteDialog } from "@/features/folder/FolderDeleteDialog";
 import { moveErrorMessage, useFolderActions } from "@/features/folder/hooks/use-folder-actions";
@@ -59,6 +58,7 @@ import { Icon } from "@/shared/ui/icon";
 import { Separator } from "@/shared/ui/separator";
 import { ContextMenu } from "@/shared/ui/context-menu";
 import { Text } from "@/shared/ui/text";
+import { useShortcuts } from "@/shared/providers/shortcuts";
 import { useCurrentUser } from "@/shared/hooks/use-current-user";
 import { cn } from "@/shared/lib/utils";
 import { useAssistantName, useProfile } from "@/shared/hooks/use-profile";
@@ -150,7 +150,7 @@ export function AppSidebar({
 }: AppSidebarProps) {
   const { displayName, initials } = useCurrentUser();
   const { signOut } = useAuth();
-  const [searching, setSearching] = useState(false);
+  const { openSearch } = useShortcuts();
   /** Point d'ouverture du menu du profil, `null` quand il est fermé. */
   const [profileMenu, setProfileMenu] = useState<{ x: number; y: number } | null>(null);
   const [foldersOpen, toggleFolders] = useSectionOpen("folders");
@@ -332,11 +332,7 @@ export function AppSidebar({
             active={railExpanded}
             onPress={() => (railExpanded ? onCollapse?.() : onExpand?.())}
           />
-          <RailButton
-            icon={Search}
-            label="Rechercher une conversation"
-            onPress={() => setSearching(true)}
-          />
+          <RailButton icon={Search} label="Rechercher une conversation" onPress={openSearch} />
           <Button
             variant="ghost"
             size="icon"
@@ -457,7 +453,7 @@ export function AppSidebar({
                   <Button
                     variant="ghost"
                     size="icon"
-                    onPress={() => setSearching(true)}
+                    onPress={openSearch}
                     accessibilityLabel="Rechercher une conversation"
                   >
                     <Icon as={Search} size={18} className="text-muted-foreground" />
@@ -884,14 +880,6 @@ export function AppSidebar({
           }))}
         />
       ) : null}
-      <SearchDialog
-        open={searching}
-        onClose={() => setSearching(false)}
-        onSelect={(conversation) => {
-          setSearching(false);
-          go(`/chat/${conversation.id}`);
-        }}
-      />
 
       {onResize ? <ResizeHandle width={width} onResize={onResize} /> : null}
     </View>

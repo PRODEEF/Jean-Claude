@@ -8,7 +8,12 @@ import type {
   MovedMail,
   SendMail,
 } from "@jc/domain";
-import { INBOX_PATH, MAIL_ATTACHMENT_MAX_BYTES, MAX_MAIL_ACCOUNTS } from "@jc/domain";
+import {
+  INBOX_PATH,
+  isMyKSuiteAddress,
+  MAIL_ATTACHMENT_MAX_BYTES,
+  MAX_MAIL_ACCOUNTS,
+} from "@jc/domain";
 import { httpError } from "../../core/http.js";
 import { logger } from "../../core/logger.js";
 import type {
@@ -74,7 +79,7 @@ export class MailService {
         "Connexion à la boîte refusée.",
         error instanceof Error ? error.message : error,
       );
-      throw httpError(400, connectFailureMessage(error, input.host));
+      throw httpError(400, connectFailureMessage(error, input.host, input.address));
     }
 
     return this.accounts.save(
@@ -337,7 +342,7 @@ export class MailService {
  * injoignable, ou autre. Un seul « Connexion refusée » pour tout laissait
  * l'utilisateur deviner (Yann, 27 novembre, Hotmail et Infomaniak).
  */
-export function connectFailureMessage(error: unknown, host: string): string {
+export function connectFailureMessage(error: unknown, host: string, address = ""): string {
   const failure = typeof error === "object" && error !== null ? error : {};
   const code = "code" in failure && typeof failure.code === "string" ? failure.code : "";
 
@@ -355,6 +360,14 @@ export function connectFailureMessage(error: unknown, host: string): string {
         "Google a refusé le mot de passe. Gmail demande un « mot de passe d'application » : " +
         "Compte Google › Sécurité › Validation en deux étapes (à activer), puis " +
         "« Mots de passe des applications ». Le mot de passe habituel est toujours refusé."
+      );
+    }
+    if (host === "mail.infomaniak.com" && isMyKSuiteAddress(address)) {
+      return (
+        "Infomaniak a refusé le mot de passe. Une adresse ikmail, ik.me ou etik.com a un mot de " +
+        "passe par application, à créer sur ksuite.infomaniak.com/mail : menu ⋮ à droite de " +
+        "l'adresse › Paramètres de l'adresse › Gérer le mot de passe › Ajouter un appareil › " +
+        "Nouvel appareil. Copiez-le tout de suite, il ne s'affiche qu'une fois."
       );
     }
     if (host === "mail.infomaniak.com") {

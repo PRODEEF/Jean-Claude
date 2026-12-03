@@ -1,12 +1,15 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type {
-  CalendarEntry,
-  CalendarRange,
-  CreateCalendarEvent,
-  UpdateCalendarEvent,
-  UpdateWorkspaceEvent,
+import {
+  inverseEventPatch,
+  movesEvent,
+  type CalendarEntry,
+  type CalendarRange,
+  type CreateCalendarEvent,
+  type UpdateCalendarEvent,
+  type UpdateWorkspaceEvent,
 } from "@jc/domain";
 import { api } from "@/shared/lib/api";
+import { useShortcuts } from "@/shared/providers/shortcuts";
 
 /**
  * Événements de la fenêtre affichée.
@@ -40,6 +43,7 @@ export function useListOccurrences(range: CalendarRange, keepPrevious = false) {
 
 export function useCalendarActions() {
   const queryClient = useQueryClient();
+  const { recordUndo } = useShortcuts();
 
   // Toutes les fenêtres sont invalidées, pas seulement celle affichée : un
   // événement déplacé d'un mois à l'autre disparaît d'une fenêtre et apparaît
@@ -95,20 +99,43 @@ export function useCalendarActions() {
     for (const [key, entries] of context?.previous ?? []) queryClient.setQueryData(key, entries);
   };
 
+  const write = async (event: EntryRef, patch: UpdateCalendarEvent) => {
+    if (event.space) await api.workspaceEvents.update(event.id, sharedFields(patch));
+    else await api.calendar.update(event.id, patch);
+  };
+
+  const refreshAfter = (event: EntryRef) =>
+    event.space ? refreshShared() : refreshWithLinkedTaskLists();
+
   const update = useMutation({
-    mutationFn: async ({ event, patch }: { event: EntryRef; patch: UpdateCalendarEvent }) => {
-      if (event.space) await api.workspaceEvents.update(event.id, sharedFields(patch));
-      else await api.calendar.update(event.id, patch);
-    },
+    mutationFn: ({ event, patch }: { event: EntryRef; patch: UpdateCalendarEvent }) =>
+      write(event, patch),
     onMutate: ({ event, patch }) =>
       showFirst((entries) =>
         entries.map((entry) => (entry.id === event.id ? withPatch(entry, patch) : entry)),
       ),
     onError: (_error, _variables, context) => putBack(context),
+    // Le geste est déposé une fois le serveur d'accord : on n'annule pas ce qui n'a pas eu lieu.
+    onSuccess: (_result, { event, patch }, context) => {
+      const before = context?.previous
+        .flatMap(([, entries]) => entries ?? [])
+        .find((entry) => entry.id === event.id);
+      const inverse = before ? inverseEventPatch(before, patch) : null;
+      if (!inverse) return;
+      recordUndo(movesEvent(inverse) ? "Rendez-vous déplacé" : "Rendez-vous modifié", {
+        undo: async () => {
+          await write(event, inverse);
+          refreshAfter(event);
+        },
+        redo: async () => {
+          await write(event, patch);
+          refreshAfter(event);
+        },
+      });
+    },
     // `onSettled` et non `onSuccess` : après un refus, la relecture remet aussi
     // le cache d'aplomb sur ce que le serveur a réellement.
-    onSettled: (_result, _error, { event }) =>
-      event.space ? refreshShared() : refreshWithLinkedTaskLists(),
+    onSettled: (_result, _error, { event }) => refreshAfter(event),
   });
 
   const remove = useMutation({

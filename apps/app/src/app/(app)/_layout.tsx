@@ -13,6 +13,7 @@ import { useApplyFontScale } from "@/shared/hooks/use-font-scale";
 import { useSyncDeviceTimezone } from "@/shared/hooks/use-profile";
 import { DetailPane } from "@/features/detail-pane/DetailPane";
 import { DetailPaneProvider, useDetailPane } from "@/shared/providers/detail-pane";
+import { ShortcutsProvider } from "@/shared/providers/shortcuts";
 import { SidebarChromeProvider } from "@/shared/providers/sidebar-chrome";
 
 /**
@@ -69,88 +70,90 @@ export default function AppLayout() {
   );
 
   return (
-    <View className="flex-1 bg-background" style={{ paddingTop: insets.top }}>
-      <View className="flex-1 flex-row">
-        {/* Le tiroir ne reçoit pas `onResize` : superposé au contenu et refermé
+    <ShortcutsProvider onSearchNavigate={() => !docked && setPreference(false)}>
+      <View className="flex-1 bg-background" style={{ paddingTop: insets.top }}>
+        <View className="flex-1 flex-row">
+          {/* Le tiroir ne reçoit pas `onResize` : superposé au contenu et refermé
             à la première navigation, il n'a pas de largeur à négocier. */}
-        {/* Sur ordinateur, la bande d'icônes reste toujours à gauche ; un appui
+          {/* Sur ordinateur, la bande d'icônes reste toujours à gauche ; un appui
             ouvre à côté d'elle la barre complète (Yann, 1er décembre). */}
-        {docked ? (
-          <AppSidebar
-            rail
-            railExpanded={visible}
-            onExpand={() => setPreference(true)}
-            onCollapse={() => setPreference(false)}
-          />
-        ) : null}
-        {docked && visible ? (
-          <AppSidebar
-            besideRail
-            width={sidebarWidth}
-            onResize={setSidebarWidth}
-            onCollapse={() => setPreference(false)}
-          />
-        ) : null}
-        <SidebarChromeProvider collapsed={!visible && !docked}>
-          {/* Le volet de droite n'existe que sur grand écran : sur téléphone, il
+          {docked ? (
+            <AppSidebar
+              rail
+              railExpanded={visible}
+              onExpand={() => setPreference(true)}
+              onCollapse={() => setPreference(false)}
+            />
+          ) : null}
+          {docked && visible ? (
+            <AppSidebar
+              besideRail
+              width={sidebarWidth}
+              onResize={setSidebarWidth}
+              onCollapse={() => setPreference(false)}
+            />
+          ) : null}
+          <SidebarChromeProvider collapsed={!visible && !docked}>
+            {/* Le volet de droite n'existe que sur grand écran : sur téléphone, il
              deviendra une page à part, et en attendant l'écran garde son geste. */}
-          <DetailPaneProvider available={expanded}>
-            <PaneRegion>
-              <CenterColumn>
-                <Slot />
-                {/* Même coin que dans la barre ouverte (`p-3`). Le titre du
+            <DetailPaneProvider available={expanded}>
+              <PaneRegion>
+                <CenterColumn>
+                  <Slot />
+                  {/* Même coin que dans la barre ouverte (`p-3`). Le titre du
                 bandeau commence à droite de ce bouton, pas en dessous. */}
-                {!visible && !docked ? (
-                  <View className="absolute left-3 top-3 z-10">
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      onPress={() => setPreference(true)}
-                      accessibilityLabel="Afficher la navigation"
-                      className="bg-background"
-                    >
-                      <Icon as={PanelLeft} size={18} className="text-muted-foreground" />
-                    </Button>
-                  </View>
-                ) : null}
-              </CenterColumn>
-            </PaneRegion>
-          </DetailPaneProvider>
-        </SidebarChromeProvider>
-      </View>
+                  {!visible && !docked ? (
+                    <View className="absolute left-3 top-3 z-10">
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        onPress={() => setPreference(true)}
+                        accessibilityLabel="Afficher la navigation"
+                        className="bg-background"
+                      >
+                        <Icon as={PanelLeft} size={18} className="text-muted-foreground" />
+                      </Button>
+                    </View>
+                  ) : null}
+                </CenterColumn>
+              </PaneRegion>
+            </DetailPaneProvider>
+          </SidebarChromeProvider>
+        </View>
 
-      {/* En deçà du point de rupture, la barre passe au-dessus du contenu
+        {/* En deçà du point de rupture, la barre passe au-dessus du contenu
           plutôt que de le comprimer : à cette largeur, la partager laisserait
           les deux illisibles. */}
-      {!docked && visible ? (
-        <View
-          className="absolute inset-0 flex-row"
-          style={{ paddingTop: insets.top }}
-          // `box-none` en prop et non mêlé à `style` : react-native-web ne sait
-          // traduire `pointerEvents` en CSS que si tout l'objet `style` est
-          // statique — `paddingTop` étant calculé à l'exécution, il basculait
-          // l'ensemble en style inline brut, où « box-none » finit écrit tel
-          // quel dans l'attribut HTML, une valeur invalide que le navigateur
-          // ignore.
-          pointerEvents="box-none"
-        >
-          <AppSidebar
-            onNavigate={() => setPreference(false)}
-            onCollapse={() => setPreference(false)}
-          />
-          {/* Noir littéral et non un jeton de la palette : le modificateur
+        {!docked && visible ? (
+          <View
+            className="absolute inset-0 flex-row"
+            style={{ paddingTop: insets.top }}
+            // `box-none` en prop et non mêlé à `style` : react-native-web ne sait
+            // traduire `pointerEvents` en CSS que si tout l'objet `style` est
+            // statique — `paddingTop` étant calculé à l'exécution, il basculait
+            // l'ensemble en style inline brut, où « box-none » finit écrit tel
+            // quel dans l'attribut HTML, une valeur invalide que le navigateur
+            // ignore.
+            pointerEvents="box-none"
+          >
+            <AppSidebar
+              onNavigate={() => setPreference(false)}
+              onCollapse={() => setPreference(false)}
+            />
+            {/* Noir littéral et non un jeton de la palette : le modificateur
               d'opacité de Tailwind ne sait pas calculer d'alpha sur une
               variable CSS, et un voile clair en thème sombre n'assombrirait
               rien. C'est aussi ce qu'utilise le Sheet de shadcn. */}
-          <Pressable
-            className="flex-1 bg-black/50"
-            onPress={() => setPreference(false)}
-            accessibilityRole="button"
-            accessibilityLabel="Fermer la navigation"
-          />
-        </View>
-      ) : null}
-    </View>
+            <Pressable
+              className="flex-1 bg-black/50"
+              onPress={() => setPreference(false)}
+              accessibilityRole="button"
+              accessibilityLabel="Fermer la navigation"
+            />
+          </View>
+        ) : null}
+      </View>
+    </ShortcutsProvider>
   );
 }
 

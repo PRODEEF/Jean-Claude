@@ -39,6 +39,7 @@ import {
 import { MIN_TOUCH_TARGET } from "@jc/design";
 import { useBreakpoint } from "@/shared/hooks/use-breakpoint";
 import { formatFullDay, formatMailDate } from "@/shared/lib/dates";
+import { isTyping } from "@/shared/lib/is-typing";
 import { cn } from "@/shared/lib/utils";
 import { Button } from "@/shared/ui/button";
 import { ContextMenu } from "@/shared/ui/context-menu";
@@ -1374,10 +1375,4 @@ function keyAction(event: KeyboardEvent, hasPicked: boolean): MailKeyAction | nu
   // Échap ne sert qu'à annuler une sélection : sans elle, il reste à la fenêtre ouverte.
   if (event.key === "Escape" && hasPicked) return "clear";
   return null;
-}
-
-/** Le clavier sert à écrire : un champ, une zone de texte ou un éditeur a le focus. */
-function isTyping(target: EventTarget | null): boolean {
-  if (typeof HTMLElement === "undefined" || !(target instanceof HTMLElement)) return false;
-  return target.isContentEditable || target.tagName === "INPUT" || target.tagName === "TEXTAREA";
 }
