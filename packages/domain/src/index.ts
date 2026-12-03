@@ -23,6 +23,7 @@ export * from "./task/day-part";
 export * from "./memory/memory.schema";
 export * from "./task/duplicate";
 export * from "./calendar/calendar.schema";
+export * from "./calendar/calendar-search";
 export * from "./calendar/list-slot";
 export * from "./planning/planning";
 export * from "./planning/recurrence";

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ScrollView, TextInput, View } from "react-native";
+import { ScrollView, View } from "react-native";
 import { useLocalSearchParams } from "expo-router";
-import { ChevronsDownUp, ChevronsUpDown, Plus, Search, X } from "lucide-react-native";
+import { ChevronsDownUp, ChevronsUpDown, Plus } from "lucide-react-native";
 import type { ListPeriod, Task, TaskList } from "@jc/domain";
 import { currentListId, limitPastLists, listsInPeriod, listsInTimeOrder } from "@jc/domain";
 import { MIN_TOUCH_TARGET } from "@jc/design";
@@ -11,7 +11,6 @@ import { filterListsByFolder, filterListsByQuery, usedFolderIds } from "@/shared
 import { Button } from "@/shared/ui/button";
 import { GRID_MAX_WIDTH, ScreenShell } from "@/shared/ui/screen-shell";
 import { Icon } from "@/shared/ui/icon";
-import { Input } from "@/shared/ui/input";
 import { Text } from "@/shared/ui/text";
 import { FolderFilterBar } from "./FolderFilterBar";
 import { ListsBoard, type FoldCommand } from "./ListsBoard";
@@ -48,9 +47,7 @@ export function TodoScreen() {
   const [period, setPeriod] = useState<ListPeriod | undefined>(undefined);
   /** Combien de listes passées sont montrées : la tranche grandit à chaque demande. */
   const [pastKept, setPastKept] = useState(PAST_SLICE);
-  const [searching, setSearching] = useState(false);
   const [query, setQuery] = useState("");
-  const search = useRef<TextInput>(null);
   const scroll = useRef<ScrollView>(null);
 
   // Arriver depuis la barre latérale ouvre la liste visée : l'écran est déjà
@@ -107,9 +104,6 @@ export function TodoScreen() {
       ? null
       : (lists.flatMap((list) => list.tasks).find((task) => task.id === openedTask.id) ?? null);
 
-  // La loupe ferme sur elle-même : rouvrir un champ déjà ouvert le viderait,
-  // et ce que l'utilisateur cherche à faire en le rappuyant, c'est sortir de
-  // la recherche.
   /** Dernier ordre « tout replier / tout déplier » : le bouton propose l'inverse. */
   const [fold, setFold] = useState<FoldCommand | undefined>(undefined);
   const allFolded = fold?.open === false;
@@ -127,32 +121,16 @@ export function TodoScreen() {
     </Button>
   );
 
-  const searchButton = (
-    <Button
-      variant="ghost"
-      size="icon"
-      style={{ minWidth: MIN_TOUCH_TARGET, minHeight: MIN_TOUCH_TARGET }}
-      onPress={() => {
-        if (searching) {
-          setSearching(false);
-          setQuery("");
-          return;
-        }
-        setSearching(true);
-        // Le champ n'existe pas encore au moment du clic : le focus attend
-        // qu'il soit monté.
-        setTimeout(() => search.current?.focus(), 0);
-      }}
-      accessibilityRole="button"
-      accessibilityLabel={searching ? "Fermer la recherche" : "Rechercher une tâche"}
-    >
-      <Icon as={searching ? X : Search} className="size-4" />
-    </Button>
-  );
-
   return (
     <ScreenShell
       title="Mes listes"
+      // Toujours là, dans le bandeau : plus de loupe à ouvrir avant de chercher.
+      search={{
+        value: query,
+        onChange: setQuery,
+        placeholder: "Chercher une tâche ou une liste",
+        accessibilityLabel: "Chercher une tâche ou une liste",
+      }}
       action={
         <Button
           size="sm"
@@ -166,34 +144,23 @@ export function TodoScreen() {
       }
       maxWidth={GRID_MAX_WIDTH}
       scrollRef={scroll}
-    >
-      <View className="flex-row items-center gap-2">
-        <View className="min-w-0 flex-1">
-          <FolderFilterBar
-            folders={filterFolders}
-            hasUnfiled={used.has(null)}
-            value={folderId}
-            onChange={setFolderId}
-            period={period}
-            onPeriodChange={setPeriod}
-          />
+      // Les dossiers de todo restent en place pendant qu'on parcourt les listes.
+      pinned={
+        <View className="flex-row items-center gap-2">
+          <View className="min-w-0 flex-1">
+            <FolderFilterBar
+              folders={filterFolders}
+              hasUnfiled={used.has(null)}
+              value={folderId}
+              onChange={setFolderId}
+              period={period}
+              onPeriodChange={setPeriod}
+            />
+          </View>
+          {foldButton}
         </View>
-        {foldButton}
-        {searchButton}
-      </View>
-
-      {searching ? (
-        <Input
-          ref={search}
-          value={query}
-          onChangeText={setQuery}
-          placeholder="Chercher une tâche ou une liste"
-          returnKeyType="search"
-          autoCorrect={false}
-          accessibilityLabel="Chercher une tâche ou une liste"
-        />
-      ) : null}
-
+      }
+    >
       {isError ? (
         <Text className="text-destructive text-sm">
           Les todolistes n'ont pas pu être chargées. Réessayez dans un instant.
