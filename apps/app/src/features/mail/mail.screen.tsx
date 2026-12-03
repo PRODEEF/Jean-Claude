@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Pressable, ScrollView, View, type GestureResponderEvent } from "react-native";
+import { Platform, Pressable, ScrollView, View, type GestureResponderEvent } from "react-native";
 import {
   Archive,
   ChevronLeft,
@@ -25,6 +25,7 @@ import type {
   MoveMail,
 } from "@jc/domain";
 import {
+  applyMailKey,
   draftFor,
   EMPTY_DRAFT,
   groupByDay,
@@ -33,6 +34,7 @@ import {
   MAIL_PAGE_SIZE,
   type ComposeKind,
   type MailDraft,
+  type MailKeyAction,
 } from "@jc/domain";
 import { MIN_TOUCH_TARGET } from "@jc/design";
 import { useBreakpoint } from "@/shared/hooks/use-breakpoint";
@@ -181,9 +183,12 @@ function Mailbox({ accounts }: { accounts: MailAccount[] }) {
     viewKey: string;
     keys: string[];
     anchor: string | null;
+    /** Bout mobile de la plage : le mail que le clavier déplace. */
+    cursor: string | null;
   } | null>(null);
   const picked = picking?.viewKey === key ? picking.keys : [];
   const anchor = picking?.viewKey === key ? picking.anchor : null;
+  const cursor = picking?.viewKey === key ? picking.cursor : null;
   // Le dernier lot jeté, le temps de proposer « Annuler ».
   const [undo, setUndo] = useState<{ id: number; trashed: TrashedMail[] } | null>(null);
   useEffect(() => {
@@ -272,10 +277,18 @@ function Mailbox({ accounts }: { accounts: MailAccount[] }) {
     />
   );
 
+  const openMail = (next: MailMessageSummary) => {
+    const nextKey = mailKey(next);
+    setPicking({ viewKey: key, keys: [], anchor: nextKey, cursor: nextKey });
+    setOpened({ viewKey: key, accountId: next.accountId, folder: folderOfView, uid: next.uid });
+    setStage("message");
+  };
+
   const listPane = (
     <ListPane
       title={title}
       messages={messages}
+      cursor={cursor}
       loading={list.isPending}
       error={list.isError ? list.error : null}
       unreachable={unreachable.map(addressOf)}
@@ -310,7 +323,7 @@ function Mailbox({ accounts }: { accounts: MailAccount[] }) {
           const keys = start.includes(nextKey)
             ? start.filter((entry) => entry !== nextKey)
             : [...start, nextKey];
-          setPicking({ viewKey: key, keys, anchor: nextKey });
+          setPicking({ viewKey: key, keys, anchor: nextKey, cursor: nextKey });
           return;
         }
         if (mode === "range") {
@@ -320,17 +333,10 @@ function Mailbox({ accounts }: { accounts: MailAccount[] }) {
           const [a, b] = [order.indexOf(from), order.indexOf(nextKey)].sort((x, y) => x - y);
           const keys =
             a === undefined || b === undefined || a < 0 ? [nextKey] : order.slice(a, b + 1);
-          setPicking({ viewKey: key, keys, anchor: from });
+          setPicking({ viewKey: key, keys, anchor: from, cursor: nextKey });
           return;
         }
-        setPicking({ viewKey: key, keys: [], anchor: nextKey });
-        setOpened({
-          viewKey: key,
-          accountId: next.accountId,
-          folder: folderOfView,
-          uid: next.uid,
-        });
-        setStage("message");
+        openMail(next);
       }}
       onShowFolders={expanded ? undefined : () => setStage("folders")}
     />
@@ -362,19 +368,45 @@ function Mailbox({ accounts }: { accounts: MailAccount[] }) {
     trash.mutate(batch, { onSuccess: (trashed) => setUndo({ id: Date.now(), trashed }) });
   };
 
-  // La touche au-dessus d'Entrée (Retour arrière), ou Suppr, jette la sélection.
-  // Jamais pendant une saisie : elle effacerait alors une lettre ET un mail.
+  // Clavier de la liste, comme Outlook et Hotmail : Retour arrière ou Suppr jette
+  // la sélection ; ↑ et ↓ changent de mail, Maj + flèche étend la plage, Ctrl ou
+  // Cmd + A prend tout, Échap annule. Jamais pendant une saisie : la touche
+  // servirait alors à écrire (elle effacerait une lettre ET un mail).
   const trashRef = useRef(trashTargets);
   trashRef.current = trashTargets;
   const keyboardActive = !settingsOpen && composing === null;
-  useEffect(() => {
-    if (!keyboardActive || typeof document === "undefined") return;
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "Backspace" && event.key !== "Delete") return;
-      if (isTyping(event.target)) return;
+  const onKeyRef = useRef<(event: KeyboardEvent) => void>(() => undefined);
+  onKeyRef.current = (event) => {
+    if (event.defaultPrevented || isTyping(event.target)) return;
+    if (event.key === "Backspace" || event.key === "Delete") {
       event.preventDefault();
       trashRef.current();
-    };
+      return;
+    }
+    // Sur téléphone la liste se cache pendant la lecture : une flèche changerait
+    // de mail sans qu'on voie rien bouger.
+    if (!expanded) return;
+    const action = keyAction(event, picked.length > 0);
+    if (!action) return;
+
+    const result = applyMailKey(
+      messages.map(mailKey),
+      { keys: picked, anchor, cursor },
+      current ? `${current.accountId}:${current.uid}` : null,
+      action,
+    );
+    if (!result) return;
+
+    event.preventDefault();
+    setPicking({ viewKey: key, keys: result.keys, anchor: result.anchor, cursor: result.cursor });
+    if (result.open !== null) {
+      const target = messages.find((entry) => mailKey(entry) === result.open);
+      if (target) openMail(target);
+    }
+  };
+  useEffect(() => {
+    if (!keyboardActive || typeof document === "undefined") return;
+    const onKey = (event: KeyboardEvent) => onKeyRef.current(event);
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [keyboardActive]);
@@ -526,6 +558,7 @@ function ListPane({
   unreachable,
   selected,
   picked,
+  cursor,
   onClearPicked,
   onDeletePicked,
   undo,
@@ -554,6 +587,8 @@ function ListPane({
   selected: { accountId: string; uid: number } | null;
   /** Clés `boîte:numéro` des mails sélectionnés. */
   picked: string[];
+  /** Mail que le clavier vient d'atteindre : la liste le ramène dans la vue. */
+  cursor: string | null;
   onClearPicked: () => void;
   /** Absent là où l'on ne supprime pas (la corbeille). */
   onDeletePicked: (() => void) | undefined;
@@ -721,6 +756,7 @@ function ListPane({
                         ? picked.includes(mailKey(message))
                         : selected?.accountId === message.accountId && selected.uid === message.uid
                     }
+                    focused={cursor === mailKey(message)}
                     onOpen={(mode) => onSelect(message, mode)}
                   />
                 ))}
@@ -781,6 +817,7 @@ function MessageRow({
   account,
   preview,
   active,
+  focused,
   onOpen,
 }: {
   message: MailMessageSummary;
@@ -788,8 +825,19 @@ function MessageRow({
   /** Adresse de la boîte, montrée quand plusieurs boîtes sont réunies. */
   account: string | undefined;
   active: boolean;
+  /** Le clavier vient d'arriver sur cette ligne : elle se montre si elle était hors de vue. */
+  focused: boolean;
   onOpen: (mode: PickMode) => void;
 }) {
+  const row = useRef<View>(null);
+  useEffect(() => {
+    if (!focused || Platform.OS !== "web") return;
+    // Sur le web, le ref d'une View est le nœud DOM. `nearest` ne fait défiler que si
+    // la ligne est hors de vue : sans cela, la liste sautillerait à chaque flèche.
+    const node = row.current as unknown as HTMLElement | null;
+    node?.scrollIntoView?.({ block: "nearest" });
+  }, [focused]);
+
   const subject = message.subject || "(sans objet)";
   const sender = message.from || "(expéditeur inconnu)";
   // La première ligne porte la date et le gras du non-lu : elle prend le premier
@@ -800,6 +848,7 @@ function MessageRow({
 
   return (
     <Pressable
+      ref={row}
       onPress={(event) => {
         const mode = pickMode(event);
         if (mode !== "open") globalThis.getSelection?.()?.removeAllRanges();
@@ -1240,6 +1289,18 @@ function heldKeys(
   if (typeof source !== "object" || source === null || !("shiftKey" in source)) return null;
   const read = (name: string) => name in source && Reflect.get(source, name) === true;
   return { shiftKey: read("shiftKey"), metaKey: read("metaKey"), ctrlKey: read("ctrlKey") };
+}
+
+/** La touche pressée, traduite en geste de sélection ; `null` pour toute autre. */
+function keyAction(event: KeyboardEvent, hasPicked: boolean): MailKeyAction | null {
+  if (event.altKey) return null;
+  const command = event.metaKey || event.ctrlKey;
+  if (command) return event.key.toLowerCase() === "a" && !event.shiftKey ? "all" : null;
+  if (event.key === "ArrowDown") return event.shiftKey ? "extend-down" : "down";
+  if (event.key === "ArrowUp") return event.shiftKey ? "extend-up" : "up";
+  // Échap ne sert qu'à annuler une sélection : sans elle, il reste à la fenêtre ouverte.
+  if (event.key === "Escape" && hasPicked) return "clear";
+  return null;
 }
 
 /** Le clavier sert à écrire : un champ, une zone de texte ou un éditeur a le focus. */
