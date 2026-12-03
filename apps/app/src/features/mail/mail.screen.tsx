@@ -12,6 +12,7 @@ import {
   Reply,
   ReplyAll,
   RefreshCw,
+  Search,
   Trash2,
   X,
 } from "lucide-react-native";
@@ -42,6 +43,7 @@ import { cn } from "@/shared/lib/utils";
 import { Button } from "@/shared/ui/button";
 import { ContextMenu } from "@/shared/ui/context-menu";
 import { Icon } from "@/shared/ui/icon";
+import { Input } from "@/shared/ui/input";
 import { READING_MAX_WIDTH, ScreenShell } from "@/shared/ui/screen-shell";
 import { SegmentedControl } from "@/shared/ui/segmented-control";
 import { Text } from "@/shared/ui/text";
@@ -320,6 +322,8 @@ function Mailbox({
         restore.mutate(undo.trashed);
         setUndo(null);
       }}
+      search={search}
+      onSearch={onSearch}
       unseenOnly={unseenOnly}
       onUnseenOnly={setUnseenOnly}
       filtering={query !== "" || unseenOnly}
@@ -627,6 +631,8 @@ function ListPane({
   onDeletePicked,
   undo,
   onUndo,
+  search,
+  onSearch,
   unseenOnly,
   onUnseenOnly,
   filtering,
@@ -657,6 +663,9 @@ function ListPane({
   /** Le dernier lot jeté, et combien ne pourront pas revenir. */
   undo: { count: number; lost: number } | null;
   onUndo: () => void;
+  /** Même texte que la barre du bandeau : la loupe d'ici et la barre cherchent la même chose. */
+  search: string;
+  onSearch: (value: string) => void;
   unseenOnly: boolean;
   onUnseenOnly: (value: boolean) => void;
   /** Une recherche ou un filtre est en cours : la liste vide ne veut pas dire « dossier vide ». */
@@ -678,6 +687,7 @@ function ListPane({
   onShowFolders: (() => void) | undefined;
 }) {
   const groups = groupByDay(messages);
+  const [searching, setSearching] = useState(search !== "");
 
   return (
     <View className="flex-1">
@@ -698,10 +708,25 @@ function ListPane({
             {title}
           </Text>
         </View>
-        {onRefresh ? (
-          <View className="flex-row items-center">
-            {/* Le bouton tourne tant que la lecture dure : immobile, on ne savait pas s'il
-                travaillait (Yann, 30 novembre : « ne tourne pas, dark pattern »). */}
+        <View className="flex-row items-center">
+          <Button
+            variant="ghost"
+            size="sm"
+            onPress={() => {
+              if (searching) onSearch("");
+              setSearching(!searching);
+            }}
+            accessibilityRole="button"
+            accessibilityLabel={
+              searching ? "Fermer la recherche dans la liste" : "Chercher dans la liste"
+            }
+            accessibilityState={{ expanded: searching }}
+          >
+            <Icon as={searching ? X : Search} className="size-4" />
+          </Button>
+          {/* Le bouton tourne tant que la lecture dure : immobile, on ne savait pas s'il
+              travaillait (Yann, 30 novembre : « ne tourne pas, dark pattern »). */}
+          {onRefresh ? (
             <Button
               variant="ghost"
               size="sm"
@@ -713,11 +738,23 @@ function ListPane({
             >
               <Icon as={RefreshCw} className={refreshing ? "size-4 animate-spin" : "size-4"} />
             </Button>
-          </View>
-        ) : null}
+          ) : null}
+        </View>
       </View>
 
       <View className="border-border gap-2 border-b px-3 py-2">
+        {searching ? (
+          <Input
+            value={search}
+            onChangeText={onSearch}
+            placeholder="Expéditeur, objet ou texte"
+            autoFocus
+            autoCapitalize="none"
+            autoCorrect={false}
+            returnKeyType="search"
+            accessibilityLabel="Chercher dans la liste"
+          />
+        ) : null}
         <SegmentedControl
           options={[
             { value: "all", label: "Tous" },
