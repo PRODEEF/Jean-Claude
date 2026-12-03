@@ -49,7 +49,11 @@ export const MAX_MAIL_ACCOUNTS = 5;
 
 export const connectMailAccountSchema = z.object({
   address: z.string().trim().toLowerCase().email("Adresse e-mail invalide.").max(200),
-  password: z.string().min(1, "Mot de passe requis.").max(200),
+  // Un mot de passe d'application collé arrive souvent avec un espace ou un
+  // retour à la ligne au bout : le serveur le refusait alors comme faux, sans que
+  // rien le laisse deviner (Yann, 3 décembre, Infomaniak). Seuls les bords sont
+  // retirés : un espace au milieu fait partie du mot de passe.
+  password: z.string().trim().min(1, "Mot de passe requis.").max(200),
   host: mailHostSchema.default(DEFAULT_MAIL_HOST),
 });
 export type ConnectMailAccount = z.infer<typeof connectMailAccountSchema>;

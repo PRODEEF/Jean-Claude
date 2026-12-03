@@ -1,4 +1,5 @@
 import {
+  addTaskListItemsPayloadSchema,
   createEventsPayloadSchema,
   createRecurringEventPayloadSchema,
   createTaskListsPayloadSchema,
@@ -35,6 +36,34 @@ describe("titres venus du modèle", () => {
     expect(LONG.startsWith(title.slice(0, -1))).toBe(true);
     expect(title.slice(0, -1).endsWith(" ")).toBe(false);
     expect(LONG[title.length - 1] === " " || title.length > 60).toBe(true);
+  });
+
+  it("garde le texte entier d'une ligne trop longue dans sa note", () => {
+    const parsed = createTaskListsPayloadSchema.safeParse({
+      lists: [{ title: "Liste", kind: "todo", items: [{ title: "Court" }, { title: LONG }] }],
+    });
+
+    const items = parsed.success ? (parsed.data.lists[0]?.items ?? []) : [];
+    expect(items[0]?.notes).toBeUndefined();
+    expect(items[1]?.notes).toBe(LONG);
+    expect(items[1]?.title.endsWith("…")).toBe(true);
+  });
+
+  it("laisse la note posée par le modèle plutôt que de la remplacer par le titre", () => {
+    const parsed = createTaskListsPayloadSchema.safeParse({
+      lists: [{ title: "Liste", kind: "todo", items: [{ title: LONG, notes: "Voir Paul" }] }],
+    });
+
+    expect(parsed.success && parsed.data.lists[0]?.items[0]?.notes).toBe("Voir Paul");
+  });
+
+  it("garde aussi le texte entier quand on complète une liste existante", () => {
+    const parsed = addTaskListItemsPayloadSchema.safeParse({
+      listId: "00000000-0000-4000-8000-000000000001",
+      items: [{ title: LONG }],
+    });
+
+    expect(parsed.success && parsed.data.items[0]?.notes).toBe(LONG);
   });
 
   it("laisse un titre de moins de 120 caractères tel quel", () => {

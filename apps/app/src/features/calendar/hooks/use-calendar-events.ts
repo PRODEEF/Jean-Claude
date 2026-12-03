@@ -79,22 +79,70 @@ export function useCalendarActions() {
     onSuccess: (_event, variables) => (variables.groupId ? refreshShared() : refresh()),
   });
 
+  // Le calendrier montre le changement dès le geste, sans attendre le serveur ni
+  // la relecture qui suivait (deux allers-retours avant que rien ne bouge) ; il
+  // revient en arrière si le serveur refuse. Même principe que les todolistes.
+  const showFirst = async (change: (entries: CalendarEntry[]) => CalendarEntry[]) => {
+    await queryClient.cancelQueries({ queryKey: ["calendar"] });
+    const previous = queryClient.getQueriesData<CalendarEntry[]>({ queryKey: ["calendar"] });
+    queryClient.setQueriesData<CalendarEntry[]>({ queryKey: ["calendar"] }, (entries) =>
+      entries ? change(entries) : entries,
+    );
+    return { previous };
+  };
+
+  const putBack = (context: { previous: CalendarSnapshot } | undefined) => {
+    for (const [key, entries] of context?.previous ?? []) queryClient.setQueryData(key, entries);
+  };
+
   const update = useMutation({
     mutationFn: async ({ event, patch }: { event: EntryRef; patch: UpdateCalendarEvent }) => {
       if (event.space) await api.workspaceEvents.update(event.id, sharedFields(patch));
       else await api.calendar.update(event.id, patch);
     },
-    onSuccess: (_event, { event }) =>
+    onMutate: ({ event, patch }) =>
+      showFirst((entries) =>
+        entries.map((entry) => (entry.id === event.id ? withPatch(entry, patch) : entry)),
+      ),
+    onError: (_error, _variables, context) => putBack(context),
+    // `onSettled` et non `onSuccess` : après un refus, la relecture remet aussi
+    // le cache d'aplomb sur ce que le serveur a réellement.
+    onSettled: (_result, _error, { event }) =>
       event.space ? refreshShared() : refreshWithLinkedTaskLists(),
   });
 
   const remove = useMutation({
     mutationFn: (event: EntryRef) =>
       event.space ? api.workspaceEvents.remove(event.id) : api.calendar.remove(event.id),
-    onSuccess: (_result, event) => (event.space ? refreshShared() : refreshWithLinkedTaskLists()),
+    onMutate: (event) => showFirst((entries) => entries.filter((entry) => entry.id !== event.id)),
+    onError: (_error, _event, context) => putBack(context),
+    onSettled: (_result, _error, event) =>
+      event.space ? refreshShared() : refreshWithLinkedTaskLists(),
   });
 
   return { create, update, remove };
+}
+
+type CalendarSnapshot = [readonly unknown[], CalendarEntry[] | undefined][];
+
+/**
+ * L'entrée telle qu'elle sera une fois la modification enregistrée. Un champ
+ * `undefined` laisse la valeur intacte, comme côté serveur.
+ */
+function withPatch(entry: CalendarEntry, patch: UpdateCalendarEvent): CalendarEntry {
+  return {
+    ...entry,
+    ...(patch.title !== undefined ? { title: patch.title } : {}),
+    ...(patch.notes !== undefined ? { notes: patch.notes } : {}),
+    ...(patch.startsAt !== undefined ? { startsAt: patch.startsAt } : {}),
+    ...(patch.endsAt !== undefined ? { endsAt: patch.endsAt } : {}),
+    ...(patch.allDay !== undefined ? { allDay: patch.allDay } : {}),
+    ...(patch.rrule !== undefined ? { rrule: patch.rrule } : {}),
+    ...(patch.reminderMinutesBefore !== undefined
+      ? { reminderMinutesBefore: patch.reminderMinutesBefore }
+      : {}),
+    ...(patch.folderId !== undefined ? { folderId: patch.folderId } : {}),
+  };
 }
 
 /** Ce qui suffit à savoir où écrire : un événement d'espace porte `space`. */

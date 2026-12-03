@@ -353,7 +353,15 @@ function FolderChoice({
   );
 }
 
-type EditableItem = { key: string; title: string; dueOn: string | null };
+type EditableItem = {
+  key: string;
+  title: string;
+  dueOn: string | null;
+  /** Texte entier d'une ligne trop longue, gardé pour « voir plus » (voir `assistant.schema`). */
+  notes?: string | null | undefined;
+  /** Titre tel que proposé : la note ne suit que tant qu'il n'a pas été retouché. */
+  proposedTitle: string;
+};
 type EditableList = {
   key: string;
   title: string;
@@ -387,7 +395,9 @@ function useEditableTaskLists(suggestion: Suggestion) {
       items: list.items.map((item, itemIndex) => ({
         key: `item-${listIndex}-${itemIndex}`,
         title: item.title,
+        proposedTitle: item.title,
         dueOn: item.dueOn,
+        notes: item.notes,
       })),
     }));
   });
@@ -446,7 +456,12 @@ function editablePayload(lists: EditableList[]): CreateTaskListsPayload {
         dueAt: list.dueAt,
         ...(list.folderId === undefined ? {} : { folderId: list.folderId }),
         items: list.items
-          .map((item) => ({ title: item.title.trim(), dueOn: item.dueOn }))
+          .map((item) => ({
+            title: item.title.trim(),
+            dueOn: item.dueOn,
+            // Un titre retouché n'est plus celui que la note développe.
+            ...(item.notes && item.title === item.proposedTitle ? { notes: item.notes } : {}),
+          }))
           .filter((item) => item.title.length > 0),
       }))
       .filter((list) => list.title.length > 0 && list.items.length > 0),

@@ -313,7 +313,7 @@ export function SettingsScreen() {
         </Section>
 
         <Section title="Apparence">
-          <SettingRow label="Thème">
+          <SettingRow label="Thème" stackOnPhone>
             <SegmentedControl
               options={THEMES}
               value={theme}
@@ -324,6 +324,7 @@ export function SettingsScreen() {
           <SettingRow
             label="Taille du texte"
             hint="Agrandit ou réduit tout le texte et les boutons de l'application. Sur téléphone, ce réglage arrive bientôt."
+            stackOnPhone
           >
             <SegmentedControl
               options={FONT_SCALE_OPTIONS}
@@ -557,6 +558,7 @@ export function SettingsScreen() {
           <SettingRow
             label="Vue à l'ouverture"
             hint="La vue sur laquelle le calendrier s'ouvre chaque fois que vous y revenez."
+            stackOnPhone
           >
             <SegmentedControl
               options={CALENDAR_VIEWS}
@@ -731,6 +733,7 @@ function SettingRow({
   soon,
   destructive,
   wide = false,
+  stackOnPhone = false,
   children,
 }: {
   label: string;
@@ -738,10 +741,16 @@ function SettingRow({
   soon?: boolean | undefined;
   destructive?: boolean;
   wide?: boolean;
+  /**
+   * Sur téléphone, le contrôle passe sous le libellé sans largeur imposée : un
+   * sélecteur à plusieurs segments (Thème, Taille du texte) écrasait sinon la
+   * description en une lettre par ligne et débordait de la carte (Yann, 2 décembre).
+   */
+  stackOnPhone?: boolean;
   children: ReactNode;
 }) {
   const compact = useBreakpoint() === "compact";
-  const stacked = wide && compact;
+  const stacked = (wide || stackOnPhone) && compact;
 
   return (
     <View
@@ -754,7 +763,9 @@ function SettingRow({
         soon={soon}
         {...(destructive !== undefined ? { destructive } : {})}
       />
-      <View className={cn(wide && (stacked ? "w-full" : "w-64"))}>{children}</View>
+      <View className={cn(wide && (stacked ? "w-full" : "w-64"), stacked && "self-start")}>
+        {children}
+      </View>
     </View>
   );
 }

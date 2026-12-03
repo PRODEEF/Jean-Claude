@@ -690,6 +690,11 @@ const styles = StyleSheet.create({
   intro: {
     fontFamily: FONT_FAMILY,
     fontSize: fontSize.sm,
+    lineHeight: lineHeight.sm,
+    // Une mention de cinq lignes pleine largeur se lisait comme un mur gris :
+    // bornée, elle se pose en note au-dessus du fil.
+    maxWidth: 520,
+    alignSelf: "center",
     textAlign: "center",
     marginBottom: spacing.md,
   },

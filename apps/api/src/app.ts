@@ -3,6 +3,7 @@ import { cors } from "hono/cors";
 import { isAllowedOrigin } from "./core/allowed-origin.js";
 import { config } from "./core/config.js";
 import { onError } from "./core/http.js";
+import { serverTiming } from "./core/server-timing.js";
 import { attachmentRoutes } from "./domain/attachment/attachment.routes.js";
 import { calendarRoutes } from "./domain/calendar/calendar.routes.js";
 import { conversationRoutes } from "./domain/conversation/conversation.routes.js";
@@ -41,6 +42,7 @@ export const app = new Hono()
       credentials: true,
     }),
   )
+  .use("*", serverTiming)
   .route("/api/attachments", attachmentRoutes)
   .route("/api/folders", folderRoutes)
   .route("/api/conversations", conversationRoutes)
