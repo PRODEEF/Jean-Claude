@@ -291,7 +291,7 @@ export class AssistantService {
         await this.tasks.addTask(
           userId,
           list.id,
-          { title: item.title, dueOn: item.dueOn },
+          { title: item.title, dueOn: item.dueOn, ...(item.notes ? { notes: item.notes } : {}) },
           accessToken,
         );
       }
@@ -332,7 +332,12 @@ export class AssistantService {
     }
 
     for (const item of payload.data.items) {
-      await this.tasks.addTask(userId, payload.data.listId, { title: item.title }, accessToken);
+      await this.tasks.addTask(
+        userId,
+        payload.data.listId,
+        { title: item.title, ...(item.notes ? { notes: item.notes } : {}) },
+        accessToken,
+      );
     }
 
     return [];

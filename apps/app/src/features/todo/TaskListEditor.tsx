@@ -673,8 +673,25 @@ function EditorRow({
           color: textColor,
           textDecorationLine: row.done ? "line-through" : "none",
         }}
-        className={cn("flex-1 text-sm", Platform.select({ web: "outline-none" }))}
+        className={cn("min-w-0 flex-1 text-sm", Platform.select({ web: "outline-none" }))}
       />
+
+      {/* Une ligne trop longue est coupée à 120 caractères et son texte entier
+          part dans la note : « voir plus » ouvre le détail où elle se lit. Le
+          « … » du titre est la marque de cette coupe ; une note écrite à la main
+          sous un titre court ne déclenche rien (Yann, 2 décembre). */}
+      {task?.notes && row.title.endsWith("…") ? (
+        <Pressable
+          onPress={() => onOpenTask(task)}
+          accessibilityRole="button"
+          accessibilityLabel={`Voir le texte entier de ${row.title}`}
+          hitSlop={8}
+          style={{ minHeight: rowHeight }}
+          className="shrink-0 justify-center"
+        >
+          <Text className="text-primary text-xs">voir plus</Text>
+        </Pressable>
+      ) : null}
 
       {/* Le jour d'une tâche datée reste lisible sur sa ligne, comme dans
           Things 3 et Todoist ; il se change depuis le détail. */}

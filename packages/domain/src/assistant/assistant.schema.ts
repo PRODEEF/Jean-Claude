@@ -28,6 +28,29 @@ const modelTitleSchema = z
 
 const TITLE_MAX_LENGTH = 120;
 
+/**
+ * Ligne de liste écrite par le modèle : titre raccourci à 120 caractères, mais le
+ * texte entier garde sa place dans la note de la tâche, où « voir plus » le
+ * retrouve (Yann, 2 décembre : « soit ranger la suite dans la note de la tâche
+ * avec un voir plus »). Raccourci sans plus, la fin d'une ligne dictée se perdait.
+ * Une note déjà posée par le modèle l'emporte : elle dit autre chose que le titre.
+ */
+const modelListItemShape = {
+  title: z.string().trim().min(1),
+  notes: z.string().trim().max(4_000).nullable().optional().catch(undefined),
+};
+
+function fullTextInNotes<Item extends { title: string; notes?: string | null | undefined }>(
+  item: Item,
+): Item {
+  if (item.title.length <= TITLE_MAX_LENGTH) return item;
+  return {
+    ...item,
+    title: shortenTitle(item.title),
+    notes: item.notes ?? item.title.slice(0, 4_000),
+  };
+}
+
 function shortenTitle(value: string): string {
   if (value.length <= TITLE_MAX_LENGTH) return value;
   const cut = value.slice(0, TITLE_MAX_LENGTH - 1);
@@ -283,10 +306,12 @@ export const createTaskListsPayloadSchema = z.object({
         folderId: uuidSchema.nullable().optional(),
         items: z
           .array(
-            z.object({
-              title: modelTitleSchema,
-              dueOn: calendarDateSchema.nullable().catch(null).default(null),
-            }),
+            z
+              .object({
+                ...modelListItemShape,
+                dueOn: calendarDateSchema.nullable().catch(null).default(null),
+              })
+              .transform(fullTextInNotes),
           )
           .min(1)
           .max(MAX_PROPOSED_LIST_ITEMS),
@@ -347,7 +372,7 @@ export type ResolveSuggestion = z.infer<typeof resolveSuggestionSchema>;
 export const addTaskListItemsPayloadSchema = z.object({
   listId: uuidSchema,
   items: z
-    .array(z.object({ title: modelTitleSchema }))
+    .array(z.object(modelListItemShape).transform(fullTextInNotes))
     .min(1)
     .max(MAX_PROPOSED_LIST_ITEMS),
 });

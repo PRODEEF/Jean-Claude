@@ -1194,6 +1194,36 @@ describe("AssistantService", () => {
       expect(createdLists(tasks).map((list) => list.folderId)).toEqual([chosen, null]);
     });
 
+    it("garde dans la note d'une tâche le texte entier d'une ligne trop longue", async () => {
+      const longue =
+        "THUNDERBIRD : Paramétrages des dossiers entre ROUNDCUBE / THUNDERBIRD et OUTLOOK, demander à Claude pourquoi l'existence de ce dossier n'émane pas d'OUTLOOK";
+      const tasks = makeTaskRepository();
+
+      await makeService(
+        makeSuggestionStore(
+          makeSuggestion({
+            kind: "create_task_list",
+            message: "Je te l'organise ?",
+            payload: {
+              lists: [
+                { title: "PRO", kind: "todo", items: [{ title: "Court" }, { title: longue }] },
+              ],
+            },
+          }),
+        ),
+        makeFolderRepository(),
+        makeConversationRepository(),
+        tasks,
+      ).resolve(USER, "sug-1", { action: "accept" }, TOKEN);
+
+      const created = (tasks.createTask as jest.Mock).mock.calls.map(
+        (call) => call[2] as CreateTask,
+      );
+      expect(created[0]?.notes).toBeUndefined();
+      expect(created[1]?.title.endsWith("…")).toBe(true);
+      expect(created[1]?.notes).toBe(longue);
+    });
+
     it("n'enchaîne sur rien quand aucune liste ne porte d'échéance", async () => {
       const sansDate = makeSuggestion({
         kind: "create_task_list",
