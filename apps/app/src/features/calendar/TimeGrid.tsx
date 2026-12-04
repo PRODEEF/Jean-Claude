@@ -271,10 +271,10 @@ export function TimeGrid({
                   onPress={() => onOpenList(box.list)}
                   accessibilityLabel={`Ouvrir la liste ${box.list.title}`}
                   className={`${
-                    box.list.color ? "" : "bg-list-soft"
+                    box.list.color ? "" : "bg-accent-soft"
                   } absolute flex-row items-center gap-0.5 overflow-hidden rounded px-1 py-0.5`}
                   style={{
-                    // Couleur choisie par l'utilisateur ; sans elle, le vert habituel des listes.
+                    // Couleur choisie par l'utilisateur ; sans elle, la couleur d'assistant.
                     ...(box.list.color
                       ? { backgroundColor: listTint(box.list.color, scheme) }
                       : {}),
