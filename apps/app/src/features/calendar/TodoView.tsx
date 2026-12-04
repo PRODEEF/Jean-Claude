@@ -261,6 +261,10 @@ export const TodoView = forwardRef<
 
   return (
     <TaskRowHeightProvider value={rowHeight}>
+      {/* La carte à valider reste hors du défilement : la vue s'ouvre sur le jour visé, et
+          une carte posée dans le défilement partait au-dessus, hors de l'écran, bouton
+          « Valider » compris (Yann, 4 décembre : « rien dans la page calendrier »). */}
+      {above ? <View style={[columnStyle, { paddingTop: spacing.lg }]}>{above}</View> : null}
       <ScrollView
         ref={scroll}
         style={{ flex: 1 }}
@@ -269,7 +273,6 @@ export const TodoView = forwardRef<
         onContentSizeChange={onTodoContentSize}
         contentContainerStyle={[columnStyle, { paddingVertical: spacing.lg, gap: spacing.lg }]}
       >
-        {above}
         <View className="flex-row items-center justify-end gap-2">
           <Text className="text-muted-foreground text-xs">Jours sans liste</Text>
           <Switch
