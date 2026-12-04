@@ -257,7 +257,7 @@ function EntryLine({
 
   const { list } = entry;
   const { scheme } = useTheme();
-  // Couleur choisie par l'utilisateur ; sans elle, le vert habituel des listes.
+  // Couleur choisie par l'utilisateur ; sans elle, la couleur d'assistant.
   const tint = listTint(list.color, scheme);
   const done = isListDone(list);
   const timed = list.dueAllDay === false && list.dueAt !== null;
@@ -298,7 +298,7 @@ function EntryLine({
 
   return (
     <View
-      className={`${tint ? "" : "bg-list-soft"} flex-row items-center gap-0.5 rounded px-1 py-0.5`}
+      className={`${tint ? "" : "bg-accent-soft"} flex-row items-center gap-0.5 rounded px-1 py-0.5`}
       style={{ pointerEvents: "none", ...(tint ? { backgroundColor: tint } : {}) }}
     >
       {content}
@@ -348,7 +348,7 @@ function DraggableListLine({
   onOpen: () => void;
   canSwapWith: (draggedId: string) => boolean;
   onSwap: (draggedId: string) => void;
-  /** Aplat choisi par l'utilisateur ; sans lui, le vert habituel des listes. */
+  /** Aplat choisi par l'utilisateur ; sans lui, la couleur d'assistant. */
   tint: string | undefined;
   children: ReactNode;
 }) {
@@ -360,7 +360,7 @@ function DraggableListLine({
       onPress={onOpen}
       accessibilityRole="button"
       accessibilityLabel={`Voir la liste ${list.title}`}
-      className={`${tint ? "" : "bg-list-soft"} flex-row items-center gap-0.5 rounded px-1 py-0.5`}
+      className={`${tint ? "" : "bg-accent-soft"} flex-row items-center gap-0.5 rounded px-1 py-0.5`}
       style={tint ? { backgroundColor: tint } : undefined}
     >
       {children}
