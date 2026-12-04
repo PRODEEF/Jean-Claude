@@ -1,3 +1,4 @@
+import { StatusDot } from "@/features/navigation/SidebarSection";
 import { useState } from "react";
 import { Pressable, View } from "react-native";
 import { Check, ChevronsUpDown, User, Users } from "lucide-react-native";
@@ -62,7 +63,7 @@ export function WorkspaceSwitcher({ activeWorkspaceId, onNavigate }: WorkspaceSw
         <Text className="flex-1 text-sm font-semibold text-foreground" numberOfLines={1}>
           {active?.name ?? "Personnel"}
         </Text>
-        {pending > 0 ? <View className="size-2 rounded-full bg-destructive" /> : null}
+        {pending > 0 ? <StatusDot tone="action" /> : null}
         <Icon as={ChevronsUpDown} size={14} className="text-muted-foreground" />
       </Button>
 

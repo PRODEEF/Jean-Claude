@@ -9,6 +9,9 @@ import {
   Plus,
   type LucideIcon,
 } from "lucide-react-native";
+import type { StatusTone } from "@jc/domain";
+import { STATUS_COLORS } from "@jc/design";
+import { useTheme } from "@/shared/providers/theme-provider";
 import { cn } from "@/shared/lib/utils";
 import { Button } from "@/shared/ui/button";
 import { ContextMenu } from "@/shared/ui/context-menu";
@@ -63,6 +66,7 @@ export function SectionLabel({
   menu,
   collapse,
   unread = 0,
+  tone,
 }: {
   children: string;
   /** Silhouette, horloge, etc. — à gauche du titre, avant le chevron. */
@@ -78,6 +82,8 @@ export function SectionLabel({
   collapse?: { open: boolean; onToggle: () => void };
   /** Pastille de non-lu, à côté du titre. Absente à zéro. */
   unread?: number;
+  /** Pastille d'état déjà calculée : l'emporte sur `unread`. */
+  tone?: StatusTone | null;
 }) {
   const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null);
   const openMenu = (x: number, y: number) => setMenuAt({ x, y });
@@ -123,7 +129,9 @@ export function SectionLabel({
       {/* Même colonne que la pastille d'une conversation : à droite du titre,
           juste avant le « + » ou le « … ». Masquée section ouverte — les
           rangées portent alors la leur. */}
-      {collapse && !collapse.open ? <UnreadBadge count={unread} /> : null}
+      {collapse && !collapse.open ? (
+        <UnreadBadge count={unread} {...(tone !== undefined ? { tone } : {})} />
+      ) : null}
       {action ? (
         <Button
           variant="ghost"
@@ -262,32 +270,57 @@ export function FolderToggleIcon({ open }: { open: boolean }) {
   );
 }
 
+/** Diamètre d'une pastille : le tiers de l'ancienne (18 pt), demande de Yann du 4 décembre. */
+const STATUS_DOT_SIZE = 6;
+
+const TONE_LABELS: Record<StatusTone, string> = {
+  action: "À vous de répondre",
+  new: "Nouveau",
+  done: "Terminé",
+};
+
 /**
- * Pastille de non-lu — messages de l'assistant depuis la dernière ouverture,
- * ou un « ? » quand une question reste sans réponse malgré une ouverture déjà
- * faite (0 message non lu au sens strict, mais rien n'y a répondu).
+ * Pastille d'état : un point de couleur, sans chiffre. Bleu, la balle est chez
+ * l'utilisateur ; orange, du nouveau ; vert, c'est fait (`StatusTone`). Le nombre
+ * exact reste dans le libellé d'accessibilité de la rangée.
+ */
+export function StatusDot({ tone }: { tone: StatusTone | null }) {
+  const { scheme } = useTheme();
+  if (tone === null) return null;
+
+  return (
+    <View
+      accessible
+      accessibilityLabel={TONE_LABELS[tone]}
+      style={{
+        width: STATUS_DOT_SIZE,
+        height: STATUS_DOT_SIZE,
+        borderRadius: STATUS_DOT_SIZE / 2,
+        marginHorizontal: 4,
+        backgroundColor: STATUS_COLORS[scheme][tone],
+      }}
+    />
+  );
+}
+
+/**
+ * Pastille à partir d'un compte : des messages, des mails ou des messages de
+ * groupe non lus sont du nouveau (orange) ; une question restée sans réponse
+ * est à l'utilisateur de répondre (bleu). `tone` impose l'état quand l'appelant
+ * l'a déjà calculé.
  */
 export function UnreadBadge({
   count,
   pendingQuestion = false,
+  tone,
 }: {
   count: number;
   pendingQuestion?: boolean;
+  tone?: StatusTone | null;
 }) {
-  if (count === 0 && !pendingQuestion) return null;
-
-  // Rouge et blanc littéraux, jamais des jetons de palette : un non-lu doit se
-  // signaler de la même façon quelle que soit la couleur d'assistant choisie.
-  return (
-    <View
-      className="min-w-[18px] items-center justify-center rounded-full bg-[red] px-1.5"
-      style={{ height: 18 }}
-    >
-      <Text className="text-xs font-semibold leading-none text-white">
-        {count > 0 ? count : "?"}
-      </Text>
-    </View>
-  );
+  const resolved =
+    tone !== undefined ? tone : pendingQuestion ? "action" : count > 0 ? "new" : null;
+  return <StatusDot tone={resolved} />;
 }
 
 /**

@@ -173,6 +173,17 @@ d'élément d'agenda.
   le fond, comme dans les applis de référence (décision de Yann, 4 décembre).
 - **Trait** (#E5E8F0 ; sombre #3B3B3B) : bordures de cartes et séparateurs.
 
+### Pastilles d'état (barre latérale)
+
+Un point de 6 pt, sans chiffre, trois couleurs littérales (jamais celle de
+l'assistant) : **bleu**, la balle est chez l'utilisateur (question sans réponse,
+invitation à traiter) ; **orange**, du nouveau (messages, mails, groupe non
+lus) ; **vert**, c'est fait (toutes les listes de la conversation terminées).
+Le bleu l'emporte sur l'orange, qui l'emporte sur le vert ; un dossier ou une
+section repliée montre la plus pressante de ce qu'elle contient. Le **rouge**
+est réservé à une vraie panne. Chaque couleur tient 3:1 sur les fonds de la
+barre (testé). Décision de Yann, 4 décembre.
+
 ### Fonctionnelles
 
 - **Danger** (#DC2626), **Succès** (#16A34A).
