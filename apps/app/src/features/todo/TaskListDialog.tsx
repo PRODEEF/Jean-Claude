@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { View } from "react-native";
 import {
+  isSeriesOccurrence,
   presetOfRrule,
   RECURRENCE_CHOICES,
   rruleForPreset,
@@ -28,6 +29,7 @@ import {
   withTime,
 } from "@/shared/lib/date-input";
 import { startOfDay } from "@/shared/lib/dates";
+import { useSeriesChoice } from "@/shared/providers/series-choice";
 import { REMINDER_CHOICES } from "@/features/calendar/lib/event-form";
 
 /**
@@ -43,7 +45,8 @@ export type TaskListTarget =
       /** Cette échéance vise-t-elle la journée ? Un jour ouvert au calendrier, oui. */
       dueAllDay?: boolean | null;
     }
-  | { mode: "edit"; list: TaskList };
+  // `occurrenceAt` : la date de la série sur laquelle on a cliqué, quand la liste se répète.
+  | { mode: "edit"; list: TaskList & { occurrenceAt?: string } };
 
 export type TaskListDialogProps = {
   /** `null` = fenêtre fermée. */
@@ -87,7 +90,8 @@ function ListForm({
   onClose: () => void;
   onCreated?: (list: TaskList) => void;
 }) {
-  const { createList, updateList, fillList, removeList } = useTaskActions();
+  const { createList, updateList, fillList, removeList, setOccurrence } = useTaskActions();
+  const { askSeries } = useSeriesChoice();
   const folders = useFolderChoices();
   const editing = target.mode === "edit";
 
@@ -192,7 +196,41 @@ function ListForm({
             ? {}
             : { rrule: rruleForPreset(recurrence, new Date(due.value)) }),
       };
-      updateList.mutate({ id: target.list.id, patch }, { onSuccess: onClose, onError });
+      const wholeSeries = () =>
+        updateList.mutate({ id: target.list.id, patch }, { onSuccess: onClose, onError });
+
+      // Déplacer une date d'une série : on demande si elle seule bouge. Les autres
+      // réglages (titre, notes…) restent ceux de la série dans les deux cas.
+      const movedTo = due.value;
+      if (isSeriesOccurrence(target.list) && movedTo !== null && movedTo !== target.list.dueAt) {
+        const occurrenceAt = target.list.occurrenceAt;
+        askSeries({
+          title: target.list.title,
+          onAll: wholeSeries,
+          onThisDate: () => {
+            const {
+              dueAt: _dueAt,
+              dueAllDay: _dueAllDay,
+              endsAt: _endsAt,
+              rrule: _rrule,
+              ...rest
+            } = patch;
+            updateList.mutate(
+              { id: target.list.id, patch: rest },
+              {
+                onSuccess: () =>
+                  setOccurrence.mutate(
+                    { id: target.list.id, input: { occurrenceAt, movedTo } },
+                    { onSuccess: onClose, onError },
+                  ),
+                onError,
+              },
+            );
+          },
+        });
+        return;
+      }
+      wholeSeries();
       return;
     }
 
