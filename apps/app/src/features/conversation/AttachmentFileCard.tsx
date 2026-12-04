@@ -47,7 +47,10 @@ export function AttachmentFileCard({
         accessibilityLabel={`Voir le texte extrait de ${fileName}`}
         style={[
           styles.frame,
-          { backgroundColor: palette.surface, borderColor: status === "error" ? palette.danger : palette.border },
+          {
+            backgroundColor: palette.surface,
+            borderColor: status === "error" ? palette.danger : palette.border,
+          },
         ]}
       >
         <Icon as={FileText} size={20} className="text-muted-foreground" />
@@ -55,11 +58,17 @@ export function AttachmentFileCard({
           <Text numberOfLines={1} style={[styles.fileName, { color: palette.text }]}>
             {fileName}
           </Text>
-          <Text style={[styles.byteSize, { color: palette.textMuted }]}>{formatByteSize(byteSize)}</Text>
+          <Text style={[styles.byteSize, { color: palette.textMuted }]}>
+            {formatByteSize(byteSize)}
+          </Text>
         </View>
 
-        {status === "uploading" ? <ActivityIndicator color={palette.textMuted} size="small" /> : null}
-        {status === "error" ? <Icon as={AlertCircle} size={16} className="text-destructive" /> : null}
+        {status === "uploading" ? (
+          <ActivityIndicator color={palette.textMuted} size="small" />
+        ) : null}
+        {status === "error" ? (
+          <Icon as={AlertCircle} size={16} className="text-destructive" />
+        ) : null}
       </Pressable>
 
       {onRemove ? (

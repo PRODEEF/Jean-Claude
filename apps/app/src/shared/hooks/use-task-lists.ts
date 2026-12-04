@@ -93,6 +93,7 @@ function pendingList(input: CreateTaskList): TaskListWithTasks {
     doneAt: null,
     notes: input.notes ?? null,
     location: input.location ?? null,
+    color: input.color ?? null,
     eventId: null,
     sourceEventId: null,
     conversationId: null,

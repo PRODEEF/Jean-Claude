@@ -64,7 +64,9 @@ export function InvitationsDialog({ open, onClose }: InvitationsDialogProps) {
       ) : null}
 
       {!invitations.isError && items.length === 0 ? (
-        <Text className="text-sm italic text-muted-foreground">Aucune invitation pour l'instant.</Text>
+        <Text className="text-sm italic text-muted-foreground">
+          Aucune invitation pour l'instant.
+        </Text>
       ) : null}
 
       {pending.map((invitation) => (

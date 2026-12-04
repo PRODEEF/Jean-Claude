@@ -22,6 +22,7 @@ type TaskListRow = {
   done_at: string | null;
   notes: string | null;
   location: string | null;
+  color: string | null;
   event_id: string | null;
   source_event_id: string | null;
   conversation_id: string | null;
@@ -66,6 +67,7 @@ function toList(row: TaskListRow): TaskList {
     doneAt: row.done_at,
     notes: row.notes,
     location: row.location,
+    color: row.color,
     eventId: row.event_id,
     sourceEventId: row.source_event_id,
     conversationId: row.conversation_id,
@@ -105,7 +107,7 @@ function toListWithTasks(row: TaskListRow & { tasks: TaskRow[] }): TaskListWithT
 }
 
 const LIST_COLUMNS =
-  "id, title, kind, due_at, due_all_day, ends_at, rrule, reminder_minutes_before, done_at, notes, location, event_id, source_event_id, conversation_id, folder_id, created_by_assistant, created_at, updated_at";
+  "id, title, kind, due_at, due_all_day, ends_at, rrule, reminder_minutes_before, done_at, notes, location, color, event_id, source_event_id, conversation_id, folder_id, created_by_assistant, created_at, updated_at";
 const TASK_COLUMNS =
   "id, list_id, title, notes, done, completed_at, parent_id, due_on, position, created_at, updated_at";
 const LIST_WITH_TASKS_COLUMNS = `${LIST_COLUMNS}, tasks(${TASK_COLUMNS})`;
@@ -182,6 +184,7 @@ export const taskRepository: ITaskRepository = {
         reminder_minutes_before: input.reminderMinutesBefore ?? null,
         notes: input.notes ?? null,
         location: input.location ?? null,
+        color: input.color ?? null,
         folder_id: input.folderId ?? null,
         conversation_id: input.conversationId ?? null,
         created_by_assistant: input.createdByAssistant ?? false,
@@ -209,6 +212,7 @@ export const taskRepository: ITaskRepository = {
     }
     if (patch.notes !== undefined) payload["notes"] = patch.notes;
     if (patch.location !== undefined) payload["location"] = patch.location;
+    if (patch.color !== undefined) payload["color"] = patch.color;
     if (patch.eventId !== undefined) payload["event_id"] = patch.eventId;
     if (patch.done !== undefined) payload["done_at"] = patch.done ? new Date().toISOString() : null;
 

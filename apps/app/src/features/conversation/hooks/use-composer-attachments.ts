@@ -3,7 +3,13 @@ import { MESSAGE_ATTACHMENT_MAX_BYTES, MESSAGE_ATTACHMENT_MAX_COUNT } from "@jc/
 import { api } from "@/shared/lib/api";
 import type { PickedFile } from "./use-attachment-picker";
 
-type ComposerAttachmentBase = { localId: string; previewUri: string; mimeType: string; fileName: string; byteSize: number };
+type ComposerAttachmentBase = {
+  localId: string;
+  previewUri: string;
+  mimeType: string;
+  fileName: string;
+  byteSize: number;
+};
 
 export type ComposerAttachment =
   | (ComposerAttachmentBase & { status: "uploading" })
@@ -32,34 +38,37 @@ export function useComposerAttachments(
   const itemsRef = useRef<ComposerAttachment[]>(items);
   itemsRef.current = items;
 
-  const upload = useCallback((localId: string, file: PickedFile) => {
-    const formData = new FormData();
-    file.appendTo(formData);
-    if (workspaceId) formData.append("workspaceId", workspaceId);
+  const upload = useCallback(
+    (localId: string, file: PickedFile) => {
+      const formData = new FormData();
+      file.appendTo(formData);
+      if (workspaceId) formData.append("workspaceId", workspaceId);
 
-    api.attachments
-      .upload(formData)
-      .then((attachment) => {
-        setItems((current) =>
-          current.map((item) =>
-            item.localId === localId ? { ...item, status: "done", id: attachment.id } : item,
-          ),
-        );
-      })
-      .catch((error: unknown) => {
-        setItems((current) =>
-          current.map((item) =>
-            item.localId === localId
-              ? {
-                  ...item,
-                  status: "error",
-                  message: error instanceof Error ? error.message : "Envoi impossible.",
-                }
-              : item,
-          ),
-        );
-      });
-  }, [workspaceId]);
+      api.attachments
+        .upload(formData)
+        .then((attachment) => {
+          setItems((current) =>
+            current.map((item) =>
+              item.localId === localId ? { ...item, status: "done", id: attachment.id } : item,
+            ),
+          );
+        })
+        .catch((error: unknown) => {
+          setItems((current) =>
+            current.map((item) =>
+              item.localId === localId
+                ? {
+                    ...item,
+                    status: "error",
+                    message: error instanceof Error ? error.message : "Envoi impossible.",
+                  }
+                : item,
+            ),
+          );
+        });
+    },
+    [workspaceId],
+  );
 
   const add = useCallback(
     (files: PickedFile[]) => {
@@ -69,7 +78,13 @@ export function useComposerAttachments(
 
       const added: ComposerAttachment[] = accepted.map((file) => {
         const localId = `att-${nextLocalId++}`;
-        const base = { localId, previewUri: file.uri, mimeType: file.mimeType, fileName: file.name, byteSize: file.size };
+        const base = {
+          localId,
+          previewUri: file.uri,
+          mimeType: file.mimeType,
+          fileName: file.name,
+          byteSize: file.size,
+        };
         return file.size > MESSAGE_ATTACHMENT_MAX_BYTES
           ? { ...base, status: "error" as const, message: "Fichier trop lourd : 10 Mo maximum." }
           : { ...base, status: "uploading" as const };

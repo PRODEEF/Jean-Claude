@@ -111,9 +111,7 @@ function FolderRow({
           </Button>
         </CollapsibleTrigger>
 
-        {open ? null : (
-          <UnreadBadge count={unreadInFolder(node, props.groups, props.pathname)} />
-        )}
+        {open ? null : <UnreadBadge count={unreadInFolder(node, props.groups, props.pathname)} />}
         <RowMenuButton label={`Actions pour ${node.name}`} onOpen={openMenu} />
       </View>
 

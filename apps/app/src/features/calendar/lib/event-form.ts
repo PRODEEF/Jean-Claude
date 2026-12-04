@@ -27,6 +27,8 @@ export type EventFormValues = {
   notes: string;
   /** Lieu en texte libre ; propre aux rendez-vous personnels, pas à ceux d'un espace. */
   location: string;
+  /** Couleur choisie (`#RRGGBB`) ; `null` = « Par défaut ». Propre aux rendez-vous personnels. */
+  color: string | null;
   /** Répétition choisie ; `custom` n'est pas proposé à la création. */
   recurrence: Exclude<RecurrencePreset, "custom">;
 };
@@ -50,6 +52,7 @@ export function emptyForm(day: Date): EventFormValues {
     reminderMinutesBefore: null,
     notes: "",
     location: "",
+    color: null,
     recurrence: "none",
   };
 }
@@ -79,6 +82,7 @@ export function formFromEvent(event: CalendarEvent): EventFormValues {
     reminderMinutesBefore: event.reminderMinutesBefore,
     notes: event.notes ?? "",
     location: "",
+    color: null,
     recurrence: "none",
   };
 }

@@ -219,3 +219,23 @@ export const ASSISTANT_ACCENTS: readonly { value: string; label: string }[] = [
   { value: "#EA580C", label: "Orange" },
   { value: "#DB2777", label: "Rose" },
 ];
+
+/**
+ * Couleurs proposées pour un rendez-vous ou une liste (demande de Yann, 3 décembre :
+ * « comme Google Agenda »). Une palette fixe : chacune reste lisible en thème clair
+ * comme sombre, car l'aplat qu'on en tire est recalculé par thème (`buildPalette`).
+ * La base accepte n'importe quel `#RRGGBB` : la palette peut évoluer sans migration.
+ */
+export const LIST_COLORS = [
+  { hex: "#D93025", name: "Tomate" },
+  { hex: "#E8710A", name: "Mandarine" },
+  { hex: "#B8860B", name: "Moutarde" },
+  { hex: "#188038", name: "Basilic" },
+  { hex: "#0D9488", name: "Sarcelle" },
+  { hex: "#1A73E8", name: "Paon" },
+  { hex: "#3F51B5", name: "Myrtille" },
+  { hex: "#8E24AA", name: "Raisin" },
+  { hex: "#D81B60", name: "Flamant" },
+  { hex: "#795548", name: "Cacao" },
+  { hex: "#616161", name: "Graphite" },
+] as const;

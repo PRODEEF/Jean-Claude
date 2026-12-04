@@ -39,6 +39,7 @@ function list(over: Partial<TaskListWithTasks> = {}): TaskListWithTasks {
     conversationId: null,
     createdByAssistant: false,
     location: "Halles",
+    color: "#16A34A",
     createdAt: "2026-11-01T00:00:00.000Z",
     updatedAt: "2026-11-01T00:00:00.000Z",
     tasks: [],
@@ -47,7 +48,7 @@ function list(over: Partial<TaskListWithTasks> = {}): TaskListWithTasks {
 }
 
 describe("duplicateOfList", () => {
-  it("pose la copie au même endroit : jour, heure, dossier, rappel, notes et lieu", () => {
+  it("pose la copie au même endroit : jour, heure, dossier, rappel, notes, lieu et couleur", () => {
     const copy = duplicateOfList(list(), today).list;
 
     expect(copy).toMatchObject({
@@ -60,6 +61,7 @@ describe("duplicateOfList", () => {
       reminderMinutesBefore: 30,
       notes: "Marché",
       location: "Halles",
+      color: "#16A34A",
     });
   });
 

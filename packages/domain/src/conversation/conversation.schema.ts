@@ -1,5 +1,10 @@
 import { z } from "zod";
-import { cursorPaginationSchema, isoDateTimeSchema, labelSchema, uuidSchema } from "../shared/primitives";
+import {
+  cursorPaginationSchema,
+  isoDateTimeSchema,
+  labelSchema,
+  uuidSchema,
+} from "../shared/primitives";
 
 /**
  * Registre d'une conversation (A.10).

@@ -77,7 +77,8 @@ export function useListDragHandle(
 }
 
 /** Ce qu'on glisse vers un jour : une liste entière, ou une seule de ses tâches. */
-export type DayDrag = { kind: "list"; listId: string } | { kind: "task"; listId: string; taskId: string };
+export type DayDrag =
+  { kind: "list"; listId: string } | { kind: "task"; listId: string; taskId: string };
 
 function currentDrag(event: DragEvent): DayDrag | null {
   const types = event.dataTransfer?.types;
