@@ -1,12 +1,15 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
-import type {
-  CreateTask,
-  CreateTaskList,
-  ReplaceTasks,
-  SetOccurrence,
-  TaskListWithTasks,
-  UpdateTask,
-  UpdateTaskList,
+import {
+  listCachePatch,
+  withOccurrenceDone,
+  type CreateTask,
+  type CreateTaskList,
+  type ListOccurrence,
+  type ReplaceTasks,
+  type SetOccurrence,
+  type TaskListWithTasks,
+  type UpdateTask,
+  type UpdateTaskList,
 } from "@jc/domain";
 import { api } from "@/shared/lib/api";
 
@@ -153,10 +156,12 @@ export function useTaskActions() {
     mutationKey: OPTIMISTIC_KEY,
     mutationFn: (variables: { id: string; patch: UpdateTaskList }) =>
       api.tasks.updateList(variables.id, variables.patch),
-    onMutate: (variables) =>
-      showFirst((lists) =>
-        lists.map((list) => (list.id === variables.id ? withPatch(list, variables.patch) : list)),
-      ),
+    onMutate: (variables) => {
+      const patch = listCachePatch(variables.patch, new Date().toISOString());
+      return showFirst((lists) =>
+        lists.map((list) => (list.id === variables.id ? withPatch(list, patch) : list)),
+      );
+    },
     onError: (_error, _variables, context) => putBack(context),
     onSettled: refreshWhenLast,
   });
@@ -179,10 +184,28 @@ export function useTaskActions() {
   });
 
   // Une seule date d'une série : « cette date seulement », sans toucher à la série.
+  // Cocher une date de la série se voit tout de suite, comme pour une liste ordinaire : la
+  // case restait immobile jusqu'à la réponse du serveur (Yann, 4 décembre).
   const setOccurrence = useMutation({
     mutationFn: (variables: { id: string; input: SetOccurrence }) =>
       api.tasks.setOccurrence(variables.id, variables.input),
-    onSuccess: refresh,
+    onMutate: async ({ id, input }) => {
+      if (input.done === undefined) return undefined;
+      const key = ["taskLists", "occurrences"];
+      await queryClient.cancelQueries({ queryKey: key });
+      const before = queryClient.getQueriesData<ListOccurrence[]>({ queryKey: key });
+      const now = new Date().toISOString();
+      queryClient.setQueriesData<ListOccurrence[]>({ queryKey: key }, (occurrences) =>
+        occurrences
+          ? withOccurrenceDone(occurrences, id, input.occurrenceAt, input.done === true, now)
+          : occurrences,
+      );
+      return { before };
+    },
+    onError: (_error, _variables, context) => {
+      for (const [key, data] of context?.before ?? []) queryClient.setQueryData(key, data);
+    },
+    onSettled: refresh,
   });
 
   const addTask = useMutation({
