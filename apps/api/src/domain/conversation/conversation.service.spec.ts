@@ -488,6 +488,8 @@ function makeService(
   tasks: ITaskRepository = makeTaskRepository(),
   attachments: IAttachmentRepository = makeAttachmentRepository(),
   memories?: IMemoryRepository,
+  // Les tests existants éprouvent le rangement, mis de côté en production.
+  proposeFolders = true,
 ): ConversationService {
   return new ConversationService(
     repo,
@@ -499,6 +501,7 @@ function makeService(
     new TaskService(tasks, calendar, users),
     attachments,
     memories,
+    proposeFolders,
   );
 }
 
@@ -1792,6 +1795,68 @@ describe("ConversationService", () => {
       });
     }
 
+    describe("rangement mis de côté (Yann, 4 décembre)", () => {
+      it("n'expose pas l'outil de rangement et ne demande pas de proposer un dossier", async () => {
+        const repo = makeRepository();
+        const llm = makeLlm();
+
+        await drain(
+          makeService(
+            repo,
+            llm,
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            false,
+          ),
+          {
+            content: "Ajoute une tâche tous les jours à midi",
+            inputMode: "text",
+            attachmentIds: [],
+          },
+        );
+
+        const request = lastRequest(llm);
+        expect(request.tools?.map((tool) => tool.name)).not.toContain("suggest_folders");
+        expect(request.system).not.toContain("Elle n'est rangée dans aucun dossier");
+        expect(request.system).not.toContain("pour proposer où la ranger");
+      });
+
+      it("répond à /ranger par un texte fixe, sans appeler le modèle", async () => {
+        const repo = withLastUserMessage("/ranger Santé");
+        const llm = makeLlm();
+
+        await drain(
+          makeService(
+            repo,
+            llm,
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            false,
+          ),
+          { content: "/ranger Santé", inputMode: "text", attachmentIds: [] },
+        );
+
+        expect(llm.stream).not.toHaveBeenCalled();
+        const call = (repo.appendMessage as jest.Mock).mock.calls[1] as [
+          string,
+          string,
+          { content: string },
+          string,
+        ];
+        expect(call[2].content).toContain("Sans dossier");
+      });
+    });
+
     describe("commande /aide", () => {
       it("répond par un texte fixe sans appeler le modèle", async () => {
         const repo = withLastUserMessage("/aide");
@@ -1829,7 +1894,7 @@ describe("ConversationService", () => {
           { content: string },
           string,
         ];
-        expect(call[2].content).toContain("Commandes : /todo, /ranger, /planifier, /bug, /aide.");
+        expect(call[2].content).toContain("Commandes : /todo, /planifier, /bug, /aide.");
       });
     });
 

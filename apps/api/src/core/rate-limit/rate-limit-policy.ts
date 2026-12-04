@@ -26,8 +26,7 @@ export type RateLimitWindows = {
 export type RateLimitCounters = RateLimitWindows | null;
 
 export type RateLimitDecision =
-  | { allowed: true; next: RateLimitWindows }
-  | { allowed: false; retryAfterSeconds: number };
+  { allowed: true; next: RateLimitWindows } | { allowed: false; retryAfterSeconds: number };
 
 /**
  * Évalue puis met à jour les deux fenêtres.
