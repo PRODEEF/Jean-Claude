@@ -50,3 +50,4 @@ export * from "./task/row-selection";
 export * from "./conversation/conversation-tone";
 export * from "./task/list-cache";
 export * from "./task/series";
+export * from "./diagnostic/call-log";
