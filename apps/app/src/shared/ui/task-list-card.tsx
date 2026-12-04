@@ -185,17 +185,11 @@ export function TaskListCardHeader({
     };
   }, [revealOnHover, quietDefaults]);
 
+  // Le type, le dossier et la répétition ne se disent plus qu'en pictos (Yann,
+  // 4 décembre) : la ligne tient sur un seul rang, la date au bout. Les libellés
+  // restent là pour les lecteurs d'écran.
   const typeContent = (
-    <>
-      <Icon
-        as={shopping ? ShoppingBasket : ListChecks}
-        size={16}
-        className="text-muted-foreground"
-      />
-      <Text className="text-muted-foreground shrink text-xs" numberOfLines={1}>
-        {shopping ? "Liste d'achats" : "Liste de tâches"}
-      </Text>
-    </>
+    <Icon as={shopping ? ShoppingBasket : ListChecks} size={16} className="text-muted-foreground" />
   );
   const type = onTypePress ? (
     <Pressable
@@ -211,7 +205,13 @@ export function TaskListCardHeader({
       {typeContent}
     </Pressable>
   ) : (
-    <View className="flex-row items-center gap-2">{typeContent}</View>
+    <View
+      accessible
+      accessibilityLabel={shopping ? "Liste d'achats" : "Liste de tâches"}
+      className="flex-row items-center gap-2"
+    >
+      {typeContent}
+    </View>
   );
 
   const folder = (
@@ -226,9 +226,6 @@ export function TaskListCardHeader({
       )}
     >
       <Icon as={Folder} size={14} className="text-muted-foreground" />
-      <Text className="text-muted-foreground shrink text-xs" numberOfLines={1}>
-        {folderName ?? "Dossier"}
-      </Text>
     </Pressable>
   );
 
@@ -314,13 +311,23 @@ export function TaskListCardHeader({
           {quietFolder ? <View className={quietClass}>{folder}</View> : folder}
           {timeSlot}
         </View>
+        {/* La répétition reste visible au repos : c'est elle qui dit que la tâche revient. */}
+        {repeat ? (
+          <View
+            accessible
+            accessibilityLabel={repeat}
+            className={cn("shrink-0 px-1.5", compact ? "py-0.5" : "py-1")}
+          >
+            <Icon as={Repeat} size={14} className="text-muted-foreground" />
+          </View>
+        ) : null}
         {/* Pousse l'échéance à droite quand tout tient sur la ligne ; elle
             descend à gauche quand elle n'y tient plus. */}
         <View style={{ flexGrow: 1, flexBasis: 8 }} />
         <View className={cn(hidden)}>{dueSlot ?? dueButton}</View>
       </View>
       <View className="absolute right-0 top-0">{menu}</View>
-      {location || repeat ? (
+      {location ? (
         <View className="flex-row flex-wrap items-center gap-x-3 gap-y-0.5 pr-10 pt-0.5">
           {location ? (
             <View className="min-w-0 shrink flex-row items-center gap-1">
@@ -331,14 +338,6 @@ export function TaskListCardHeader({
                 accessibilityLabel={`Lieu : ${location}`}
               >
                 {location}
-              </Text>
-            </View>
-          ) : null}
-          {repeat ? (
-            <View className="flex-row items-center gap-1">
-              <Icon as={Repeat} size={13} className="text-muted-foreground" />
-              <Text className="text-muted-foreground text-xs" numberOfLines={1}>
-                {repeat}
               </Text>
             </View>
           ) : null}

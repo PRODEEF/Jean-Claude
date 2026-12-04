@@ -264,7 +264,11 @@ export const TodoView = forwardRef<
       {/* La carte à valider reste hors du défilement : la vue s'ouvre sur le jour visé, et
           une carte posée dans le défilement partait au-dessus, hors de l'écran, bouton
           « Valider » compris (Yann, 4 décembre : « rien dans la page calendrier »). */}
-      {above ? <View style={[columnStyle, { paddingTop: spacing.lg }]}>{above}</View> : null}
+      {above ? (
+        <View style={[columnStyle, { paddingTop: spacing.lg, paddingBottom: spacing.md }]}>
+          {above}
+        </View>
+      ) : null}
       <ScrollView
         ref={scroll}
         style={{ flex: 1 }}
