@@ -119,6 +119,10 @@ export type Palette = {
   background: string;
   surface: string;
   surfaceElevated: string;
+  /** Barre latérale ouverte. Plus claire que `rail` en thème clair, plus claire que le fond en thème sombre. */
+  sidebar: string;
+  /** Bande d'icônes à gauche de la barre latérale. */
+  rail: string;
   border: string;
   text: string;
   /**
@@ -160,12 +164,14 @@ export type Palette = {
 
 export const lightPalette: Palette = {
   background: "#FFFFFF",
-  surface: "#F7F7F8",
+  surface: "#F2F3F7",
   surfaceElevated: "#FFFFFF",
-  border: "#E4E4E7",
+  sidebar: "#F8F9FC",
+  rail: "#F2F3FA",
+  border: "#E5E8F0",
   text: "#18181B",
   textStrong: "#2C2C2B",
-  textMuted: "#71717A",
+  textMuted: "#646874",
   accent: "#107FEA",
   accentText: "#FFFFFF",
   accentSoft: "#E3E4FC",
@@ -179,10 +185,12 @@ export const lightPalette: Palette = {
 };
 
 export const darkPalette: Palette = {
-  background: "#0B0B0F",
-  surface: "#17171C",
-  surfaceElevated: "#1F1F26",
-  border: "#2A2A33",
+  background: "#191919",
+  surface: "#252525",
+  surfaceElevated: "#2B2B2B",
+  sidebar: "#262626",
+  rail: "#262626",
+  border: "#3B3B3B",
   text: "#FAFAFA",
   textStrong: "#FAFAFA",
   textMuted: "#A1A1AA",
