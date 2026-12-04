@@ -247,3 +247,15 @@ export const LIST_COLORS = [
   { hex: "#795548", name: "Cacao" },
   { hex: "#616161", name: "Graphite" },
 ] as const;
+
+/**
+ * Couleurs des pastilles de la barre latérale (demande de Yann, 4 décembre).
+ * Littérales, jamais dérivées de la couleur d'assistant : un signal doit
+ * se lire de la même façon quelle que soit la couleur choisie. Le rouge est
+ * gardé pour une vraie panne. Chacune tient 3:1 sur les fonds de la barre
+ * (contraste d'un élément graphique, testé).
+ */
+export const STATUS_COLORS = {
+  light: { action: "#2563EB", new: "#E5560A", done: "#12903C" },
+  dark: { action: "#60A5FA", new: "#FB923C", done: "#4ADE80" },
+} as const;

@@ -1,4 +1,4 @@
-import { ASSISTANT_ACCENTS, darkPalette, lightPalette } from "./tokens";
+import { ASSISTANT_ACCENTS, darkPalette, lightPalette, STATUS_COLORS } from "./tokens";
 import {
   buildPalette,
   contrastRatio,
@@ -68,5 +68,18 @@ describe("fonds de l'application", () => {
   it("garde le texte courant lisible sur la barre latérale, claire comme sombre", () => {
     expect(contrastRatio(lightPalette.text, lightPalette.sidebar)).toBeGreaterThanOrEqual(7);
     expect(contrastRatio(darkPalette.text, darkPalette.sidebar)).toBeGreaterThanOrEqual(7);
+  });
+});
+
+describe("pastilles d'état", () => {
+  it.each([
+    ["clair", lightPalette, STATUS_COLORS.light],
+    ["sombre", darkPalette, STATUS_COLORS.dark],
+  ])("se voient sur chaque fond de la barre (%s)", (_name, palette, colors) => {
+    for (const color of Object.values(colors)) {
+      for (const surface of [palette.background, palette.sidebar, palette.rail]) {
+        expect(contrastRatio(color, surface)).toBeGreaterThanOrEqual(3);
+      }
+    }
   });
 });
