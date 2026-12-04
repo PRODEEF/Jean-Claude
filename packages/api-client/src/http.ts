@@ -91,7 +91,11 @@ export class HttpClient {
     formData: FormData,
     init: { signal?: AbortSignal } = {},
   ): Promise<T> {
-    const response = await this.send(path, "application/json", { method: "POST", body: formData, ...init });
+    const response = await this.send(path, "application/json", {
+      method: "POST",
+      body: formData,
+      ...init,
+    });
 
     return parseJsonBody<T>(response);
   }
@@ -166,7 +170,8 @@ export class HttpClient {
     const headers: Record<string, string> = { Accept: accept };
     // `FormData` pose son propre `Content-Type` (avec la frontière multipart) :
     // un en-tête posé à la main ici la casserait.
-    if (body !== undefined && !(body instanceof FormData)) headers["Content-Type"] = "application/json";
+    if (body !== undefined && !(body instanceof FormData))
+      headers["Content-Type"] = "application/json";
     if (token) headers["Authorization"] = `Bearer ${token}`;
 
     const response = await (this.options.fetchImpl ?? fetch)(url.toString(), {

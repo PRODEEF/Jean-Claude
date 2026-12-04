@@ -21,7 +21,17 @@ import {
   type LucideIcon,
 } from "lucide-react-native";
 import { ApiError } from "@jc/api-client";
-import type { Conversation, Folder, FolderTreeNode, Group, TaskList } from "@jc/domain";
+import type {
+  Conversation,
+  Folder,
+  FolderTreeNode,
+  Group,
+  StatusTone,
+  TaskList,
+  TaskListWithTasks,
+} from "@jc/domain";
+import { conversationTone, strongestTone } from "@jc/domain";
+import { useTaskLists } from "@/shared/hooks/use-task-lists";
 import { api } from "@/shared/lib/api";
 import {
   ConversationContextMenu,
@@ -292,27 +302,26 @@ export function AppSidebar({
     ),
   ].sort((left, right) => right.at - left.at);
   const groupsUnavailable = groupQueries.some((query) => query.error);
-  const recentUnread = recent.reduce((sum, entry) => {
-    if (entry.kind === "personal") {
-      if (pathname === `/chat/${entry.conversation.id}`) return sum;
-      return sum + entry.conversation.unreadCount;
-    }
-    if (pathname === `/workspace/${entry.group.workspaceId}/group/${entry.group.id}`) return sum;
-    return sum + entry.group.unreadCount;
-  }, 0);
-  const foldersUnread = all.reduce((sum, conversation) => {
-    if (conversation.folderIds.length === 0) return sum;
-    if (pathname === `/chat/${conversation.id}`) return sum;
-    return sum + conversation.unreadCount;
-  }, 0);
-  const collaborationsUnread = groupQueries.reduce(
-    (sum, query) =>
-      sum +
-      (query.data ?? []).reduce((inner, group) => {
-        if (pathname === `/workspace/${group.workspaceId}/group/${group.id}`) return inner;
-        return inner + group.unreadCount;
-      }, 0),
-    0,
+  // Pastille d'état de chaque conversation : la conversation ouverte n'en porte pas, on la lit déjà.
+  const lists = useTaskLists().data ?? [];
+  const toneOfConversation = (conversation: Conversation): StatusTone | null =>
+    pathname === `/chat/${conversation.id}` ? null : conversationTone(conversation, lists);
+  const toneOfGroup = (group: Group): StatusTone | null =>
+    pathname === `/workspace/${group.workspaceId}/group/${group.id}` || group.unreadCount === 0
+      ? null
+      : "new";
+  const recentTone = strongestTone(
+    recent.map((entry) =>
+      entry.kind === "personal" ? toneOfConversation(entry.conversation) : toneOfGroup(entry.group),
+    ),
+  );
+  const foldersTone = strongestTone(
+    all.map((conversation) =>
+      conversation.folderIds.length === 0 ? null : toneOfConversation(conversation),
+    ),
+  );
+  const collaborationsTone = strongestTone(
+    groupQueries.flatMap((query) => (query.data ?? []).map(toneOfGroup)),
   );
 
   return (
@@ -368,7 +377,7 @@ export function AppSidebar({
           <RailButton
             icon={FolderIcon}
             label="Mes dossiers"
-            badge={foldersUnread}
+            tone={foldersTone}
             onPress={() => {
               if (!foldersOpen) toggleFolders();
               onExpand?.();
@@ -377,7 +386,7 @@ export function AppSidebar({
           <RailButton
             icon={Users}
             label="Mes collaborations"
-            badge={collaborationsUnread}
+            tone={collaborationsTone}
             onPress={() => {
               if (!collaborationsOpen) toggleCollaborations();
               onExpand?.();
@@ -398,7 +407,7 @@ export function AppSidebar({
           <RailButton
             icon={MessagesSquare}
             label="Récent"
-            badge={recentUnread}
+            tone={recentTone}
             onPress={() => {
               if (!conversationsOpen) toggleConversations();
               onExpand?.();
@@ -474,7 +483,7 @@ export function AppSidebar({
                   </Button>
                   {pendingInvitations > 0 ? (
                     <View className="pointer-events-none absolute -right-0.5 -top-0.5">
-                      <UnreadBadge count={pendingInvitations} />
+                      <UnreadBadge count={pendingInvitations} tone="action" />
                     </View>
                   ) : null}
                 </View>
@@ -557,7 +566,8 @@ export function AppSidebar({
               <SectionLabel
                 action={{ label: "Créer un dossier", onPress: createRootFolder }}
                 collapse={{ open: foldersOpen, onToggle: toggleFolders }}
-                unread={foldersUnread}
+                unread={0}
+                tone={foldersTone}
               >
                 Mes dossiers
               </SectionLabel>
@@ -624,7 +634,8 @@ export function AppSidebar({
                 onPress: () => setCreatingWorkspace(true),
               }}
               collapse={{ open: collaborationsOpen, onToggle: toggleCollaborations }}
-              unread={collaborationsUnread}
+              unread={0}
+              tone={collaborationsTone}
             >
               Mes collaborations
             </SectionLabel>
@@ -655,7 +666,8 @@ export function AppSidebar({
             et depuis cette vue chronologique (§5.2, A.1). */}
             <SectionLabel
               collapse={{ open: conversationsOpen, onToggle: toggleConversations }}
-              unread={recentUnread}
+              unread={0}
+              tone={recentTone}
             >
               Récents
             </SectionLabel>
@@ -943,6 +955,7 @@ function RailButton({
   onPress,
   active = false,
   badge = 0,
+  tone,
   symbol,
 }: {
   icon?: LucideIcon;
@@ -950,6 +963,8 @@ function RailButton({
   onPress: () => void;
   active?: boolean;
   badge?: number;
+  /** Pastille d'état déjà calculée : l'emporte sur `badge`. */
+  tone?: StatusTone | null;
   /** Symbole composé (icône + pastille), quand une icône seule ne suffit pas. */
   symbol?: ReactNode;
 }) {
@@ -965,9 +980,9 @@ function RailButton({
       >
         {symbol ?? (icon ? <Icon as={icon} size={20} className="text-foreground" /> : null)}
       </Button>
-      {badge > 0 ? (
-        <View className="pointer-events-none absolute -right-0.5 -top-0.5">
-          <UnreadBadge count={badge} />
+      {(tone !== undefined ? tone !== null : badge > 0) ? (
+        <View className="pointer-events-none absolute right-0 top-0">
+          <UnreadBadge count={badge} {...(tone !== undefined ? { tone } : {})} />
         </View>
       ) : null}
     </View>
@@ -1027,23 +1042,27 @@ function cx(base: string, active: boolean): string {
  * escamoter. `depth` (1 pour un dossier racine) sert à savoir si le dossier
  * peut encore accueillir un sous-dossier.
  */
-/** Non-lus du dossier et de ses sous-dossiers, sans compter deux fois la même conversation. */
-function unreadInFolder(group: SidebarGroup, pathname: string): number {
+/** La pastille la plus pressante du dossier et de ses sous-dossiers, sans compter deux fois la même conversation. */
+function toneInFolder(
+  group: SidebarGroup,
+  pathname: string,
+  lists: readonly TaskListWithTasks[],
+): StatusTone | null {
   const seen = new Set<string>();
+  const tones: (StatusTone | null)[] = [];
 
-  const walk = (current: SidebarGroup): number => {
-    let sum = 0;
+  const walk = (current: SidebarGroup) => {
     for (const conversation of current.conversations) {
       if (seen.has(conversation.id)) continue;
       seen.add(conversation.id);
       if (pathname === `/chat/${conversation.id}`) continue;
-      sum += conversation.unreadCount;
+      tones.push(conversationTone(conversation, lists));
     }
-    for (const child of current.children) sum += walk(child);
-    return sum;
+    for (const child of current.children) walk(child);
   };
 
-  return walk(group);
+  walk(group);
+  return strongestTone(tones);
 }
 
 function FolderGroup({
@@ -1078,6 +1097,7 @@ function FolderGroup({
   /** Dossier lâché sur celui-ci : `(cible, déplacé)`. */
   onDropFolder: (targetId: string, movedId: string) => void;
 }) {
+  const lists = useTaskLists().data ?? [];
   // Un dossier est « courant » quand la conversation ouverte est chez lui ou
   // chez l'un de ses descendants : c'est la seule sélection qu'un dossier
   // puisse avoir, n'étant pas lui-même une destination.
@@ -1157,7 +1177,9 @@ function FolderGroup({
             </Button>
           </CollapsibleTrigger>
 
-          {open || drafting ? null : <UnreadBadge count={unreadInFolder(group, pathname)} />}
+          {open || drafting ? null : (
+            <UnreadBadge count={0} tone={toneInFolder(group, pathname, lists)} />
+          )}
           <RowMenuButton
             label={`Actions pour ${group.folder.name}`}
             onOpen={(x, y) => onMenu({ folder: group.folder, depth, x, y })}
@@ -1361,6 +1383,8 @@ function ConversationRow({
   // La conversation ouverte est marquée lue : ni pastille, ni gras, le temps
   // que l'écran s'en charge.
   const unread = active ? 0 : conversation.unreadCount;
+  const lists = useTaskLists().data ?? [];
+  const tone = active ? null : conversationTone(conversation, lists);
   const dragRef = useConversationDragSource(draggable ? conversation.id : null);
 
   return (
@@ -1391,10 +1415,7 @@ function ConversationRow({
         </Text>
       </Button>
 
-      <UnreadBadge
-        count={unread}
-        pendingQuestion={active ? false : conversation.hasPendingQuestion}
-      />
+      <UnreadBadge count={0} tone={tone} />
 
       <RowMenuButton
         label={`Actions pour ${conversation.title}`}
