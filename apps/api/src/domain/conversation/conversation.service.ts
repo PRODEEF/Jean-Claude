@@ -225,6 +225,25 @@ const APPLIED_DIRECTLY = new Set([
 ]);
 
 /**
+ * L'assistant propose-t-il de ranger les conversations dans des dossiers ?
+ *
+ * **Mis de côté le 4 décembre (Yann).** Une demande de tâche récurrente avait reçu
+ * une proposition de dossier à la place de la tâche ; refusée, elle laissait la
+ * conversation sans carte à valider alors que l'assistant en annonçait une.
+ * Le rangement revient à la décision de l'utilisateur, hors du fil : une
+ * conversation, une tâche ou une liste reste « Sans dossier » tant qu'il ne l'a pas
+ * rangée lui-même (§13.4.1 : on ne demande pas « dans quel dossier ? » à la saisie).
+ * Remettre à `true` rétablit l'outil `suggest_folders` et sa consigne, intacts.
+ */
+const FOLDER_SUGGESTIONS_ENABLED = false;
+
+/** Réponse fixe de /ranger tant que le rangement par l'assistant est mis de côté. */
+const RANGER_PAUSED_MESSAGE =
+  "Je ne range plus les conversations dans des dossiers pour l'instant : elles restent « Sans dossier », " +
+  "et tu peux les ranger toi-même depuis la barre latérale. Pour une tâche ou un rendez-vous, " +
+  "dis-le-moi simplement : il apparaîtra dans ton calendrier.";
+
+/**
  * Réponse fixe de la commande /aide : un texte figé plutôt qu'un tour de
  * modèle, pour qu'elle ne varie jamais ni n'invente une fonctionnalité
  * absente — la fiabilité prime ici sur la personnalisation (Cible 2, §0.2).
@@ -232,12 +251,11 @@ const APPLIED_DIRECTLY = new Set([
 const AIDE_MESSAGE = [
   "Voici comment m'utiliser :",
   "",
-  "- Dis-moi ce qui est important cette semaine, je te le rappelle et je t'aide à ranger tes conversations en dossiers.",
+  "- Dis-moi ce qui est important cette semaine, je te le rappelle.",
   "- Décris une liste dans une conversation, je te propose de la créer — ou tape /todo <titre> [échéance] pour aller plus vite.",
-  "- Je te propose un rangement pour chaque conversation ; corrige-le à tout moment avec /ranger, une même conversation peut appartenir à plusieurs dossiers.",
   "- Décris-moi un problème technique depuis ce canal, je transmets un rapport — ou tape /bug <description> pour aller plus vite.",
   "",
-  "Commandes : /todo, /ranger, /planifier, /bug, /aide.",
+  "Commandes : /todo, /planifier, /bug, /aide.",
 ].join("\n");
 
 /**
@@ -335,6 +353,8 @@ export class ConversationService {
     private readonly attachments: IAttachmentRepository,
     /** Absent (tests), la mémoire détaillée n'entre pas dans la consigne. */
     private readonly memories?: IMemoryRepository,
+    /** Les tests du rangement le rétablissent ; en production, c'est `FOLDER_SUGGESTIONS_ENABLED`. */
+    private readonly proposeFolders: boolean = FOLDER_SUGGESTIONS_ENABLED,
   ) {}
 
   list(
@@ -821,7 +841,12 @@ export class ConversationService {
       lastMessage && lastMessage.role === "user" ? parseSlashCommand(lastMessage.content) : null;
 
     if (command?.name === "aide") {
-      yield* this.answerAideCommand(conversationId, userId, accessToken);
+      yield* this.answerFixedMessage(AIDE_MESSAGE, conversationId, userId, accessToken);
+      return;
+    }
+    // Sans l'outil de rangement, la commande n'aurait rien à appeler : on le dit.
+    if (command?.name === "ranger" && !this.proposeFolders) {
+      yield* this.answerFixedMessage(RANGER_PAUSED_MESSAGE, conversationId, userId, accessToken);
       return;
     }
 
@@ -1125,22 +1150,23 @@ export class ConversationService {
   }
 
   /**
-   * Répond à la commande /aide sans appeler le modèle : un texte fixe plutôt
-   * qu'un tour de dialogue, pour qu'il ne varie jamais ni n'invente une
+   * Répond à une commande (/aide, /ranger) sans appeler le modèle : un texte fixe
+   * plutôt qu'un tour de dialogue, pour qu'il ne varie jamais ni n'invente une
    * fonctionnalité absente.
    */
-  private async *answerAideCommand(
+  private async *answerFixedMessage(
+    message: string,
     conversationId: string,
     userId: string,
     accessToken: string,
   ): AsyncGenerator<MessageStreamEvent> {
-    yield { type: "text", text: AIDE_MESSAGE };
+    yield { type: "text", text: message };
 
     const assistantMessage = await this.conversations.appendMessage(
       conversationId,
       userId,
       {
-        content: AIDE_MESSAGE,
+        content: message,
         inputMode: "text",
         role: "assistant",
         attachmentIds: [],
@@ -1393,7 +1419,7 @@ export class ConversationService {
     // Autorisé tant que la capacité reste active — classé ou non : une
     // conversation déjà rangée doit pouvoir être reclassée sur demande
     // explicite (§12.1), pas seulement lors de son premier rangement.
-    const mayFile = scope.folderOrganization;
+    const mayFile = this.proposeFolders && scope.folderOrganization;
 
     const [decided, tree, lists, organization] = await Promise.all([
       this.suggestions.listForConversation(conversation.id, accessToken),

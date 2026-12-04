@@ -1,13 +1,7 @@
 import { ImapFlow } from "imapflow";
 import { simpleParser, type AddressObject } from "mailparser";
 import nodemailer from "nodemailer";
-import type {
-  MailFolder,
-  MailMessage,
-  MailMessageSummary,
-  MovedMail,
-  SendMail,
-} from "@jc/domain";
+import type { MailFolder, MailMessage, MailMessageSummary, MovedMail, SendMail } from "@jc/domain";
 import { logger } from "../logger.js";
 import {
   ARCHIVE_NAMES,
