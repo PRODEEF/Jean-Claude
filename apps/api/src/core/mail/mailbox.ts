@@ -54,13 +54,26 @@ export type MailboxListOptions = {
 export interface IMailbox {
   /** Lève si l'adresse ou le mot de passe sont refusés, ou si le serveur est injoignable. */
   verify(credentials: MailboxCredentials): Promise<void>;
-  listFolders(credentials: MailboxCredentials): Promise<MailFolder[]>;
-  /** Les messages les plus récents d'abord. */
+  /**
+   * `counts: false` rend les dossiers sans leurs non lus : une seule commande, là où les
+   * compteurs en demandent une par dossier.
+   */
+  listFolders(credentials: MailboxCredentials, options: { counts: boolean }): Promise<MailFolder[]>;
+  /**
+   * Les messages les plus récents d'abord, en-têtes seulement : `preview` reste vide, il se
+   * demande à part (`previews`) une fois la liste affichée.
+   */
   listMessages(
     credentials: MailboxCredentials,
     folder: string,
     options: MailboxListOptions,
   ): Promise<MailboxSummary[]>;
+  /** Le début lisible des mails demandés, par numéro ; vide pour un mail illisible ou disparu. */
+  previews(
+    credentials: MailboxCredentials,
+    folder: string,
+    uids: number[],
+  ): Promise<Record<string, string>>;
   /** `null` quand le message n'existe plus. */
   readMessage(
     credentials: MailboxCredentials,
@@ -181,13 +194,13 @@ export const mailbox: IMailbox = {
     await client.logout();
   },
 
-  async listFolders(credentials) {
+  async listFolders(credentials, options) {
     const client = connect(credentials);
     await client.connect();
     try {
       // Les non lus de chaque dossier : imapflow les demande dossier par dossier
-      // quand le serveur ne sait pas les donner d'un coup.
-      const folders = await client.list({ statusQuery: { unseen: true } });
+      // quand le serveur ne sait pas les donner d'un coup. Sans eux, une seule commande.
+      const folders = await client.list(options.counts ? { statusQuery: { unseen: true } } : {});
       return presentFolders(
         folders.map((entry) => ({
           path: entry.path,
@@ -240,13 +253,7 @@ export const mailbox: IMailbox = {
       }
 
       const messages: MailboxSummary[] = [];
-      const query = {
-        uid: true,
-        envelope: true,
-        flags: true,
-        bodyStructure: true,
-        source: { start: 0, maxLength: PREVIEW_BYTES },
-      };
+      const query = { uid: true, envelope: true, flags: true, bodyStructure: true };
       for await (const message of client.fetch(range, query, byUid ? { uid: true } : {})) {
         messages.push({
           uid: message.uid,
@@ -255,11 +262,22 @@ export const mailbox: IMailbox = {
           date: message.envelope?.date ? new Date(message.envelope.date).toISOString() : null,
           seen: message.flags?.has("\\Seen") ?? false,
           flagged: message.flags?.has("\\Flagged") ?? false,
-          preview: await previewFrom(message.source),
+          preview: "",
           hasAttachments: hasAttachments(message.bodyStructure as BodyNode | undefined),
         });
       }
       return messages.sort((a, b) => b.uid - a.uid);
+    });
+  },
+
+  async previews(credentials, folder, uids) {
+    return withFolder(credentials, folder, async (client) => {
+      const previews: Record<string, string> = {};
+      const query = { uid: true, source: { start: 0, maxLength: PREVIEW_BYTES } };
+      for await (const message of client.fetch(uids.join(","), query, { uid: true })) {
+        previews[String(message.uid)] = await previewFrom(message.source);
+      }
+      return previews;
     });
   },
 
