@@ -756,47 +756,57 @@ function ListPane({
             accessibilityLabel="Chercher dans la liste"
           />
         ) : null}
-        <SegmentedControl
-          options={[
-            { value: "all", label: "Tous" },
-            { value: "unseen", label: "Non lus" },
-          ]}
-          value={unseenOnly ? "unseen" : "all"}
-          onChange={(value) => onUnseenOnly(value === "unseen")}
-        />
+        {/* La sélection se range sur la même ligne que « Tous / Non lus » : une ligne de
+            plus décalait la liste d'un cran à chaque sélection (Yann, 4 décembre). */}
+        <View className="flex-row items-center justify-between gap-2">
+          <View className="shrink-0">
+            <SegmentedControl
+              options={[
+                { value: "all", label: "Tous" },
+                { value: "unseen", label: "Non lus" },
+              ]}
+              value={unseenOnly ? "unseen" : "all"}
+              onChange={(value) => onUnseenOnly(value === "unseen")}
+            />
+          </View>
+          {picked.length > 1 ? (
+            <View className="min-w-0 shrink flex-row items-center gap-1">
+              <Text
+                className="text-muted-foreground min-w-0 shrink text-sm"
+                numberOfLines={1}
+                accessibilityLiveRegion="polite"
+              >
+                {`${picked.length} sélectionnés`}
+              </Text>
+              {onDeletePicked ? (
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  onPress={onDeletePicked}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Supprimer les ${picked.length} mails sélectionnés`}
+                >
+                  <Icon as={Trash2} className="size-4" />
+                </Button>
+              ) : null}
+              <Button
+                variant="ghost"
+                size="icon"
+                onPress={onClearPicked}
+                accessibilityRole="button"
+                accessibilityLabel="Tout désélectionner"
+              >
+                <Icon as={X} className="size-4" />
+              </Button>
+            </View>
+          ) : null}
+        </View>
       </View>
 
       {unreachable.length > 0 ? (
         <Text className="text-destructive px-3 py-2 text-xs">
           {`Boîte injoignable : ${unreachable.join(", ")}.`}
         </Text>
-      ) : null}
-
-      {picked.length > 1 ? (
-        <View className="border-border bg-muted/40 flex-row items-center gap-2 border-b px-3 py-1">
-          <Text className="flex-1 text-sm">{`${picked.length} mails sélectionnés`}</Text>
-          {onDeletePicked ? (
-            <Button
-              variant="ghost"
-              size="sm"
-              onPress={onDeletePicked}
-              accessibilityRole="button"
-              accessibilityLabel={`Supprimer les ${picked.length} mails sélectionnés`}
-            >
-              <Icon as={Trash2} className="size-4" />
-              <Text>Supprimer</Text>
-            </Button>
-          ) : null}
-          <Button
-            variant="ghost"
-            size="sm"
-            onPress={onClearPicked}
-            accessibilityRole="button"
-            accessibilityLabel="Tout désélectionner"
-          >
-            <Icon as={X} className="size-4" />
-          </Button>
-        </View>
       ) : null}
 
       <ScrollView className="flex-1">
