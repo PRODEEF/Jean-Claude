@@ -311,14 +311,19 @@ export function projectOccurrences(
   return lists.flatMap((list) => {
     if (list.rrule === null) return [list];
 
-    return (byList.get(list.id) ?? []).map((occurrence) => ({
-      ...list,
-      dueAt: occurrence.startsAt,
-      dueAllDay: occurrence.allDay,
-      endsAt: occurrence.endsAt,
-      doneAt: occurrence.doneAt,
-      occurrenceAt: occurrence.occurrenceAt,
-    }));
+    return (byList.get(list.id) ?? []).map((occurrence) => {
+      // Les tâches sont celles de la série, les cases sont celles de cette date.
+      const done = new Set(occurrence.doneTaskIds);
+      return {
+        ...list,
+        tasks: list.tasks.map((task) => ({ ...task, done: done.has(task.id) })),
+        dueAt: occurrence.startsAt,
+        dueAllDay: occurrence.allDay,
+        endsAt: occurrence.endsAt,
+        doneAt: occurrence.doneAt,
+        occurrenceAt: occurrence.occurrenceAt,
+      };
+    });
   });
 }
 

@@ -1,4 +1,4 @@
-import { atOccurrence, isSeriesOccurrence } from "./series";
+import { atOccurrence, doneIdsAfter, isSeriesOccurrence } from "./series";
 
 describe("isSeriesOccurrence", () => {
   it("reconnaît une date d'une série qui se répète", () => {
@@ -22,6 +22,7 @@ describe("atOccurrence", () => {
     rrule: "FREQ=WEEKLY",
     dueAt: "2026-12-01T09:00:00.000Z",
     dueAllDay: false,
+    tasks: [{ id: "t1", done: true }],
   };
 
   it("rend à la liste enregistrée la date et l'heure de l'entrée cliquée", () => {
@@ -30,16 +31,42 @@ describe("atOccurrence", () => {
       dueAt: "2026-12-08T09:00:00.000Z",
       dueAllDay: false,
       occurrenceAt: "2026-12-08T09:00:00.000Z",
+      tasks: [{ id: "t1", done: false }],
     };
     expect(atOccurrence(saved, shown)).toEqual({
       ...saved,
+      tasks: [{ id: "t1", done: false }],
       dueAt: "2026-12-08T09:00:00.000Z",
       occurrenceAt: "2026-12-08T09:00:00.000Z",
     });
   });
 
   it("laisse intacte une liste qui n'est pas une date de série", () => {
-    const shown = { rrule: null, dueAt: saved.dueAt, dueAllDay: false };
+    const shown = { rrule: null, dueAt: saved.dueAt, dueAllDay: false, tasks: saved.tasks };
     expect(atOccurrence(saved, shown)).toBe(saved);
+  });
+});
+
+describe("doneIdsAfter", () => {
+  const tasks = [
+    { id: "a", done: true },
+    { id: "b", done: false },
+    { id: "c", done: false },
+  ];
+
+  it("ajoute la case cochée à celles qui l'étaient déjà", () => {
+    expect(doneIdsAfter(tasks, ["b"], true)).toEqual(["a", "b"]);
+  });
+
+  it("retire la case décochée sans toucher aux autres", () => {
+    expect(doneIdsAfter(tasks, ["a"], false)).toEqual([]);
+  });
+
+  it("coche toute la liste d'un geste", () => {
+    expect(doneIdsAfter(tasks, ["a", "b", "c"], true)).toEqual(["a", "b", "c"]);
+  });
+
+  it("ne garde rien pour une liste sans tâche", () => {
+    expect(doneIdsAfter([], ["x"], true)).toEqual([]);
   });
 });

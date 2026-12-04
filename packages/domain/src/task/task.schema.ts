@@ -230,6 +230,12 @@ export const listOccurrenceSchema = z.object({
   endsAt: isoDateTimeSchema.nullable(),
   allDay: z.boolean(),
   doneAt: isoDateTimeSchema.nullable(),
+  /**
+   * Les sous-tâches cochées à CETTE date (série seulement). Les tâches sont celles de la
+   * série, mais chaque date a ses propres cases : cocher celle du lundi ne coche pas le
+   * lundi suivant.
+   */
+  doneTaskIds: z.array(uuidSchema),
 });
 
 export type ListOccurrence = z.infer<typeof listOccurrenceSchema>;
@@ -243,6 +249,8 @@ export const setOccurrenceSchema = z.object({
   done: z.boolean().optional(),
   movedTo: isoDateTimeSchema.nullable().optional(),
   cancelled: z.boolean().optional(),
+  /** Les sous-tâches cochées à cette date, en entier : la liste remplace celle d'avant. */
+  doneTaskIds: z.array(uuidSchema).max(500).optional(),
 });
 
 export type SetOccurrence = z.infer<typeof setOccurrenceSchema>;

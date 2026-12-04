@@ -30,3 +30,20 @@ export function withOccurrenceDone(
       : occurrence,
   );
 }
+
+/**
+ * Les occurrences d'une série, les sous-tâches cochées d'une seule date remplacées : les
+ * autres dates ne bougent pas. Le tableau d'origine n'est pas modifié.
+ */
+export function withOccurrenceDoneTasks(
+  occurrences: readonly ListOccurrence[],
+  listId: string,
+  occurrenceAt: string,
+  doneTaskIds: readonly string[],
+): ListOccurrence[] {
+  return occurrences.map((occurrence) =>
+    occurrence.listId === listId && occurrence.occurrenceAt === occurrenceAt
+      ? { ...occurrence, doneTaskIds: [...doneTaskIds] }
+      : occurrence,
+  );
+}

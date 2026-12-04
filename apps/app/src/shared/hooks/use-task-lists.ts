@@ -1,7 +1,10 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import {
+  doneIdsAfter,
+  isSeriesOccurrence,
   listCachePatch,
   withOccurrenceDone,
+  withOccurrenceDoneTasks,
   type CreateTask,
   type CreateTaskList,
   type ListOccurrence,
@@ -190,16 +193,22 @@ export function useTaskActions() {
     mutationFn: (variables: { id: string; input: SetOccurrence }) =>
       api.tasks.setOccurrence(variables.id, variables.input),
     onMutate: async ({ id, input }) => {
-      if (input.done === undefined) return undefined;
+      if (input.done === undefined && input.doneTaskIds === undefined) return undefined;
       const key = ["taskLists", "occurrences"];
       await queryClient.cancelQueries({ queryKey: key });
       const before = queryClient.getQueriesData<ListOccurrence[]>({ queryKey: key });
       const now = new Date().toISOString();
-      queryClient.setQueriesData<ListOccurrence[]>({ queryKey: key }, (occurrences) =>
-        occurrences
-          ? withOccurrenceDone(occurrences, id, input.occurrenceAt, input.done === true, now)
-          : occurrences,
-      );
+      queryClient.setQueriesData<ListOccurrence[]>({ queryKey: key }, (occurrences) => {
+        if (!occurrences) return occurrences;
+        const { occurrenceAt, doneTaskIds } = input;
+        const withDone =
+          input.done === undefined
+            ? occurrences
+            : withOccurrenceDone(occurrences, id, occurrenceAt, input.done, now);
+        return doneTaskIds === undefined
+          ? withDone
+          : withOccurrenceDoneTasks(withDone, id, occurrenceAt, doneTaskIds);
+      });
       return { before };
     },
     onError: (_error, _variables, context) => {
@@ -241,6 +250,36 @@ export function useTaskActions() {
     onSuccess: refresh,
   });
 
+  /**
+   * Coche ou décoche des tâches d'une liste. Sur une date d'une série, les cases sont celles
+   * de cette date seule (sinon cocher le lundi cochait aussi le lundi suivant, Yann, 4
+   * décembre) : on écrit alors la liste entière des cases cochées de la date. Ailleurs, la
+   * tâche elle-même.
+   */
+  const setTasksDone = (
+    list: TaskListWithTasks,
+    taskIds: readonly string[],
+    done: boolean,
+    options?: { onError?: () => void },
+  ) => {
+    if (isSeriesOccurrence(list)) {
+      setOccurrence.mutate(
+        {
+          id: list.id,
+          input: {
+            occurrenceAt: list.occurrenceAt,
+            doneTaskIds: doneIdsAfter(list.tasks, taskIds, done),
+          },
+        },
+        options,
+      );
+      return;
+    }
+    for (const taskId of taskIds) {
+      updateTask.mutate({ listId: list.id, taskId, patch: { done } }, options);
+    }
+  };
+
   return {
     createList,
     updateList,
@@ -249,6 +288,7 @@ export function useTaskActions() {
     setOccurrence,
     addTask,
     updateTask,
+    setTasksDone,
     removeTask,
   };
 }

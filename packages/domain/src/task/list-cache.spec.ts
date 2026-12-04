@@ -1,5 +1,5 @@
 import type { ListOccurrence } from "./task.schema";
-import { listCachePatch, withOccurrenceDone } from "./list-cache";
+import { listCachePatch, withOccurrenceDone, withOccurrenceDoneTasks } from "./list-cache";
 
 const NOW = "2026-12-04T15:00:00.000Z";
 
@@ -25,6 +25,7 @@ describe("withOccurrenceDone", () => {
     endsAt: null,
     allDay: false,
     doneAt: null,
+    doneTaskIds: [],
   });
   const series = [occurrence("2026-12-04T11:00:00.000Z"), occurrence("2026-12-05T11:00:00.000Z")];
 
@@ -46,5 +47,30 @@ describe("withOccurrenceDone", () => {
     withOccurrenceDone(series, "l1", "2026-12-04T11:00:00.000Z", true, NOW);
 
     expect(series[0]?.doneAt).toBeNull();
+  });
+});
+
+describe("withOccurrenceDoneTasks", () => {
+  const occurrence = (occurrenceAt: string): ListOccurrence => ({
+    listId: "l1",
+    occurrenceAt,
+    startsAt: occurrenceAt,
+    endsAt: null,
+    allDay: false,
+    doneAt: null,
+    doneTaskIds: [],
+  });
+  const series = [occurrence("2026-12-07T09:00:00.000Z"), occurrence("2026-12-14T09:00:00.000Z")];
+
+  it("ne coche les sous-tâches que de la date visée", () => {
+    const next = withOccurrenceDoneTasks(series, "l1", "2026-12-07T09:00:00.000Z", ["t1"]);
+
+    expect(next.map((item) => item.doneTaskIds)).toEqual([["t1"], []]);
+  });
+
+  it("ne modifie pas le tableau d'origine", () => {
+    withOccurrenceDoneTasks(series, "l1", "2026-12-07T09:00:00.000Z", ["t1"]);
+
+    expect(series[0]?.doneTaskIds).toEqual([]);
   });
 });

@@ -52,6 +52,7 @@ describe("listOccurrencesInRange", () => {
           endsAt: "2026-03-10T19:00:00.000Z",
           allDay: false,
           doneAt: null,
+          doneTaskIds: [],
         },
       ]);
     });

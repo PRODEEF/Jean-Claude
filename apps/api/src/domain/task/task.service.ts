@@ -191,6 +191,7 @@ export class TaskService {
               : null,
         movedTo: input.movedTo !== undefined ? input.movedTo : (current?.movedTo ?? null),
         cancelled: input.cancelled ?? current?.cancelled ?? false,
+        doneTaskIds: input.doneTaskIds ?? current?.doneTaskIds ?? [],
       },
       accessToken,
     );

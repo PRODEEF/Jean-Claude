@@ -99,7 +99,7 @@ export const TaskListEditor = memo(function TaskListEditor({
   addPlaceholder,
 }: TaskListEditorProps) {
   const { palette } = useTheme();
-  const { updateTask } = useTaskActions();
+  const { setTasksDone } = useTaskActions();
   const replaceTasks = useReplaceTasks(list.id);
 
   const [rows, setRows] = useState<Row[]>(() => seed(list, visibleTaskIds));
@@ -423,15 +423,12 @@ export const TaskListEditor = memo(function TaskListEditor({
     const done = !row.done;
     setRows((now) => withDone(now, toggled, done));
 
-    updateTask.mutate(
-      { listId: list.id, taskId: id, patch: { done } },
-      {
-        // Sans ce retour en arrière, une case cochée dont l'enregistrement
-        // échoue le reste à l'écran : le rechargement ne la corrigerait pas
-        // non plus, l'éditeur ayant déjà pris sa nouvelle valeur pour acquise.
-        onError: () => setRows((now) => withDone(now, toggled, !done)),
-      },
-    );
+    setTasksDone(list, [id], done, {
+      // Sans ce retour en arrière, une case cochée dont l'enregistrement
+      // échoue le reste à l'écran : le rechargement ne la corrigerait pas
+      // non plus, l'éditeur ayant déjà pris sa nouvelle valeur pour acquise.
+      onError: () => setRows((now) => withDone(now, toggled, !done)),
+    });
   };
 
   const showInsert = (index: number | null) => {
