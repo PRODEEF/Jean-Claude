@@ -15,6 +15,8 @@ const LIST_MIME = "application/x-jean-claude-list";
  * pendant le survol, le navigateur ne livrant la charge qu'au dépôt.
  */
 let activeListId: string | null = null;
+/** Date de la série qu'on tient, quand la liste se répète : le dépôt s'en sert pour ne déplacer qu'elle. */
+let activeOccurrenceAt: string | undefined;
 
 /**
  * Poignée de la liste : seule elle est déplaçable. La carte entière l'étant,
@@ -27,6 +29,7 @@ let activeListId: string | null = null;
 export function useListDragHandle(
   listId: string,
   enabled: boolean,
+  occurrenceAt?: string,
 ): { cardRef: RefObject<View | null>; gripRef: RefObject<View | null> } {
   const cardRef = useRef<View | null>(null);
   const gripRef = useRef<View | null>(null);
@@ -48,6 +51,7 @@ export function useListDragHandle(
       const rect = card.getBoundingClientRect();
       event.dataTransfer.setDragImage(card, event.clientX - rect.left, event.clientY - rect.top);
       activeListId = listId;
+      activeOccurrenceAt = occurrenceAt;
       // Opacité posée sur le nœud, pas via un état : un rendu au milieu du
       // geste remplacerait le nœud et le navigateur annulerait le dépôt.
       card.style.opacity = "0.5";
@@ -71,18 +75,25 @@ export function useListDragHandle(
       grip.removeEventListener("dragend", end);
       if (activeListId === listId) activeListId = null;
     };
-  }, [enabled, listId]);
+  }, [enabled, listId, occurrenceAt]);
 
   return { cardRef, gripRef };
 }
 
 /** Ce qu'on glisse vers un jour : une liste entière, ou une seule de ses tâches. */
 export type DayDrag =
-  { kind: "list"; listId: string } | { kind: "task"; listId: string; taskId: string };
+  | { kind: "list"; listId: string; occurrenceAt?: string }
+  | { kind: "task"; listId: string; taskId: string };
 
 function currentDrag(event: DragEvent): DayDrag | null {
   const types = event.dataTransfer?.types;
-  if (activeListId && types?.includes(LIST_MIME)) return { kind: "list", listId: activeListId };
+  if (activeListId && types?.includes(LIST_MIME)) {
+    return {
+      kind: "list",
+      listId: activeListId,
+      ...(activeOccurrenceAt ? { occurrenceAt: activeOccurrenceAt } : {}),
+    };
+  }
   const row = activeTaskRowDrag();
   // Une ligne sans identifiant n'est pas encore enregistrée : rien à dater.
   if (row && types?.includes(TASK_ROW_MIME) && row.key !== "draft") {

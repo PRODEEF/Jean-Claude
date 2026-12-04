@@ -13,6 +13,8 @@ import {
   momentsOfDay,
   openTaskCount,
   startOfDay,
+  atOccurrence,
+  isSeriesOccurrence,
 } from "@jc/domain";
 import { formatFullDay, formatTime, isSameDay } from "@/shared/lib/dates";
 import { useBreakpoint } from "@/shared/hooks/use-breakpoint";
@@ -22,6 +24,7 @@ import { TaskRowCheckbox } from "@/shared/ui/task-list-card";
 import { useDayPartBounds } from "@/shared/hooks/use-profile";
 import { useFolderChoices, type FolderChoice } from "@/shared/hooks/use-folder-choices";
 import { useTaskActions, useTaskLists } from "@/shared/hooks/use-task-lists";
+import { useSeriesChoice } from "@/shared/providers/series-choice";
 import { TaskDialog } from "@/features/todo/TaskDialog";
 import { TaskListDeleteDialog } from "@/features/todo/TaskListDeleteDialog";
 import { TaskListDialog, type TaskListTarget } from "@/features/todo/TaskListDialog";
@@ -93,7 +96,8 @@ export function DueListsBoard({ days, lists, events, onOpenEvent, proposal }: Du
   // échéance remplacée par ce jour.
   const { data: savedLists } = useTaskLists();
   const folders = useFolderChoices();
-  const { updateList, updateTask, createList } = useTaskActions();
+  const { updateList, updateTask, createList, setOccurrence } = useTaskActions();
+  const { askSeries } = useSeriesChoice();
   const [moveFailure, setMoveFailure] = useState<string | null>(null);
 
   /**
@@ -179,10 +183,27 @@ export function DueListsBoard({ days, lists, events, onOpenEvent, proposal }: Du
     setMoveFailure(null);
 
     if (drag.kind === "list") {
-      updateList.mutate(
-        { id: drag.listId, patch: dueForMoment(day, moment, saved, bounds) },
-        { onError: fail },
-      );
+      const patch = dueForMoment(day, moment, saved, bounds);
+      const wholeSeries = () => updateList.mutate({ id: drag.listId, patch }, { onError: fail });
+      // Une date d'une série : « tous les lundis à 10 h, je veux déplacer celui de lundi
+      // prochain mais pas les autres » (Yann, 4 décembre).
+      if (isSeriesOccurrence({ rrule: saved.rrule, occurrenceAt: drag.occurrenceAt })) {
+        const occurrenceAt = drag.occurrenceAt;
+        const movedTo = patch.dueAt;
+        if (occurrenceAt && movedTo) {
+          askSeries({
+            title: saved.title,
+            onAll: wholeSeries,
+            onThisDate: () =>
+              setOccurrence.mutate(
+                { id: drag.listId, input: { occurrenceAt, movedTo } },
+                { onError: fail },
+              ),
+          });
+          return;
+        }
+      }
+      wholeSeries();
       return;
     }
     updateTask.mutate(
@@ -500,23 +521,25 @@ function DueList({
   // Le glisser-déposer n'existe que sur le web : sans lui, la poignée serait
   // un décor qui ne fait rien.
   const draggable = movable && Platform.OS === "web";
-  const { cardRef, gripRef } = useListDragHandle(list.id, draggable);
+  const { cardRef, gripRef } = useListDragHandle(list.id, draggable, list.occurrenceAt);
 
   // Les listes arrivent de la même requête que `saved` : sans elle, rien à
   // montrer qu'on puisse éditer sans risque d'effacer des tâches.
   if (!saved) return null;
   const subset = isTaskSubset(saved, list);
+  // La carte porte la date de cette entrée : l'éditer demande « cette date ou la série ».
+  const card = atOccurrence(saved, list);
 
   return (
     <View ref={cardRef}>
       <ListCard
         flat
-        list={saved}
+        list={card}
         folders={folders}
         desktop={desktop}
         query=""
         onOpenTask={onOpenTask}
-        onEdit={() => onEditList(saved)}
+        onEdit={() => onEditList(card)}
         onDelete={() => onDeleteList(saved)}
         {...(subset ? { visibleTaskIds: list.tasks.map((task) => task.id) } : {})}
         {...(dueOn ? { dueOnForNew: dueOn } : {})}
