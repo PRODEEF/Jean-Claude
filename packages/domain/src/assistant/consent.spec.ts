@@ -20,7 +20,15 @@ describe("isPlainConsent", () => {
   });
 
   it("laisse au modèle un « oui » qui demande autre chose", () => {
-    for (const text of ["Oui mais à 11h", "oui, et ajoute le pain", "non", "", "ok pour jeudi", "Ne validez pas", "Merci"]) {
+    for (const text of [
+      "Oui mais à 11h",
+      "oui, et ajoute le pain",
+      "non",
+      "",
+      "ok pour jeudi",
+      "Ne validez pas",
+      "Merci",
+    ]) {
       expect(isPlainConsent(text)).toBe(false);
     }
   });

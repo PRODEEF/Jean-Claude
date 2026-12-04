@@ -32,7 +32,9 @@ function DropChoice({ drop, onClose }: { drop: GroupDrop; onClose: () => void })
 
   const apply = (folderIds: string[]) => assign.mutate(folderIds, { onSuccess: onClose });
 
-  const actions: ModalAction[] = [{ label: "Annuler", onPress: onClose, disabled: assign.isPending }];
+  const actions: ModalAction[] = [
+    { label: "Annuler", onPress: onClose, disabled: assign.isPending },
+  ];
 
   if (filedElsewhere) {
     actions.push({

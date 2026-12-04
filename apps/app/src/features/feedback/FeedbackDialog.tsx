@@ -67,7 +67,13 @@ export function FeedbackDialog({ open, onClose }: FeedbackDialogProps) {
       actions={
         sent
           ? [{ label: "Fermer", onPress: close }]
-          : [{ label: "Envoyer", onPress: handleSubmit, disabled: trimmed.length === 0 || submit.isPending }]
+          : [
+              {
+                label: "Envoyer",
+                onPress: handleSubmit,
+                disabled: trimmed.length === 0 || submit.isPending,
+              },
+            ]
       }
       error={submit.isError ? "Votre avis n'a pas pu être envoyé. Réessayez." : null}
     >

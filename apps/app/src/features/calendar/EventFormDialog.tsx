@@ -6,6 +6,7 @@ import { DateTimeField } from "@/shared/ui/date-time-field";
 import { Input } from "@/shared/ui/input";
 import { Modal } from "@/shared/ui/modal";
 import { Select } from "@/shared/ui/select";
+import { SwatchPicker } from "@/shared/ui/swatch-picker";
 import type { Point } from "@/shared/lib/popover-placement";
 import { Switch } from "@/shared/ui/switch";
 import { Text } from "@/shared/ui/text";
@@ -139,6 +140,7 @@ function EventForm({ target, onClose }: { target: EventDialogTarget; onClose: ()
           reminderMinutesBefore: parsed.value.reminderMinutesBefore ?? null,
           notes: parsed.value.notes ?? null,
           location: values.location.trim() || null,
+          ...(values.color ? { color: values.color } : {}),
           // Le jour de la semaine, du mois ou de l'année vient du début choisi.
           rrule: rruleForPreset(values.recurrence, new Date(parsed.value.startsAt)),
         },
@@ -285,6 +287,12 @@ function EventForm({ target, onClose }: { target: EventDialogTarget; onClose: ()
           </Field>
         </View>
       </View>
+
+      {personal ? (
+        <Field label="Couleur">
+          <SwatchPicker value={values.color} onChange={(hex) => patch("color", hex)} />
+        </Field>
+      ) : null}
 
       {personal ? (
         <Field label="Lieu">
