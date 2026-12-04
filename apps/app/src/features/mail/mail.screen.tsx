@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { Platform, Pressable, ScrollView, View, type GestureResponderEvent } from "react-native";
 import {
@@ -31,6 +32,7 @@ import {
   groupByDay,
   INBOX_PATH,
   MAIL_MAX_LIMIT,
+  MAIL_MORE_SIZE,
   MAIL_PAGE_SIZE,
   type ComposeKind,
   type MailDraft,
@@ -65,9 +67,10 @@ import {
   useMailUnseen,
   useMailAccounts,
   useMailFolders,
-  useMailInbox,
+  useMailInboxes,
   useMailMessage,
   useMailMessages,
+  useMailPreviews,
   useMoveMail,
   useRestoreMails,
   useSetMailFlag,
@@ -218,16 +221,24 @@ function Mailbox({
     return () => clearTimeout(timer);
   }, [undo]);
 
-  const all = useMailInbox(view.kind === "all", params);
+  const all = useMailInboxes(accounts, view.kind === "all", params);
   const single = useMailMessages(
     view.kind === "folder" ? view.accountId : "",
     view.kind === "folder" ? view.folder : INBOX_PATH,
     view.kind === "folder",
     params,
   );
-  const list = view.kind === "all" ? all : single;
-  const messages = (view.kind === "all" ? all.data?.messages : single.data) ?? [];
-  const unreachable = view.kind === "all" ? (all.data?.unreachableAccountIds ?? []) : [];
+  const stored = (view.kind === "all" ? all.messages : single.data) ?? [];
+  const unreachable = view.kind === "all" ? all.unreachableAccountIds : [];
+  // « Tous les comptes » s'affiche dès qu'une boîte a répondu : le chargement ne se montre
+  // que tant qu'aucune n'a rien rendu.
+  const loading = view.kind === "all" ? all.pending > 0 && stored.length === 0 : single.isPending;
+  const fetching = view.kind === "all" ? all.isFetching : single.isFetching;
+  const queryClient = useQueryClient();
+  const refresh = () => {
+    if (view.kind === "all") void queryClient.invalidateQueries({ queryKey: ["mail", "messages"] });
+    else void single.refetch();
+  };
 
   const message = useMailMessage(
     current?.accountId ?? null,
@@ -237,6 +248,16 @@ function Mailbox({
 
   const allUnseen = useMailUnseen();
   const [preview, setPreview] = useMailPreview();
+  // La liste s'affiche avec ses en-têtes ; le début des mails la rejoint ensuite, et
+  // seulement s'il est montré (réglage « Voir le début du mail »).
+  const excerptOf = useMailPreviews(
+    stored,
+    view.kind === "folder" ? view.folder : INBOX_PATH,
+    // Pas pendant qu'une lecture est en cours : la liste peut encore changer, et les aperçus de
+    // mails qui ne s'afficheront finalement pas auraient été lus pour rien.
+    preview.excerpt && !fetching,
+  );
+  const messages = stored.map((item) => ({ ...item, preview: excerptOf(item) }));
 
   const activeFolders = useMailFolders(view.kind === "folder" ? view.accountId : (first?.id ?? ""));
   const title =
@@ -310,8 +331,8 @@ function Mailbox({
       title={title}
       messages={messages}
       cursor={cursor}
-      loading={list.isPending}
-      error={list.isError ? list.error : null}
+      loading={loading}
+      error={view.kind === "folder" && single.isError ? single.error : null}
       unreachable={unreachable.map(addressOf)}
       selected={current ? { accountId: current.accountId, uid: current.uid } : null}
       picked={picked}
@@ -329,12 +350,12 @@ function Mailbox({
       onUnseenOnly={setUnseenOnly}
       filtering={query !== "" || unseenOnly}
       hasMore={messages.length >= limit}
-      onMore={() => setMore({ scope, limit: Math.min(limit + MAIL_PAGE_SIZE, MAIL_MAX_LIMIT) })}
+      onMore={() => setMore({ scope, limit: Math.min(limit + MAIL_MORE_SIZE, MAIL_MAX_LIMIT) })}
       showAccount={view.kind === "all"}
       preview={preview}
       addressOf={addressOf}
-      onRefresh={expanded ? undefined : () => void list.refetch()}
-      refreshing={list.isFetching}
+      onRefresh={expanded ? undefined : refresh}
+      refreshing={fetching}
       onSelect={(next, mode) => {
         const nextKey = mailKey(next);
         if (mode === "toggle") {
@@ -575,13 +596,13 @@ function Mailbox({
           folders={(targetFolders.data ?? []).filter((entry) => entry.path !== targets[0]?.folder)}
           flagged={allFlagged}
           anyUnseen={anyUnseen}
-          refreshing={list.isFetching}
+          refreshing={fetching}
           onDelete={trashTargets}
           onArchive={() => moveTargets({ to: "archive" })}
           onMoveTo={(folder) => moveTargets({ to: "folder", folder })}
           onToggleFlag={flagTargets}
           onToggleSeen={seenTargets}
-          onRefresh={() => void list.refetch()}
+          onRefresh={refresh}
         />
       )}
       <View className="flex-1 flex-row">

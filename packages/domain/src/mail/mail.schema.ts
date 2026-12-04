@@ -123,14 +123,50 @@ export type MailFolder = z.infer<typeof mailFolderSchema>;
 
 export const INBOX_PATH = "INBOX";
 
-/** Mails montrés d'un coup, et plafond quand on demande « plus ». */
-export const MAIL_PAGE_SIZE = 30;
+/**
+ * Mails montrés d'un coup, ce que « plus » en ajoute, et le plafond. Une première page courte
+ * s'affiche vite ; la suite arrive par lots plus gros, la liste ne coûtant plus que les
+ * en-têtes (les aperçus se demandent à part).
+ */
+export const MAIL_PAGE_SIZE = 15;
+export const MAIL_MORE_SIZE = 30;
 export const MAIL_MAX_LIMIT = 200;
 
 export const mailFolderQuerySchema = z.object({
   folder: z.string().trim().min(1).max(200).default(INBOX_PATH),
 });
 export type MailFolderQuery = z.infer<typeof mailFolderQuerySchema>;
+
+/**
+ * Les dossiers d'une boîte. Les non lus se demandent dossier par dossier au fournisseur :
+ * `counts=false` rend la liste seule, tout de suite, et les compteurs arrivent par un second
+ * appel. `counts` s'écrit « false » dans l'adresse ; absent, les compteurs sont inclus.
+ */
+export const mailFoldersQuerySchema = z.object({
+  counts: z
+    .enum(["true", "false"])
+    .optional()
+    .transform((value) => value !== "false"),
+});
+
+/** Au-delà, un seul appel ferait lire trop de mails d'un coup à la boîte. */
+export const MAIL_MAX_PREVIEWS = 50;
+
+/**
+ * Les aperçus de quelques mails d'un dossier, à demander une fois la liste affichée.
+ * `uids` s'écrit « 12,15,18 » dans l'adresse.
+ */
+export const mailPreviewsQuerySchema = mailFolderQuerySchema.extend({
+  uids: z
+    .string()
+    .regex(/^\d+(,\d+)*$/, "Numéros de mails invalides.")
+    .transform((value) => value.split(",").map(Number))
+    .pipe(z.array(z.number().int().positive()).min(1).max(MAIL_MAX_PREVIEWS)),
+});
+export type MailPreviewsQuery = z.infer<typeof mailPreviewsQuerySchema>;
+
+/** Les aperçus rendus, par numéro de mail : un mail illisible y figure avec un aperçu vide. */
+export type MailPreviews = Record<string, string>;
 
 /**
  * Ce qu'on demande d'une liste de mails : combien, quoi chercher, et si l'on

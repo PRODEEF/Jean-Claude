@@ -1,3 +1,5 @@
+import type { MailMessageSummary } from "./mail.schema";
+
 /**
  * Pastille ronde d'un expéditeur : ses initiales, et une couleur qui lui reste
  * propre d'un mail à l'autre. Une règle de produit, donc ici et non dans un
@@ -77,4 +79,35 @@ export function groupByDay<T extends { date: string | null }>(
     const group = groups.get(label);
     return group ? [{ label, items: group }] : [];
   });
+}
+
+/** Ce que la boîte de réception commune lit d'une boîte : ses mails, ou l'échec de sa lecture. */
+export type InboxSource = {
+  accountId: string;
+  /** `undefined` tant que la boîte n'a pas répondu. */
+  messages: MailMessageSummary[] | undefined;
+  failed: boolean;
+};
+
+/**
+ * Réunit les boîtes lues une à une, les plus récents d'abord. Une boîte lente ne retient pas
+ * les autres : ce qui est arrivé s'affiche, `pending` dit combien de boîtes attendent encore.
+ * Une boîte injoignable est signalée à part, comme avant, et ne cache pas le reste.
+ */
+export function mergeInboxes(
+  sources: readonly InboxSource[],
+  limit: number,
+): { messages: MailMessageSummary[]; unreachableAccountIds: string[]; pending: number } {
+  // Sans date, un mail passe après tous les autres : on ne sait pas où le ranger.
+  const timeOf = (message: MailMessageSummary) =>
+    message.date ? new Date(message.date).getTime() : 0;
+
+  return {
+    messages: sources
+      .flatMap((source) => source.messages ?? [])
+      .sort((a, b) => timeOf(b) - timeOf(a))
+      .slice(0, limit),
+    unreachableAccountIds: sources.filter((source) => source.failed).map((s) => s.accountId),
+    pending: sources.filter((source) => source.messages === undefined && !source.failed).length,
+  };
 }

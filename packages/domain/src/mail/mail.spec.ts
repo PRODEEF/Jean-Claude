@@ -1,4 +1,5 @@
-import { colorIndexOf, groupByDay, initialsOf } from "./mail";
+import { colorIndexOf, groupByDay, initialsOf, mergeInboxes } from "./mail";
+import type { MailMessageSummary } from "./mail.schema";
 
 describe("initialsOf", () => {
   it("prend la première lettre du prénom et du nom", () => {
@@ -92,5 +93,97 @@ describe("groupByDay", () => {
 
   it("rend une liste vide pour aucun mail", () => {
     expect(groupByDay([], now)).toEqual([]);
+  });
+});
+
+describe("mergeInboxes", () => {
+  const mail = (accountId: string, uid: number, date: string | null): MailMessageSummary => ({
+    accountId,
+    uid,
+    from: "x",
+    subject: "s",
+    date,
+    seen: false,
+    preview: "",
+    hasAttachments: false,
+    flagged: false,
+  });
+
+  it("réunit les boîtes, les plus récents d'abord", () => {
+    const merged = mergeInboxes(
+      [
+        { accountId: "a", messages: [mail("a", 1, "2026-12-01T10:00:00.000Z")], failed: false },
+        { accountId: "b", messages: [mail("b", 2, "2026-12-02T10:00:00.000Z")], failed: false },
+      ],
+      10,
+    );
+
+    expect(merged.messages.map((item) => item.accountId)).toEqual(["b", "a"]);
+    expect(merged.pending).toBe(0);
+  });
+
+  it("montre ce qui est arrivé sans attendre la boîte lente", () => {
+    const merged = mergeInboxes(
+      [
+        { accountId: "a", messages: [mail("a", 1, "2026-12-01T10:00:00.000Z")], failed: false },
+        { accountId: "b", messages: undefined, failed: false },
+      ],
+      10,
+    );
+
+    expect(merged.messages).toHaveLength(1);
+    expect(merged.pending).toBe(1);
+  });
+
+  it("signale une boîte injoignable sans cacher les autres", () => {
+    const merged = mergeInboxes(
+      [
+        { accountId: "a", messages: [mail("a", 1, "2026-12-01T10:00:00.000Z")], failed: false },
+        { accountId: "b", messages: undefined, failed: true },
+      ],
+      10,
+    );
+
+    expect(merged.unreachableAccountIds).toEqual(["b"]);
+    expect(merged.pending).toBe(0);
+    expect(merged.messages).toHaveLength(1);
+  });
+
+  it("range un mail sans date après tous les autres", () => {
+    const merged = mergeInboxes(
+      [
+        {
+          accountId: "a",
+          messages: [mail("a", 1, null), mail("a", 2, "2026-12-01T10:00:00.000Z")],
+          failed: false,
+        },
+      ],
+      10,
+    );
+
+    expect(merged.messages.map((item) => item.uid)).toEqual([2, 1]);
+  });
+
+  it("ne garde que le nombre demandé", () => {
+    const merged = mergeInboxes(
+      [
+        {
+          accountId: "a",
+          messages: [
+            mail("a", 1, "2026-12-01T10:00:00.000Z"),
+            mail("a", 2, "2026-12-02T10:00:00.000Z"),
+            mail("a", 3, "2026-12-03T10:00:00.000Z"),
+          ],
+          failed: false,
+        },
+      ],
+      2,
+    );
+
+    expect(merged.messages.map((item) => item.uid)).toEqual([3, 2]);
+  });
+
+  it("ne rend rien pour aucune boîte", () => {
+    expect(mergeInboxes([], 10)).toEqual({ messages: [], unreachableAccountIds: [], pending: 0 });
   });
 });
