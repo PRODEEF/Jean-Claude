@@ -173,6 +173,12 @@ d'élément d'agenda.
   le fond, comme dans les applis de référence (décision de Yann, 4 décembre).
 - **Trait** (#E5E8F0 ; sombre #3B3B3B) : bordures de cartes et séparateurs.
 
+### Calendrier : couleur par défaut
+
+Un rendez-vous ou une liste sans couleur choisie prend la **couleur d'assistant**
+(aplat voilé), en clair comme en sombre ; seul l'événement d'un espace partagé
+garde son ambre. Le vert « liste » est abandonné (Yann, 4 décembre).
+
 ### Pastilles d'état (barre latérale)
 
 Un point de 6 pt, sans chiffre, trois couleurs littérales (jamais celle de

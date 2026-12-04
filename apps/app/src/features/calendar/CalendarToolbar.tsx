@@ -1,4 +1,5 @@
-import { ScrollView, View } from "react-native";
+import { useState } from "react";
+import { ScrollView, View, type LayoutChangeEvent } from "react-native";
 import { ChevronLeft, ChevronRight } from "lucide-react-native";
 import { controlHeight, MIN_TOUCH_TARGET } from "@jc/design";
 import { useBreakpoint } from "@/shared/hooks/use-breakpoint";
@@ -32,6 +33,9 @@ const VIEWS: SegmentedOption<CalendarView>[] = [
   { value: "todo", label: "Todo" },
 ];
 
+/** En deçà de cette largeur, la barre passe sur deux lignes comme sur téléphone. */
+const ONE_LINE_MIN_WIDTH = 660;
+
 /**
  * En-tête du calendrier : choix de la vue, navigation, période affichée.
  *
@@ -53,7 +57,11 @@ export function CalendarToolbar({
   onNext,
   onToday,
 }: CalendarToolbarProps) {
-  const compact = useBreakpoint() === "compact";
+  // La barre se mesure elle-même : le volet de droite retrécit le calendrier sans que la
+  // fenêtre change, et la bascule des vues, « Aujourd'hui » et le mois ne tenaient plus
+  // sur une ligne (Yann, 4 décembre).
+  const [width, setWidth] = useState(0);
+  const compact = useBreakpoint() === "compact" || (width > 0 && width < ONE_LINE_MIN_WIDTH);
 
   // Sur téléphone, flèches compactes (32 pt) dont la zone tactile déborde jusqu'aux 44 :
   // à 44 pleins, le mois en titre était tronqué en « Décembre 2… ».
@@ -64,6 +72,7 @@ export function CalendarToolbar({
     width: arrowSize,
     height: arrowSize,
   };
+  const measure = (event: LayoutChangeEvent) => setWidth(event.nativeEvent.layout.width);
   const arrowSlop = (MIN_TOUCH_TARGET - arrowSize) / 2;
 
   const switcher = <SegmentedControl options={VIEWS} value={view} onChange={onViewChange} />;
@@ -104,7 +113,7 @@ export function CalendarToolbar({
 
   if (compact) {
     return (
-      <View className="gap-3">
+      <View className="gap-3" onLayout={measure}>
         {/* Titre et navigation sur une ligne, la bascule seule sur la suivante :
             serrée à côté des flèches, elle ne montrait que « Jour » et
             « Semaine », les trois autres vues cachées par le défilement
@@ -128,7 +137,7 @@ export function CalendarToolbar({
   }
 
   return (
-    <View className="flex-row items-center justify-between gap-3">
+    <View className="flex-row items-center justify-between gap-3" onLayout={measure}>
       {switcher}
       {/* `min-w-0` sur ce groupe et sur le texte qu'il porte : sans eux,
           react-native-web (vraie CSS flexbox) refuse de rétrécir sous leur

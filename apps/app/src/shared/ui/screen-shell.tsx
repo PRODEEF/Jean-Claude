@@ -1,5 +1,13 @@
 import { useState, type ReactNode, type RefObject } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View, type ViewStyle } from "react-native";
+import {
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+  type LayoutChangeEvent,
+  type ViewStyle,
+} from "react-native";
 import { ChevronLeft, Search, X } from "lucide-react-native";
 import { fontSize, fontWeight, MIN_TOUCH_TARGET, spacing } from "@jc/design";
 import { FONT_FAMILY } from "@/shared/lib/fonts";
@@ -56,6 +64,12 @@ export type ScreenHeaderProps = {
 };
 
 /**
+ * Largeur de bandeau en deçà de laquelle la barre de recherche se replie en loupe :
+ * titre, barre (240 pt au moins), deux commandes et version n'y tiennent plus.
+ */
+const SEARCH_BAR_MIN_HEADER_WIDTH = 680;
+
+/**
  * Bandeau de tête, commun à tous les écrans.
  *
  * Pleine largeur et non borné comme le contenu : c'est un bandeau d'écran, le
@@ -70,7 +84,13 @@ export type ScreenHeaderProps = {
 export function ScreenHeader({ title, search, action, onBack }: ScreenHeaderProps) {
   const { palette } = useTheme();
   const collapsed = useSidebarCollapsed();
-  const compact = useBreakpoint() === "compact";
+  // Le bandeau se mesure lui-même : le volet de droite lui retire de la place sans que la
+  // fenêtre change, et la barre de recherche venait alors recouvrir les boutons
+  // (Yann, 4 décembre : calendrier poussé par le volet, bandeau écrasé).
+  const [headerWidth, setHeaderWidth] = useState(0);
+  const tooNarrow = headerWidth > 0 && headerWidth < SEARCH_BAR_MIN_HEADER_WIDTH;
+  const compact = useBreakpoint() === "compact" || tooNarrow;
+  const measure = (event: LayoutChangeEvent) => setHeaderWidth(event.nativeEvent.layout.width);
   // Sur téléphone la barre n'a pas la place de côtoyer le titre : une loupe
   // l'ouvre à la place du titre, et la croix la referme.
   const [searchOpen, setSearchOpen] = useState(false);
@@ -78,6 +98,7 @@ export function ScreenHeader({ title, search, action, onBack }: ScreenHeaderProp
   if (search && compact && searchOpen) {
     return (
       <View
+        onLayout={measure}
         style={[
           styles.header,
           styles.withSearch,
@@ -107,6 +128,7 @@ export function ScreenHeader({ title, search, action, onBack }: ScreenHeaderProp
 
   return (
     <View
+      onLayout={measure}
       style={[
         styles.header,
         search ? styles.withSearch : null,
