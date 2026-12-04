@@ -20,7 +20,11 @@ export async function extractPdfText(bytes: Uint8Array): Promise<string | null> 
     const trimmed = text.trim();
     return trimmed.length > 0 ? trimmed : null;
   } catch (error) {
-    logger.warn(SCOPE, "Échec de l'extraction de texte du PDF", error instanceof Error ? error.message : error);
+    logger.warn(
+      SCOPE,
+      "Échec de l'extraction de texte du PDF",
+      error instanceof Error ? error.message : error,
+    );
     return null;
   }
 }

@@ -18,9 +18,7 @@ import type {
 import { slotForList, userPreferencesSchema } from "@jc/domain";
 import { httpError } from "../../core/http.js";
 import { logger } from "../../core/logger.js";
-import {
-  hasWallTime,
-} from "../../core/timezone.js";
+import { hasWallTime } from "../../core/timezone.js";
 import { seriesDates } from "../calendar/occurrences.js";
 import type { ICalendarRepository } from "../calendar/calendar.repository.interface.js";
 import type { IUserRepository } from "../user/user.repository.interface.js";

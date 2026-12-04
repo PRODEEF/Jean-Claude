@@ -22,7 +22,8 @@ export type LlmRole = "user" | "assistant";
  * `url` plutôt que des octets — l'appelant sait déjà où vit l'image (Storage),
  * inutile de la faire transiter par ce port pour la lui repasser telle quelle.
  */
-export type LlmContentPart = { type: "text"; text: string } | { type: "image"; url: string; mediaType: string };
+export type LlmContentPart =
+  { type: "text"; text: string } | { type: "image"; url: string; mediaType: string };
 
 export type LlmMessage = {
   role: LlmRole;

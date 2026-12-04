@@ -75,7 +75,11 @@ describe("évaluation de la limite de débit", () => {
 
   it("refuse au-delà de la limite heure alors que la minute est dans les clous", () => {
     const hourStart = new Date(NOW.getTime() - 30 * 60_000);
-    const current = windows({ minuteCount: 1, hourWindowStart: hourStart, hourCount: RATE_LIMIT_PER_HOUR });
+    const current = windows({
+      minuteCount: 1,
+      hourWindowStart: hourStart,
+      hourCount: RATE_LIMIT_PER_HOUR,
+    });
     const decision = evaluateRateLimit(current, NOW);
     expect(decision.allowed).toBe(false);
     if (!decision.allowed) expect(decision.retryAfterSeconds).toBe(30 * 60);
@@ -83,7 +87,10 @@ describe("évaluation de la limite de débit", () => {
 
   it("indique un délai d'au moins une seconde avant de pouvoir réessayer", () => {
     const almostExpired = new Date(NOW.getTime() - 59_999);
-    const current = windows({ minuteWindowStart: almostExpired, minuteCount: RATE_LIMIT_PER_MINUTE });
+    const current = windows({
+      minuteWindowStart: almostExpired,
+      minuteCount: RATE_LIMIT_PER_MINUTE,
+    });
     const decision = evaluateRateLimit(current, NOW);
     expect(decision.allowed).toBe(false);
     if (!decision.allowed) expect(decision.retryAfterSeconds).toBeGreaterThanOrEqual(1);
