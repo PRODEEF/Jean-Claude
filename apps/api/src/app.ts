@@ -40,6 +40,9 @@ export const app = new Hono()
       origin: (origin) =>
         config.corsOrigin === "*" || isAllowedOrigin(origin, allowedOrigins) ? origin : null,
       credentials: true,
+      // Sans cela le navigateur cache ces deux en-têtes à l'app : la page « Diagnostic de
+      // vitesse » ne verrait ni les durées du serveur ni la région de la fonction.
+      exposeHeaders: ["Server-Timing", "X-Vercel-Id"],
     }),
   )
   .use("*", serverTiming)

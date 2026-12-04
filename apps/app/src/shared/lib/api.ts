@@ -1,6 +1,7 @@
 import { fetch as streamingFetch } from "expo/fetch";
 import { JeanClaudeClient } from "@jc/api-client";
 import { env } from "./env";
+import { withCallLog } from "./call-log";
 import { supabase } from "./supabase";
 
 /**
@@ -33,7 +34,8 @@ export const api = new JeanClaudeClient({
    * Le `fetch` global de React Native ne donne accès au corps qu'une fois la
    * réponse entière reçue : la réponse de l'assistant arriverait d'un bloc.
    * Celui d'`expo/fetch` expose un vrai `ReadableStream` sur iOS et Android,
-   * et délègue au navigateur sur web — même code pour les trois cibles.
+   * et délègue au navigateur sur web — même code pour les trois cibles. Chaque appel est
+   * aussi chronométré pour la page « Diagnostic de vitesse ».
    */
-  fetchImpl: streamingFetch as unknown as typeof fetch,
+  fetchImpl: withCallLog(streamingFetch as unknown as typeof fetch),
 });
