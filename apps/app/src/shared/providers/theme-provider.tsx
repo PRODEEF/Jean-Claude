@@ -104,6 +104,8 @@ export function ThemeProvider({
         "--accent-foreground": palette.text,
         "--destructive": palette.danger,
         "--destructive-foreground": readableTextOn(palette.danger),
+        "--sidebar": palette.sidebar,
+        "--rail": palette.rail,
         "--border": palette.border,
         "--input": palette.border,
         "--ring": palette.accent,

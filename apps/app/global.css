@@ -24,16 +24,18 @@
   --primary-foreground: #ffffff;
   --accent-soft: #e3e4fc;
   --accent-soft-foreground: #18181b;
-  --secondary: #f7f7f8;
+  --secondary: #f2f3f7;
   --secondary-foreground: #18181b;
-  --muted: #f7f7f8;
-  --muted-foreground: #71717a;
-  --accent: #f7f7f8;
+  --muted: #f2f3f7;
+  --muted-foreground: #646874;
+  --accent: #f2f3f7;
   --accent-foreground: #18181b;
+  --sidebar: #f8f9fc;
+  --rail: #f2f3fa;
   --destructive: #dc2626;
   --destructive-foreground: #ffffff;
-  --border: #e4e4e7;
-  --input: #e4e4e7;
+  --border: #e5e8f0;
+  --input: #e5e8f0;
   --ring: #0f76da;
 }
 

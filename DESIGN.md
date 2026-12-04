@@ -7,20 +7,23 @@ colors:
   azur-soft: "#E3E4FC"
   ink: "#18181B"
   ink-strong: "#2C2C2B"
-  ink-muted: "#71717A"
+  ink-muted: "#646874"
   paper: "#FFFFFF"
-  paper-sunken: "#F7F7F8"
-  line: "#E4E4E7"
+  paper-sunken: "#F2F3F7"
+  paper-sidebar: "#F8F9FC"
+  paper-rail: "#F2F3FA"
+  line: "#E5E8F0"
   list-soft: "#DDF3E4"
   shared-soft: "#FCEBD0"
   danger: "#DC2626"
   success: "#16A34A"
   switch-on: "#00FF88"
   switch-off: "#FF0033"
-  night: "#0B0B0F"
-  night-surface: "#17171C"
-  night-elevated: "#1F1F26"
-  night-line: "#2A2A33"
+  night: "#191919"
+  night-surface: "#252525"
+  night-sidebar: "#262626"
+  night-elevated: "#2B2B2B"
+  night-line: "#3B3B3B"
   night-ink: "#FAFAFA"
   night-ink-muted: "#A1A1AA"
   night-accent: "#818CF8"
@@ -124,6 +127,7 @@ Todoist pour les listes, Calendrier iOS pour l'agenda (§4.2). L'identité tient
 dans la retenue, pas dans l'effet.
 
 **Caractéristiques clés :**
+
 - Fond blanc, surfaces gris très clair, une seule couleur d'accent.
 - L'accent est **choisi par l'utilisateur** (8 teintes, §4.5) : rien ne doit
   dépendre de l'azur en particulier.
@@ -137,6 +141,7 @@ Une palette neutre zinc, une couleur d'assistant, deux teintes d'aplat par type
 d'élément d'agenda.
 
 ### Primary
+
 - **Azur de l'assistant** (#0F76DA affiché, pour #107FEA choisi ; sombre #818CF8) : boutons principaux,
   pastille du logo, élément actif, bandeau du jour courant dans l'agenda,
   liens. Remplacé par la couleur choisie dans les réglages. En thème clair,
@@ -148,27 +153,34 @@ d'élément d'agenda.
   à partir de la couleur choisie.
 
 ### Secondary
+
 - **Vert liste** (#DDF3E4) et **Sable partagé** (#FCEBD0) : aplats qui
   distinguent, dans l'agenda, une liste et un événement d'espace d'un
   rendez-vous. Fixes : la couleur d'assistant ne les change pas.
 
 ### Neutral
+
 - **Encre** (#18181B) : texte courant.
 - **Encre forte** (#2C2C2B) : texte en semi-gras (titres, intitulés de
   listes). Un cran moins dur que l'encre, qui écrase à cette graisse.
-- **Encre douce** (#71717A ; sombre #A1A1AA) : textes secondaires, légendes,
-  en-têtes de section. 4,83:1 sur blanc, 4,51:1 sur gris : à la limite AA.
-- **Papier** (#FFFFFF ; sombre #0B0B0F) : fond des écrans.
-- **Papier creusé** (#F7F7F8 ; sombre #17171C) : barre latérale, champs de
-  saisie, bandes Matin / Après-midi / Soir.
-- **Trait** (#E4E4E7 ; sombre #2A2A33) : bordures de cartes et séparateurs.
+- **Encre douce** (#646874 ; sombre #A1A1AA) : textes secondaires, légendes,
+  en-têtes de section. Au moins 4,5:1 sur chaque fond (testé dans `@jc/design`).
+- **Papier** (#FFFFFF ; sombre #191919) : fond des écrans.
+- **Papier creusé** (#F2F3F7 ; sombre #252525) : champs de saisie, bulles,
+  bandes Matin / Après-midi / Soir.
+- **Barre latérale** (#F8F9FC ; sombre #262626) et **bande d'icônes**
+  (#F2F3FA ; sombre #262626) : en thème sombre, la barre est plus claire que
+  le fond, comme dans les applis de référence (décision de Yann, 4 décembre).
+- **Trait** (#E5E8F0 ; sombre #3B3B3B) : bordures de cartes et séparateurs.
 
 ### Fonctionnelles
+
 - **Danger** (#DC2626), **Succès** (#16A34A).
 - **Interrupteur** ON #00FF88 / OFF #FF0033 : aplats volontairement francs,
   demandés par Yann le 27 novembre pour lire l'état sans hésiter.
 
 ### Named Rules
+
 **La règle de la couleur unique.** L'accent est la seule couleur vive d'un
 écran ; tout le reste est en niveaux de gris ou en aplats voilés.
 
@@ -184,6 +196,7 @@ ou par les classes NativeWind qui pointent vers les variables CSS.
 contenu de l'utilisateur au premier plan.
 
 ### Hiérarchie observée
+
 - **Accueil** (500, 20 px) : la phrase d'ouverture de l'écran d'accueil.
 - **Titre d'écran** (600, 16–17 px) : en-tête « Mes listes », « Réglages »,
   titre de conversation.
@@ -195,6 +208,7 @@ contenu de l'utilisateur au premier plan.
 - **Micro** (10–11 px, valeurs arbitraires) : 15 occurrences, à résorber.
 
 ### Named Rules
+
 **La règle du texte qui ne rétrécit pas.** Les composants copiés de shadcn
 réduisent le texte de 16 à 14 px au-delà de 640 px (`sm:`). Sur une tablette
 tenue à la main, c'est l'inverse de ce qu'il faut : à surveiller.
@@ -220,6 +234,7 @@ boutons (`shadow-sm shadow-black/5`, quasi invisibles) et celles des menus et
 fenêtres flottantes.
 
 ### Named Rules
+
 **La règle du trait plutôt que l'ombre.** Une carte se détache par un trait
 #E4E4E7 et un rayon de 10 px, jamais par une ombre portée.
 
@@ -288,6 +303,7 @@ Tous dans `packages/design/src/tokens.ts`, visibles sur la page interne
 ## Do's and Don'ts
 
 **À faire**
+
 - Prendre toute couleur dans `useTheme().palette` ou les classes sémantiques.
 - Prendre espacements, rayons et tailles dans `@jc/design`.
 - Diverger par taille d'écran avec `useBreakpoint()`, jamais `Platform.OS`.
@@ -295,6 +311,7 @@ Tous dans `packages/design/src/tokens.ts`, visibles sur la page interne
 - Vérifier chaque écran en clair et en sombre.
 
 **À ne pas faire**
+
 - Écrire un hex, une taille en px ou un `text-[11px]` dans un écran.
 - Ajouter une ombre portée pour détacher une carte.
 - Introduire une seconde couleur vive.
