@@ -2,7 +2,14 @@ import { useEffect, useRef, useState, type ReactNode, type RefObject } from "rea
 import { PanResponder, Platform, ScrollView, View, useWindowDimensions } from "react-native";
 import { Check, Link2, Maximize2, Minimize2, X } from "lucide-react-native";
 import type { Task, TaskList, TaskListWithTasks } from "@jc/domain";
-import { datedLists, dueOnForDay, limitPastLists, listsInTimeOrder, listsOfDay } from "@jc/domain";
+import {
+  atOccurrence,
+  datedLists,
+  dueOnForDay,
+  limitPastLists,
+  listsInTimeOrder,
+  listsOfDay,
+} from "@jc/domain";
 import { formatFullDay, isSameDay } from "@/shared/lib/dates";
 import { useDetailPane, type PaneContent } from "@/shared/providers/detail-pane";
 import { useFolderChoices, type FolderChoice } from "@/shared/hooks/use-folder-choices";
@@ -551,6 +558,8 @@ function PaneList({
   const subset = isTaskSubset(saved, shown);
   const movable = movableIds.has(saved.id);
   const web = Platform.OS === "web";
+  // La carte porte la date de cette entrée : l'éditer demande « cette date ou la série ».
+  const card = atOccurrence(saved, shown);
 
   // La carte est à la fois ce qu'on saisit (par sa poignée) et ce sur quoi on
   // en pose une autre : les deux restent réservés aux listes du même jour.
@@ -566,13 +575,13 @@ function PaneList({
       <View ref={zoneRef}>
         <View ref={cardRef}>
           <ListCard
-            list={saved}
+            list={card}
             folders={folders}
             desktop
             query=""
             highlighted={highlighted}
             onOpenTask={onOpenTask}
-            onEdit={() => onEdit(saved)}
+            onEdit={() => onEdit(card)}
             onDelete={() => onDelete(saved)}
             {...(subset ? { visibleTaskIds: shown.tasks.map((task) => task.id) } : {})}
             {...(dueOn ? { dueOnForNew: dueOn } : {})}

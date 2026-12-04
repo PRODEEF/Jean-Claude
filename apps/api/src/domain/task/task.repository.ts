@@ -52,6 +52,7 @@ type OccurrenceRow = {
   done_at: string | null;
   moved_to: string | null;
   cancelled: boolean;
+  done_task_ids: string[] | null;
 };
 
 function toList(row: TaskListRow): TaskList {
@@ -233,7 +234,7 @@ export const taskRepository: ITaskRepository = {
 
     const { data, error } = await forUser(accessToken)
       .from("task_list_occurrences")
-      .select("list_id, occurrence_at, done_at, moved_to, cancelled")
+      .select("list_id, occurrence_at, done_at, moved_to, cancelled, done_task_ids")
       .in("list_id", listIds);
 
     if (error) throw new Error(error.message);
@@ -243,21 +244,25 @@ export const taskRepository: ITaskRepository = {
       doneAt: row.done_at,
       movedTo: row.moved_to,
       cancelled: row.cancelled,
+      doneTaskIds: row.done_task_ids ?? [],
     }));
   },
 
   async upsertOccurrence(userId, listId, row, accessToken) {
-    const { error } = await forUser(accessToken).from("task_list_occurrences").upsert(
-      {
-        user_id: userId,
-        list_id: listId,
-        occurrence_at: row.occurrenceAt,
-        done_at: row.doneAt,
-        moved_to: row.movedTo,
-        cancelled: row.cancelled,
-      },
-      { onConflict: "list_id,occurrence_at" },
-    );
+    const { error } = await forUser(accessToken)
+      .from("task_list_occurrences")
+      .upsert(
+        {
+          user_id: userId,
+          list_id: listId,
+          occurrence_at: row.occurrenceAt,
+          done_at: row.doneAt,
+          moved_to: row.movedTo,
+          cancelled: row.cancelled,
+          done_task_ids: row.doneTaskIds ?? [],
+        },
+        { onConflict: "list_id,occurrence_at" },
+      );
 
     if (error) throw new Error(error.message);
   },

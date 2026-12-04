@@ -398,6 +398,7 @@ describe("projectOccurrences", () => {
       endsAt: localIso(2026, 9, 7, 19),
       allDay: false,
       doneAt: null,
+      doneTaskIds: [],
       ...overrides,
     };
   }
@@ -435,6 +436,34 @@ describe("projectOccurrences", () => {
 
     expect(moved?.dueAt).toBe(localIso(2026, 9, 8, 9));
     expect(moved?.occurrenceAt).toBe(localIso(2026, 9, 7, 18));
+  });
+
+  it("coche les sous-tâches date par date : cocher celle du lundi ne coche pas le lundi suivant", () => {
+    const kine = makeList({
+      rrule: "FREQ=WEEKLY;BYDAY=MO",
+      dueAt: localIso(2026, 9, 7, 18),
+      tasks: [
+        { ...task("a"), done: false },
+        { ...task("b"), done: false },
+      ],
+    });
+
+    const projected = projectOccurrences(
+      [kine],
+      [
+        occurrence({ doneTaskIds: ["a"] }),
+        occurrence({
+          occurrenceAt: localIso(2026, 9, 14, 18),
+          startsAt: localIso(2026, 9, 14, 18),
+          endsAt: localIso(2026, 9, 14, 19),
+        }),
+      ],
+    );
+
+    expect(projected.map((list) => list.tasks.map((item) => item.done))).toEqual([
+      [true, false],
+      [false, false],
+    ]);
   });
 
   it("ne pose pas de clé de date sur une liste ponctuelle", () => {

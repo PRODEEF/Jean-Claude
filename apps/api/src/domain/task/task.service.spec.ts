@@ -7,6 +7,7 @@ import { TaskService } from "./task.service.js";
 const TOKEN = "access-token";
 const USER = "user-1";
 const LIST = "list-1";
+const TASK = "task-1";
 const EVENT = "event-1";
 
 function makeTask(overrides: Partial<Task> = {}): Task {
@@ -491,6 +492,7 @@ describe("TaskService", () => {
         doneAt: string | null;
         movedTo: string | null;
         cancelled: boolean;
+        doneTaskIds?: string[];
       }[] = [],
     ) {
       const repo = makeRepository({
@@ -517,6 +519,53 @@ describe("TaskService", () => {
       expect(row.doneAt).not.toBeNull();
     });
 
+    it("coche les sous-tâches de cette date seulement et garde le reste de son état", async () => {
+      const MOVED = "2026-03-06T09:00:00.000Z";
+      const { repo, service } = serviceWith(SERIES, [
+        { occurrenceAt: THURSDAY, doneAt: null, movedTo: MOVED, cancelled: false },
+      ]);
+
+      await service.setOccurrence(
+        USER,
+        LIST,
+        { occurrenceAt: THURSDAY, doneTaskIds: [TASK] },
+        TOKEN,
+      );
+
+      expect(repo.upsertOccurrence).toHaveBeenCalledWith(
+        USER,
+        LIST,
+        expect.objectContaining({ movedTo: MOVED, doneTaskIds: [TASK] }),
+        TOKEN,
+      );
+    });
+
+    it("n'efface pas les sous-tâches cochées quand on ne fait que déplacer la date", async () => {
+      const { repo, service } = serviceWith(SERIES, [
+        {
+          occurrenceAt: THURSDAY,
+          doneAt: null,
+          movedTo: null,
+          cancelled: false,
+          doneTaskIds: [TASK],
+        },
+      ]);
+
+      await service.setOccurrence(
+        USER,
+        LIST,
+        { occurrenceAt: THURSDAY, movedTo: "2026-03-06T09:00:00.000Z" },
+        TOKEN,
+      );
+
+      expect(repo.upsertOccurrence).toHaveBeenCalledWith(
+        USER,
+        LIST,
+        expect.objectContaining({ doneTaskIds: [TASK] }),
+        TOKEN,
+      );
+    });
+
     it("déplace une date sans la cocher ni la supprimer", async () => {
       const { repo, service } = serviceWith(SERIES);
 
@@ -535,6 +584,7 @@ describe("TaskService", () => {
           doneAt: null,
           movedTo: "2026-03-06T09:00:00.000Z",
           cancelled: false,
+          doneTaskIds: [],
         },
         TOKEN,
       );
@@ -560,6 +610,7 @@ describe("TaskService", () => {
           doneAt: "2026-03-05T20:00:00.000Z",
           movedTo: null,
           cancelled: true,
+          doneTaskIds: [],
         },
         TOKEN,
       );

@@ -1,12 +1,18 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
-import type {
-  CreateTask,
-  CreateTaskList,
-  ReplaceTasks,
-  SetOccurrence,
-  TaskListWithTasks,
-  UpdateTask,
-  UpdateTaskList,
+import {
+  doneIdsAfter,
+  isSeriesOccurrence,
+  listCachePatch,
+  withOccurrenceDone,
+  withOccurrenceDoneTasks,
+  type CreateTask,
+  type CreateTaskList,
+  type ListOccurrence,
+  type ReplaceTasks,
+  type SetOccurrence,
+  type TaskListWithTasks,
+  type UpdateTask,
+  type UpdateTaskList,
 } from "@jc/domain";
 import { api } from "@/shared/lib/api";
 
@@ -153,10 +159,12 @@ export function useTaskActions() {
     mutationKey: OPTIMISTIC_KEY,
     mutationFn: (variables: { id: string; patch: UpdateTaskList }) =>
       api.tasks.updateList(variables.id, variables.patch),
-    onMutate: (variables) =>
-      showFirst((lists) =>
-        lists.map((list) => (list.id === variables.id ? withPatch(list, variables.patch) : list)),
-      ),
+    onMutate: (variables) => {
+      const patch = listCachePatch(variables.patch, new Date().toISOString());
+      return showFirst((lists) =>
+        lists.map((list) => (list.id === variables.id ? withPatch(list, patch) : list)),
+      );
+    },
     onError: (_error, _variables, context) => putBack(context),
     onSettled: refreshWhenLast,
   });
@@ -179,10 +187,34 @@ export function useTaskActions() {
   });
 
   // Une seule date d'une série : « cette date seulement », sans toucher à la série.
+  // Cocher une date de la série se voit tout de suite, comme pour une liste ordinaire : la
+  // case restait immobile jusqu'à la réponse du serveur (Yann, 4 décembre).
   const setOccurrence = useMutation({
     mutationFn: (variables: { id: string; input: SetOccurrence }) =>
       api.tasks.setOccurrence(variables.id, variables.input),
-    onSuccess: refresh,
+    onMutate: async ({ id, input }) => {
+      if (input.done === undefined && input.doneTaskIds === undefined) return undefined;
+      const key = ["taskLists", "occurrences"];
+      await queryClient.cancelQueries({ queryKey: key });
+      const before = queryClient.getQueriesData<ListOccurrence[]>({ queryKey: key });
+      const now = new Date().toISOString();
+      queryClient.setQueriesData<ListOccurrence[]>({ queryKey: key }, (occurrences) => {
+        if (!occurrences) return occurrences;
+        const { occurrenceAt, doneTaskIds } = input;
+        const withDone =
+          input.done === undefined
+            ? occurrences
+            : withOccurrenceDone(occurrences, id, occurrenceAt, input.done, now);
+        return doneTaskIds === undefined
+          ? withDone
+          : withOccurrenceDoneTasks(withDone, id, occurrenceAt, doneTaskIds);
+      });
+      return { before };
+    },
+    onError: (_error, _variables, context) => {
+      for (const [key, data] of context?.before ?? []) queryClient.setQueryData(key, data);
+    },
+    onSettled: refresh,
   });
 
   const addTask = useMutation({
@@ -218,6 +250,36 @@ export function useTaskActions() {
     onSuccess: refresh,
   });
 
+  /**
+   * Coche ou décoche des tâches d'une liste. Sur une date d'une série, les cases sont celles
+   * de cette date seule (sinon cocher le lundi cochait aussi le lundi suivant, Yann, 4
+   * décembre) : on écrit alors la liste entière des cases cochées de la date. Ailleurs, la
+   * tâche elle-même.
+   */
+  const setTasksDone = (
+    list: TaskListWithTasks,
+    taskIds: readonly string[],
+    done: boolean,
+    options?: { onError?: () => void },
+  ) => {
+    if (isSeriesOccurrence(list)) {
+      setOccurrence.mutate(
+        {
+          id: list.id,
+          input: {
+            occurrenceAt: list.occurrenceAt,
+            doneTaskIds: doneIdsAfter(list.tasks, taskIds, done),
+          },
+        },
+        options,
+      );
+      return;
+    }
+    for (const taskId of taskIds) {
+      updateTask.mutate({ listId: list.id, taskId, patch: { done } }, options);
+    }
+  };
+
   return {
     createList,
     updateList,
@@ -226,6 +288,7 @@ export function useTaskActions() {
     setOccurrence,
     addTask,
     updateTask,
+    setTasksDone,
     removeTask,
   };
 }

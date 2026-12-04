@@ -1,11 +1,18 @@
 import { useState } from "react";
 import { View } from "react-native";
-import { dayPartDefaultTime, dayPartOfHour, type DayPart, type TaskList } from "@jc/domain";
+import {
+  dayPartDefaultTime,
+  dayPartOfHour,
+  isSeriesOccurrence,
+  type DayPart,
+  type TaskList,
+} from "@jc/domain";
 import { AnchoredPanel } from "@/shared/ui/anchored-panel";
 import { DateTimeField } from "@/shared/ui/date-time-field";
 import { SegmentedControl, type SegmentedOption } from "@/shared/ui/segmented-control";
 import { Text } from "@/shared/ui/text";
 import { useTaskActions } from "@/shared/hooks/use-task-lists";
+import { useSeriesChoice } from "@/shared/providers/series-choice";
 import { useDayPartBounds } from "@/shared/hooks/use-profile";
 import { formatDateInput, parseTimeInput } from "@/shared/lib/date-input";
 import { parseDue, timeOf, toMessage } from "./TaskListDialog";
@@ -27,8 +34,9 @@ const MOMENTS: SegmentedOption<Moment>[] = [
  * Partagé entre le panneau (téléphone) et les sélecteurs posés sur la carte
  * (web), qui n'ont pas la même mise en page mais la même règle.
  */
-export function useDueSave(list: TaskList) {
-  const { updateList } = useTaskActions();
+export function useDueSave(list: TaskList & { occurrenceAt?: string }) {
+  const { updateList, setOccurrence } = useTaskActions();
+  const { askSeries } = useSeriesChoice();
 
   return (date: string, time: string, onError: (message: string | null) => void) => {
     const due = parseDue(date, time);
@@ -41,13 +49,29 @@ export function useDueSave(list: TaskList) {
     // moindre geste.
     if (due.value === list.dueAt && (due.allDay ?? list.dueAllDay) === list.dueAllDay) return;
 
-    updateList.mutate(
-      {
-        id: list.id,
-        patch: { dueAt: due.value, ...(due.allDay === null ? {} : { dueAllDay: due.allDay }) },
-      },
-      { onError: (cause) => onError(toMessage(cause)) },
-    );
+    const patch = {
+      dueAt: due.value,
+      ...(due.allDay === null ? {} : { dueAllDay: due.allDay }),
+    };
+    const onFail = { onError: (cause: Error) => onError(toMessage(cause)) };
+    const wholeSeries = () => updateList.mutate({ id: list.id, patch }, onFail);
+
+    // Une date d'une série qui se répète : on demande si elle seule bouge, car la
+    // modifier sans le dire déplacerait aussi toutes les autres.
+    if (isSeriesOccurrence(list) && due.value !== null) {
+      const movedTo = due.value;
+      askSeries({
+        title: list.title,
+        onThisDate: () =>
+          setOccurrence.mutate(
+            { id: list.id, input: { occurrenceAt: list.occurrenceAt, movedTo } },
+            onFail,
+          ),
+        onAll: wholeSeries,
+      });
+      return;
+    }
+    wholeSeries();
   };
 }
 

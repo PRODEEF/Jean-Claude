@@ -138,7 +138,7 @@ export function ListCard({
     }
     updateList.mutate({ id: list.id, patch: { title: next } });
   };
-  const { updateList, updateTask, setOccurrence, createList, fillList } = useTaskActions();
+  const { updateList, setOccurrence, setTasksDone, createList, fillList } = useTaskActions();
   const card = useRef<View>(null);
 
   // Amène la carte visée depuis la barre latérale à l'écran : la mettre en
@@ -187,10 +187,11 @@ export function ListCard({
       }
       return;
     }
-    for (const task of list.tasks) {
-      if (task.done !== done)
-        updateTask.mutate({ listId: list.id, taskId: task.id, patch: { done } });
-    }
+    setTasksDone(
+      list,
+      list.tasks.filter((task) => task.done !== done).map((task) => task.id),
+      done,
+    );
   };
 
   const shopping = list.kind === "shopping";

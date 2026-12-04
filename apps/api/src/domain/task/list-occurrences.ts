@@ -12,6 +12,11 @@ export type OccurrenceOverride = {
   doneAt: string | null;
   movedTo: string | null;
   cancelled: boolean;
+  /**
+   * Les sous-tâches cochées à cette date, et à elle seule. Absent pour qui ne lit que les
+   * dates (rappels, point du matin).
+   */
+  doneTaskIds?: string[];
 };
 
 /**
@@ -48,6 +53,7 @@ export function listOccurrencesInRange(
     occurrenceAt: string,
     startsAt: string,
     doneAt: string | null,
+    doneTaskIds: string[] = [],
   ): ListOccurrence => ({
     listId: list.id,
     occurrenceAt,
@@ -58,6 +64,7 @@ export function listOccurrencesInRange(
         : new Date(new Date(startsAt).getTime() + durationMs).toISOString(),
     allDay,
     doneAt,
+    doneTaskIds,
   });
 
   if (list.rrule === null) {
@@ -89,6 +96,7 @@ export function listOccurrencesInRange(
         occurrenceAt,
         override?.movedTo ?? occurrenceAt,
         override?.doneAt ?? null,
+        override?.doneTaskIds ?? [],
       );
       return overlaps(item.startsAt, item.endsAt) ? [item] : [];
     });
