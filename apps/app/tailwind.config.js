@@ -40,6 +40,8 @@ module.exports = {
         muted: { DEFAULT: "var(--muted)", foreground: "var(--muted-foreground)" },
         accent: { DEFAULT: "var(--accent)", foreground: "var(--accent-foreground)" },
         destructive: { DEFAULT: "var(--destructive)", foreground: "var(--destructive-foreground)" },
+        sidebar: "var(--sidebar)",
+        rail: "var(--rail)",
         border: "var(--border)",
         input: "var(--input)",
         ring: "var(--ring)",

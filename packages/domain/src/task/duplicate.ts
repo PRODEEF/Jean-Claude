@@ -36,6 +36,7 @@ export function duplicateOfList(list: TaskListWithTasks, today: Date): ListDupli
       reminderMinutesBefore: list.reminderMinutesBefore,
       notes: list.notes,
       location: list.location,
+      color: list.color ?? null,
     },
     items: ordered.map((task) => ({
       title: task.title,

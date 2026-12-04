@@ -44,7 +44,8 @@ function toPickedFilesNative(assets: ImagePicker.ImagePickerAsset[]): PickedFile
     .filter((asset) => !asset.mimeType || ACCEPTED_MIME_TYPES.includes(asset.mimeType))
     .map((asset, index) => {
       const mimeType = asset.mimeType ?? "image/jpeg";
-      const name = asset.fileName ?? `photo-${Date.now()}-${index}.${mimeType.split("/")[1] ?? "jpg"}`;
+      const name =
+        asset.fileName ?? `photo-${Date.now()}-${index}.${mimeType.split("/")[1] ?? "jpg"}`;
 
       return {
         uri: asset.uri,
@@ -73,7 +74,11 @@ function toPickedFilesFromDocuments(assets: DocumentPicker.DocumentPickerAsset[]
         mimeType,
         size: asset.size ?? 0,
         appendTo: (formData) => {
-          formData.append("file", { uri: asset.uri, name: asset.name, type: mimeType } as unknown as Blob);
+          formData.append("file", {
+            uri: asset.uri,
+            name: asset.name,
+            type: mimeType,
+          } as unknown as Blob);
         },
       };
     });

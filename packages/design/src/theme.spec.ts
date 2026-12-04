@@ -50,3 +50,23 @@ describe("darkenUntilReadable", () => {
     expect(darkenUntilReadable("rouge", "#FFFFFF")).toBe("rouge");
   });
 });
+
+describe("fonds de l'application", () => {
+  const surfaces = ["background", "surface", "sidebar", "rail", "surfaceElevated"] as const;
+
+  it.each([
+    ["clair", lightPalette],
+    ["sombre", darkPalette],
+  ])("garde le texte grisé lisible sur chaque fond (%s)", (_name, palette) => {
+    for (const surface of surfaces) {
+      expect(contrastRatio(palette.textMuted, palette[surface])).toBeGreaterThanOrEqual(
+        MIN_TEXT_CONTRAST,
+      );
+    }
+  });
+
+  it("garde le texte courant lisible sur la barre latérale, claire comme sombre", () => {
+    expect(contrastRatio(lightPalette.text, lightPalette.sidebar)).toBeGreaterThanOrEqual(7);
+    expect(contrastRatio(darkPalette.text, darkPalette.sidebar)).toBeGreaterThanOrEqual(7);
+  });
+});

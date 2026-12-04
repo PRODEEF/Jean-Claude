@@ -266,7 +266,13 @@ export function ListCard({
   ];
 
   return (
-    <TaskListCardFrame cardRef={card} desktop={desktop} highlighted={highlighted} flat={flat}>
+    <TaskListCardFrame
+      cardRef={card}
+      desktop={desktop}
+      highlighted={highlighted}
+      flat={flat}
+      accentColor={list.color}
+    >
       <Collapsible open={open} onOpenChange={setOpen}>
         <TaskListCardHeader
           compact={flat}

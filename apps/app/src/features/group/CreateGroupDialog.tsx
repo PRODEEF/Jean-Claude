@@ -88,8 +88,7 @@ function GroupForm({
         <Text className="text-sm font-medium">Avec qui</Text>
         {members.isLoading ? null : others.length === 0 ? (
           <Text className="text-sm italic text-muted-foreground">
-            Personne d'autre dans l'espace pour l'instant. La conversation démarre avec vous
-            seul.
+            Personne d'autre dans l'espace pour l'instant. La conversation démarre avec vous seul.
           </Text>
         ) : (
           <View className="overflow-hidden rounded-md border border-border">

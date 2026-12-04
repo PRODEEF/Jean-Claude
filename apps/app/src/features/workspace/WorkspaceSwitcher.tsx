@@ -37,7 +37,9 @@ export function WorkspaceSwitcher({ activeWorkspaceId, onNavigate }: WorkspaceSw
   const [open, setOpen] = useState<"list" | "create" | null>(null);
 
   const active = workspaces.data?.find((workspace) => workspace.id === activeWorkspaceId) ?? null;
-  const pending = (invitations.data ?? []).filter((invitation) => invitation.status === "pending").length;
+  const pending = (invitations.data ?? []).filter(
+    (invitation) => invitation.status === "pending",
+  ).length;
 
   const go = (href: string) => {
     setOpen(null);
@@ -142,38 +144,38 @@ function SpaceList({
           {(invitations.data ?? [])
             .filter((invitation) => invitation.status === "pending")
             .map((invitation) => (
-            <View key={invitation.id} className="gap-3 rounded-lg border border-border px-3 py-3">
-              <Text className="text-sm">
-                Vous êtes invité dans{" "}
-                <Text className="text-sm font-semibold">{invitation.workspaceName}</Text>
-              </Text>
-              <View className="flex-row justify-end gap-2">
-                <Button
-                  variant="outline"
-                  disabled={answering}
-                  onPress={() => decline.mutate(invitation.id)}
-                  accessibilityLabel={`Refuser l'invitation dans ${invitation.workspaceName}`}
-                >
-                  <Text>Refuser</Text>
-                </Button>
-                {/* Peint depuis la palette comme le bouton principal de `Modal` :
+              <View key={invitation.id} className="gap-3 rounded-lg border border-border px-3 py-3">
+                <Text className="text-sm">
+                  Vous êtes invité dans{" "}
+                  <Text className="text-sm font-semibold">{invitation.workspaceName}</Text>
+                </Text>
+                <View className="flex-row justify-end gap-2">
+                  <Button
+                    variant="outline"
+                    disabled={answering}
+                    onPress={() => decline.mutate(invitation.id)}
+                    accessibilityLabel={`Refuser l'invitation dans ${invitation.workspaceName}`}
+                  >
+                    <Text>Refuser</Text>
+                  </Button>
+                  {/* Peint depuis la palette comme le bouton principal de `Modal` :
                     le portail de la fenêtre n'hérite pas toujours des variables
                     CSS qui portent `bg-primary`. */}
-                <Button
-                  disabled={answering}
-                  style={{ backgroundColor: palette.accent }}
-                  onPress={() =>
-                    accept.mutate(invitation.id, {
-                      onSuccess: (workspace) => onNavigate(`/workspace/${workspace.id}`),
-                    })
-                  }
-                  accessibilityLabel={`Rejoindre ${invitation.workspaceName}`}
-                >
-                  <Text style={{ color: palette.accentText }}>Rejoindre</Text>
-                </Button>
+                  <Button
+                    disabled={answering}
+                    style={{ backgroundColor: palette.accent }}
+                    onPress={() =>
+                      accept.mutate(invitation.id, {
+                        onSuccess: (workspace) => onNavigate(`/workspace/${workspace.id}`),
+                      })
+                    }
+                    accessibilityLabel={`Rejoindre ${invitation.workspaceName}`}
+                  >
+                    <Text style={{ color: palette.accentText }}>Rejoindre</Text>
+                  </Button>
+                </View>
               </View>
-            </View>
-          ))}
+            ))}
         </View>
       ) : null}
     </Modal>

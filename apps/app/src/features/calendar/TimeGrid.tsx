@@ -11,6 +11,8 @@ import type { CalendarEntry, TaskListWithTasks } from "@jc/domain";
 import { eventsOfDay, isListDone, layoutDayEvents, layoutDayLists, listsOfDay } from "@jc/domain";
 import { ListChecks } from "lucide-react-native";
 import { Icon } from "@/shared/ui/icon";
+import { listTint } from "@/shared/lib/list-color";
+import { useTheme } from "@/shared/providers/theme-provider";
 import { Text } from "@/shared/ui/text";
 import { EventMark, eventLabel, eventTone } from "./MonthGrid";
 import { useListDragHandle, useMomentDropZone } from "./lib/list-drag";
@@ -71,6 +73,7 @@ export function TimeGrid({
 }: TimeGridProps) {
   const today = new Date();
   const bounds = useDayPartBounds();
+  const { scheme } = useTheme();
 
   const perDay = days.map((day) => {
     const dayEvents = eventsOfDay(events, day);
@@ -267,8 +270,14 @@ export function TimeGrid({
                   listId={box.list.id}
                   onPress={() => onOpenList(box.list)}
                   accessibilityLabel={`Ouvrir la liste ${box.list.title}`}
-                  className="bg-list-soft absolute flex-row items-center gap-0.5 overflow-hidden rounded px-1 py-0.5"
+                  className={`${
+                    box.list.color ? "" : "bg-list-soft"
+                  } absolute flex-row items-center gap-0.5 overflow-hidden rounded px-1 py-0.5`}
                   style={{
+                    // Couleur choisie par l'utilisateur ; sans elle, le vert habituel des listes.
+                    ...(box.list.color
+                      ? { backgroundColor: listTint(box.list.color, scheme) }
+                      : {}),
                     top: (box.startMinute / 60) * HOUR_HEIGHT,
                     // 2 px de moins que la place réservée : un filet entre deux
                     // pastilles empilées, comme l'écart de la vue Mois.

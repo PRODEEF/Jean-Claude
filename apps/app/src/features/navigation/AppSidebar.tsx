@@ -317,7 +317,7 @@ export function AppSidebar({
 
   return (
     <View
-      className="h-full border-r border-border bg-secondary"
+      className={`h-full border-r border-border ${rail ? "bg-rail" : "bg-sidebar"}`}
       // Le fond de survol et de sélection de shadcn (`accent`) est le gris de
       // `surface` — celui de la barre elle-même. La rangée active s'y fondait :
       // rien ne montrait que le calendrier était ouvert. Il est foncé ici, pour

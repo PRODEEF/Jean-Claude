@@ -4,6 +4,8 @@ import { CalendarDays, ListChecks, Users } from "lucide-react-native";
 import type { CalendarEntry, TaskListWithTasks } from "@jc/domain";
 import { calendarDayOf, eventsOfDay, isListDone, listsOfDay, openTaskCount } from "@jc/domain";
 import { Icon } from "@/shared/ui/icon";
+import { listTint } from "@/shared/lib/list-color";
+import { useTheme } from "@/shared/providers/theme-provider";
 import { Text } from "@/shared/ui/text";
 import { formatTime, isSameDay, WEEKDAY_LABELS } from "@/shared/lib/dates";
 import { usePointerDropTarget, usePointerListDrag } from "./lib/pointer-drag";
@@ -246,10 +248,7 @@ function EntryLine({
         className={`${eventTone(event)} flex-row items-center gap-0.5 rounded px-1 py-0.5`}
       >
         <EventMark event={event} />
-        <Text
-          numberOfLines={1}
-          className="text-accent-soft-foreground flex-1 text-xs leading-4"
-        >
+        <Text numberOfLines={1} className="text-accent-soft-foreground flex-1 text-xs leading-4">
           {event.allDay ? event.title : `${formatTime(event.startsAt)} ${event.title}`}
         </Text>
       </Pressable>
@@ -257,6 +256,9 @@ function EntryLine({
   }
 
   const { list } = entry;
+  const { scheme } = useTheme();
+  // Couleur choisie par l'utilisateur ; sans elle, le vert habituel des listes.
+  const tint = listTint(list.color, scheme);
   const done = isListDone(list);
   const timed = list.dueAllDay === false && list.dueAt !== null;
   const content = (
@@ -287,6 +289,7 @@ function EntryLine({
           return draggedId !== list.id && fromDay === dayKey;
         }}
         onSwap={(dragKey) => onSwap(dragKey.split("@")[0] ?? "", list.id, dayKey)}
+        tint={tint}
       >
         {content}
       </DraggableListLine>
@@ -295,8 +298,8 @@ function EntryLine({
 
   return (
     <View
-      className="bg-list-soft flex-row items-center gap-0.5 rounded px-1 py-0.5"
-      style={{ pointerEvents: "none" }}
+      className={`${tint ? "" : "bg-list-soft"} flex-row items-center gap-0.5 rounded px-1 py-0.5`}
+      style={{ pointerEvents: "none", ...(tint ? { backgroundColor: tint } : {}) }}
     >
       {content}
     </View>
@@ -337,6 +340,7 @@ function DraggableListLine({
   onOpen,
   canSwapWith,
   onSwap,
+  tint,
   children,
 }: {
   list: TaskListWithTasks;
@@ -344,6 +348,8 @@ function DraggableListLine({
   onOpen: () => void;
   canSwapWith: (draggedId: string) => boolean;
   onSwap: (draggedId: string) => void;
+  /** Aplat choisi par l'utilisateur ; sans lui, le vert habituel des listes. */
+  tint: string | undefined;
   children: ReactNode;
 }) {
   const { cardRef } = usePointerListDrag(dragKey, Platform.OS === "web");
@@ -354,7 +360,8 @@ function DraggableListLine({
       onPress={onOpen}
       accessibilityRole="button"
       accessibilityLabel={`Voir la liste ${list.title}`}
-      className="bg-list-soft flex-row items-center gap-0.5 rounded px-1 py-0.5"
+      className={`${tint ? "" : "bg-list-soft"} flex-row items-center gap-0.5 rounded px-1 py-0.5`}
+      style={tint ? { backgroundColor: tint } : undefined}
     >
       {children}
     </Pressable>

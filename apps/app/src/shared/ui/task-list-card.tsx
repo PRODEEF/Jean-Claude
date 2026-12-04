@@ -56,6 +56,7 @@ export function TaskListCardFrame({
   highlighted = false,
   flat = false,
   cardRef,
+  accentColor,
 }: {
   children: ReactNode;
   desktop: boolean;
@@ -65,10 +66,13 @@ export function TaskListCardFrame({
   flat?: boolean;
   /** Pour amener la carte à l'écran. */
   cardRef?: Ref<View>;
+  /** Couleur choisie par l'utilisateur : un liseré à gauche. Sans elle, rien de plus. */
+  accentColor?: string | null | undefined;
 }) {
   return (
     <View
       ref={cardRef}
+      style={accentColor ? { borderLeftColor: accentColor, borderLeftWidth: 4 } : undefined}
       className={cn(
         flat
           ? "py-0.5"

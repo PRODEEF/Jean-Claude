@@ -14,6 +14,7 @@ import {
 import { ApiError } from "@jc/api-client";
 import { Button } from "@/shared/ui/button";
 import { DateTimeField } from "@/shared/ui/date-time-field";
+import { SwatchPicker } from "@/shared/ui/swatch-picker";
 import { Input } from "@/shared/ui/input";
 import { Modal } from "@/shared/ui/modal";
 import { Text } from "@/shared/ui/text";
@@ -114,6 +115,7 @@ function ListForm({
   );
   const [notes, setNotes] = useState(editing ? (target.list.notes ?? "") : "");
   const [location, setLocation] = useState(editing ? (target.list.location ?? "") : "");
+  const [color, setColor] = useState<string | null>(editing ? (target.list.color ?? null) : null);
   // `custom` : une règle de Jean-Claude (« sauf en février »…) que les quatre choix ne
   // disent pas. Elle reste telle quelle tant qu'on n'en choisit pas une autre.
   const [recurrence, setRecurrence] = useState<RecurrencePreset>(() =>
@@ -182,6 +184,7 @@ function ListForm({
         reminderMinutesBefore: due.value === null ? null : reminder,
         notes: notes.trim().length > 0 ? notes.trim() : null,
         location: location.trim().length > 0 ? location.trim() : null,
+        color,
         // Une règle personnalisée n'est pas réécrite ; sans date, il n'y a plus de série.
         ...(due.value === null
           ? { rrule: null }
@@ -199,6 +202,7 @@ function ListForm({
       dueAt: due.value,
       ...moment,
       ...(folderId ? { folderId } : {}),
+      ...(color ? { color } : {}),
     };
     createList.mutate(input, {
       onSuccess: (list) => {
@@ -416,6 +420,10 @@ function ListForm({
           </Field>
         </>
       ) : null}
+
+      <Field label="Couleur">
+        <SwatchPicker value={color} onChange={setColor} />
+      </Field>
 
       {editing ? (
         <Field label="Lieu">

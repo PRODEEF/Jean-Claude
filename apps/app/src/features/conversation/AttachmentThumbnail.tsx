@@ -32,7 +32,10 @@ export function AttachmentThumbnail({ uri, status, onPress, onRemove }: Attachme
         disabled={!pressable}
         accessibilityRole={pressable ? "button" : undefined}
         accessibilityLabel="Voir l'image en grand"
-        style={[styles.frame, { borderColor: status === "error" ? palette.danger : palette.border }]}
+        style={[
+          styles.frame,
+          { borderColor: status === "error" ? palette.danger : palette.border },
+        ]}
       >
         <Image source={{ uri }} style={styles.image} resizeMode="cover" />
 
