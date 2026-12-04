@@ -83,3 +83,19 @@ describe("pastilles d'état", () => {
     }
   });
 });
+
+describe("texte du thème sombre", () => {
+  it("n'est plus un blanc pur, mais reste très lisible sur chaque fond", () => {
+    expect(darkPalette.text).not.toBe("#FFFFFF");
+    expect(darkPalette.text).not.toBe("#FAFAFA");
+    for (const surface of ["background", "surface", "sidebar", "surfaceElevated"] as const) {
+      expect(contrastRatio(darkPalette.text, darkPalette[surface])).toBeGreaterThanOrEqual(7);
+    }
+  });
+
+  it("garde un écart net avec le texte grisé", () => {
+    expect(contrastRatio(darkPalette.text, darkPalette.background)).toBeGreaterThan(
+      contrastRatio(darkPalette.textMuted, darkPalette.background),
+    );
+  });
+});

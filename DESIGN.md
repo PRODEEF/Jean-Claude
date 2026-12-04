@@ -24,7 +24,7 @@ colors:
   night-sidebar: "#262626"
   night-elevated: "#2B2B2B"
   night-line: "#3B3B3B"
-  night-ink: "#FAFAFA"
+  night-ink: "#E6E6E6"
   night-ink-muted: "#A1A1AA"
   night-accent: "#818CF8"
   night-accent-soft: "#242745"
@@ -163,6 +163,9 @@ d'élément d'agenda.
 - **Encre** (#18181B) : texte courant.
 - **Encre forte** (#2C2C2B) : texte en semi-gras (titres, intitulés de
   listes). Un cran moins dur que l'encre, qui écrase à cette graisse.
+- **Encre, thème sombre** (#E6E6E6) : un gris très clair et non un blanc pur, qui
+  éblouit sur fond sombre (demande de Yann, 4 décembre) ; 11:1 ou plus sur chaque
+  fond, testé.
 - **Encre douce** (#646874 ; sombre #A1A1AA) : textes secondaires, légendes,
   en-têtes de section. Au moins 4,5:1 sur chaque fond (testé dans `@jc/design`).
 - **Papier** (#FFFFFF ; sombre #191919) : fond des écrans.
