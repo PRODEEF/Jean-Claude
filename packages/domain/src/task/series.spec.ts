@@ -22,6 +22,7 @@ describe("atOccurrence", () => {
     rrule: "FREQ=WEEKLY",
     dueAt: "2026-12-01T09:00:00.000Z",
     dueAllDay: false,
+    tasks: [{ id: "t1", done: true }],
   };
 
   it("rend à la liste enregistrée la date et l'heure de l'entrée cliquée", () => {
