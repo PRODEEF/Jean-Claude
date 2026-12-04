@@ -17,20 +17,58 @@ export function isSeriesOccurrence(list: {
  * La liste enregistrée vue à la date de `shown` : les cartes de la Todo et du volet
  * affichent la liste enregistrée (pour ne pas écrire un sous-ensemble de ses tâches),
  * mais la date, l'heure et la date d'occurrence sont celles de l'entrée cliquée.
- * Une liste ponctuelle, ou la série elle-même, reste telle quelle.
+ * Les cases cochées sont aussi celles de cette date. Une liste ponctuelle, ou la série
+ * elle-même, reste telle quelle.
  */
-export function atOccurrence<T extends { dueAt: string | null; dueAllDay: boolean | null }>(
-  saved: T,
-  shown: { rrule: string | null; occurrenceAt?: string | undefined } & {
+export function atOccurrence<
+  T extends {
     dueAt: string | null;
     dueAllDay: boolean | null;
+    tasks: { id: string; done: boolean }[];
+  },
+>(
+  saved: T,
+  shown: {
+    rrule: string | null;
+    occurrenceAt?: string | undefined;
+    dueAt: string | null;
+    dueAllDay: boolean | null;
+    tasks: { id: string; done: boolean }[];
   },
 ): T & { occurrenceAt?: string } {
   if (shown.rrule === null || shown.occurrenceAt === undefined) return saved;
   return {
-    ...saved,
+    ...withTasksOf(saved, shown),
     dueAt: shown.dueAt,
     dueAllDay: shown.dueAllDay,
     occurrenceAt: shown.occurrenceAt,
+  };
+}
+
+/**
+ * Les sous-tâches cochées après avoir coché ou décoché `changedIds` : ce qui s'écrit pour
+ * une date de série, qui garde la liste entière des cases cochées et non un seul changement.
+ */
+export function doneIdsAfter(
+  tasks: readonly { id: string; done: boolean }[],
+  changedIds: readonly string[],
+  done: boolean,
+): string[] {
+  const changed = new Set(changedIds);
+  return tasks.filter((task) => (changed.has(task.id) ? done : task.done)).map((task) => task.id);
+}
+
+/**
+ * Les cases de la liste enregistrée telles qu'elles se lisent à la date de `shown` : la
+ * carte affiche la liste enregistrée, mais ses cases sont celles de l'entrée cliquée.
+ */
+export function withTasksOf<T extends { tasks: { id: string; done: boolean }[] }>(
+  saved: T,
+  shown: { tasks: { id: string; done: boolean }[] },
+): T {
+  const done = new Map(shown.tasks.map((task) => [task.id, task.done]));
+  return {
+    ...saved,
+    tasks: saved.tasks.map((task) => ({ ...task, done: done.get(task.id) ?? task.done })),
   };
 }
