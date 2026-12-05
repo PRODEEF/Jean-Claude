@@ -729,6 +729,104 @@ describe("ConversationService", () => {
     });
   });
 
+  describe("avant le premier mot : les lectures qui ne s'attendent pas partent ensemble", () => {
+    const input = {
+      content: "Bonjour",
+      inputMode: "text" as const,
+      attachmentIds: [] as string[],
+    };
+
+    /** Une promesse qu'on résout à la main, pour voir ce qui part pendant qu'elle attend. */
+    function deferred<T>() {
+      let resolve!: (value: T) => void;
+      const promise = new Promise<T>((done) => {
+        resolve = done;
+      });
+      return { promise, resolve };
+    }
+
+    it("lit les souvenirs sans attendre le profil", async () => {
+      const users = makeUserRepository();
+      const found: unknown = await users.findById(USER, TOKEN);
+      const profile = deferred<unknown>();
+      (users.findById as jest.Mock).mockReturnValueOnce(profile.promise);
+      const memories: IMemoryRepository = {
+        findAll: jest.fn().mockResolvedValue([]),
+        create: jest.fn(),
+        update: jest.fn(),
+        delete: jest.fn(),
+      };
+      const service = makeService(
+        makeRepository(),
+        makeLlm(),
+        makeSuggestionRepository(),
+        makeFolderRepository(),
+        users,
+        makeCalendarRepository(),
+        makeTaskRepository(),
+        makeAttachmentRepository(),
+        memories,
+      );
+
+      const turn = drain(service, input);
+      await new Promise((done) => setImmediate(done));
+
+      // Le profil n'a pas répondu : les souvenirs, eux, sont déjà demandés.
+      expect(memories.findAll).toHaveBeenCalled();
+      profile.resolve(found);
+      await turn;
+    });
+
+    it("écrit le message sans attendre la lecture de la conversation", async () => {
+      const conversation = deferred<ReturnType<typeof makeConversation>>();
+      const repo = makeRepository({ findById: jest.fn().mockReturnValue(conversation.promise) });
+      const service = makeService(repo, makeLlm());
+
+      const turn = drain(service, input);
+      await new Promise((done) => setImmediate(done));
+
+      // La lecture n'a pas répondu : l'écriture est déjà partie.
+      expect(repo.appendMessage).toHaveBeenCalledTimes(1);
+      conversation.resolve(makeConversation({}));
+      await turn;
+    });
+
+    it("garde l'ordre d'avant avec une pièce jointe : elle est vérifiée avant toute écriture", async () => {
+      const attachments = makeAttachmentRepository({
+        findByIds: jest.fn().mockResolvedValue([]),
+      });
+      const repo = makeRepository();
+      const service = makeService(
+        repo,
+        makeLlm(),
+        makeSuggestionRepository(),
+        makeFolderRepository(),
+        makeUserRepository(),
+        makeCalendarRepository(),
+        makeTaskRepository(),
+        attachments,
+      );
+
+      await expect(drain(service, { ...input, attachmentIds: ["att-1"] })).rejects.toMatchObject({
+        status: 404,
+      });
+
+      expect(repo.appendMessage).not.toHaveBeenCalled();
+    });
+
+    it("répond 404 pour une conversation introuvable, sans interroger le modèle", async () => {
+      const llm = makeLlm();
+      const repo = makeRepository({
+        findById: jest.fn().mockResolvedValue(null),
+        appendMessage: jest.fn().mockRejectedValue(new Error("violation de clé étrangère")),
+      });
+
+      await expect(drain(makeService(repo, llm), input)).rejects.toMatchObject({ status: 404 });
+
+      expect(callCount(llm)).toBe(0);
+    });
+  });
+
   describe("streamMessage", () => {
     it("persiste le message de l'utilisateur, interroge le moteur, puis persiste la réponse", async () => {
       const repo = makeRepository();

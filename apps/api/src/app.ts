@@ -1,7 +1,6 @@
 import { Hono } from "hono";
-import { cors } from "hono/cors";
-import { isAllowedOrigin } from "./core/allowed-origin.js";
 import { config } from "./core/config.js";
+import { corsMiddleware } from "./core/cors.js";
 import { onError } from "./core/http.js";
 import { serverTiming } from "./core/server-timing.js";
 import { attachmentRoutes } from "./domain/attachment/attachment.routes.js";
@@ -22,8 +21,6 @@ import { healthRoutes } from "./feature/health/health.routes.js";
 import { reminderRoutes } from "./feature/reminders/reminder.routes.js";
 import { searchRoutes } from "./feature/search/search.routes.js";
 
-const allowedOrigins = config.corsOrigin.split(",");
-
 /**
  * Application HTTP.
  *
@@ -32,19 +29,7 @@ const allowedOrigins = config.corsOrigin.split(",");
  * directement servable par Node comme par un runtime serverless.
  */
 export const app = new Hono()
-  .use(
-    "*",
-    cors({
-      // On renvoie l'origine appelante plutôt que `*`, sans quoi le navigateur
-      // refuse les requêtes authentifiées.
-      origin: (origin) =>
-        config.corsOrigin === "*" || isAllowedOrigin(origin, allowedOrigins) ? origin : null,
-      credentials: true,
-      // Sans cela le navigateur cache ces deux en-têtes à l'app : la page « Diagnostic de
-      // vitesse » ne verrait ni les durées du serveur ni la région de la fonction.
-      exposeHeaders: ["Server-Timing", "X-Vercel-Id"],
-    }),
-  )
+  .use("*", corsMiddleware(config.corsOrigin))
   .use("*", serverTiming)
   .route("/api/attachments", attachmentRoutes)
   .route("/api/folders", folderRoutes)
