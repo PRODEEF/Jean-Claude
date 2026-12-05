@@ -49,6 +49,7 @@ import {
   MAX_TITLE_SOURCE_LENGTH,
   TITLE_INSTRUCTION,
 } from "./conversation-title.js";
+import { claimsCreated, PENDING_REMINDER } from "./conversation-claims.js";
 import { describePrompt, describeTurn } from "./turn-timing.js";
 import { parseRelativeDateFr } from "../../core/relative-date.js";
 import {
@@ -1037,7 +1038,19 @@ export class ConversationService {
       const calledProposal = toolCalls.some((call) =>
         proposing.some((tool) => tool.name === call.name),
       );
-      if (proposing.length > 0 && !calledProposal && claimsProposal(text)) {
+      // Une proposition de ce fil attend encore son geste et le texte la dit déjà faite
+      // (« Voici la tâche ajoutée à ton agenda », après un « oui » tapé dans le fil) : c'est
+      // faux, rien n'est créé tant que l'utilisateur n'a pas touché la carte (§12.1). Le serveur
+      // dit alors la vérité au lieu de relancer le modèle, qui empilerait une seconde carte.
+      const calledCreation = toolCalls.some((call) =>
+        CHANNEL_REMINDER_TOOLS.some((tool) => tool.name === call.name),
+      );
+      const creationPending = ["create_task_list", "create_events", "create_recurring_event"].some(
+        (kind) => isPending(todo.decided, kind as Suggestion["kind"]),
+      );
+      if (creationPending && !calledCreation && claimsCreated(text)) {
+        text = PENDING_REMINDER;
+      } else if (proposing.length > 0 && !calledProposal && claimsProposal(text)) {
         const recovered = await this.demandProposal(request, proposing);
         if (recovered.length > 0) toolCalls.push(...recovered);
         else text = BROKEN_PROMISE;
@@ -4021,6 +4034,10 @@ function describeDecisions(suggestions: Suggestion[]): string[] {
     "Ne repropose ni ce qui a été accepté, ni ce qui a été écarté, ni ce qui attend",
     "encore une réponse — sauf pour corriger, à la demande de l'utilisateur, des",
     "todolistes qui attendent encore.",
+    // Retour de Yann, 5 décembre : « oui » tapé dans le fil, et le modèle écrivait « tâche ajoutée ».
+    "Quand une proposition attend encore une réponse et que l'utilisateur dit « oui »",
+    "dans le fil, elle n'est PAS faite : ne dis jamais qu'elle est ajoutée ou notée.",
+    "Rappelle-lui, en une phrase, de toucher le bouton de la carte pour l'enregistrer.",
   ];
 }
 

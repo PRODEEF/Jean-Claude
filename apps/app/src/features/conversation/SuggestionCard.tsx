@@ -977,7 +977,11 @@ function useSuggestionPreview(suggestion: Suggestion): {
     const proposed = createEventsPayloadSchema.safeParse(suggestion.payload);
 
     return {
-      acceptLabel: "Poser les rendez-vous",
+      // Un seul élément : « Poser les rendez-vous » au pluriel sur une carte d'une ligne se lisait de travers.
+      acceptLabel:
+        proposed.success && proposed.data.events.length === 1
+          ? "Poser le rendez-vous"
+          : "Poser les rendez-vous",
       lines: proposed.success
         ? proposed.data.events.map((event, index) => ({
             key: `event-${index}`,
