@@ -44,6 +44,12 @@ import type {
   LlmToolCall,
 } from "../../core/llm/llm.port.js";
 import { logger } from "../../core/logger.js";
+import {
+  cleanConversationTitle,
+  MAX_TITLE_SOURCE_LENGTH,
+  TITLE_INSTRUCTION,
+} from "./conversation-title.js";
+import { describeTurn } from "./turn-timing.js";
 import { parseRelativeDateFr } from "../../core/relative-date.js";
 import {
   calendarDateIn,
@@ -140,12 +146,11 @@ const TOOL_ANSWER_RULE = [
  * question posée dans le tour courant.
  *
  * **Exception documentée et isolée** à la règle produit §12.1 (« l'assistant
- * propose, il n'exécute pas ») pour `NAME_CONVERSATION` et
- * `FINISH_ONBOARDING` : ces deux-là écrivent directement en base — titre de
- * la conversation, mémoire du profil — sans passer par une suggestion.
- * Justifié au cas par cas dans `applyRequestedTitle` et
- * `applyOnboardingMemory` ci-dessous : ni l'un ni l'autre n'est une donnée que
- * l'utilisateur aurait créée ou qu'il devrait valider une seconde fois.
+ * propose, il n'exécute pas ») pour `FINISH_ONBOARDING` : il écrit directement en
+ * base — mémoire du profil — sans passer par une suggestion. Justifié dans
+ * `applyOnboardingMemory` ci-dessous : ce n'est pas une donnée que l'utilisateur
+ * aurait créée ou qu'il devrait valider une seconde fois. Le titre d'une conversation
+ * s'applique de la même façon, mais par un appel à part (`titleFor`), plus par un outil.
  */
 /**
  * Tous les outils qu'un tour peut exposer, quel que soit le registre.
@@ -154,6 +159,9 @@ const TOOL_ANSWER_RULE = [
  * tour : un modèle recopie volontiers en texte un outil qu'il a vu plus tôt
  * dans le fil, même retiré depuis du jeu.
  */
+/** Au-delà, la réponse n'attend plus le titre : il reste « Nouvelle conversation ». */
+const TITLE_WAIT_MS = 4_000;
+
 const KNOWN_TOOL_NAMES = [
   ...new Set(
     [...CHAT_TOOLS, ...ASSISTANT_TOOLS, NAME_CONVERSATION, FINISH_ONBOARDING].map(
@@ -494,6 +502,8 @@ export class ConversationService {
     input: SendMessage,
     accessToken: string,
   ): AsyncGenerator<MessageStreamEvent> {
+    // Pris avant toute lecture : le tour se mesure de la réception du message à sa dernière écriture.
+    const startedAt = Date.now();
     const conversation = await this.getById(conversationId, accessToken);
 
     // Résolues avant toute écriture : une pièce jointe refusée ne doit pas
@@ -548,7 +558,7 @@ export class ConversationService {
         });
     }
 
-    yield* this.generate(conversation, userId, accessToken);
+    yield* this.generate(conversation, userId, accessToken, startedAt);
   }
 
   /**
@@ -798,6 +808,7 @@ export class ConversationService {
     conversation: Conversation,
     userId: string,
     accessToken: string,
+    startedAt: number = Date.now(),
   ): AsyncGenerator<MessageStreamEvent> {
     const conversationId = conversation.id;
 
@@ -914,9 +925,22 @@ export class ConversationService {
     // premier mot, début de la proposition, fin, et taille de la consigne.
     const timing = { start: Date.now(), firstText: 0, proposing: 0, inputTokens: 0 };
     let announced = false;
+    let firstCallEndedAt = 0;
+    let secondCallMs = 0;
+    let titleJob: Promise<string | null> | null = null;
 
     try {
-      for await (const chunk of this.llm.stream(request)) {
+      const mainStream = this.llm.stream(request);
+      // Le titre se demande à part, en même temps que la réponse : il ne retarde rien. Une
+      // conversation encore intitulée par défaut, et seulement la classique (le canal
+      // permanent n'a pas de titre à donner).
+      const titleSource =
+        conversation.kind === "chat" && conversation.title === DEFAULT_CONVERSATION_TITLE
+          ? dialogue.find((message) => message.role === "user")?.content
+          : undefined;
+      titleJob = titleSource ? this.titleFor(titleSource, turnModel) : null;
+
+      for await (const chunk of mainStream) {
         if (chunk.type === "text") {
           if (timing.firstText === 0) timing.firstText = Date.now();
           const head = textLeak ? textLeak.push(chunk.text) : chunk.text;
@@ -940,7 +964,8 @@ export class ConversationService {
           timing.inputTokens = chunk.response.usage.inputTokens;
         }
       }
-      logger.info(SCOPE, describeTiming(timing, Date.now()));
+      firstCallEndedAt = Date.now();
+      logger.info(SCOPE, describeTiming(timing, firstCallEndedAt));
 
       const head = textLeak?.flush() ?? "";
       const settled = titleBlock ? titleBlock.push(head) + titleBlock.flush() : head;
@@ -965,6 +990,7 @@ export class ConversationService {
           text = writtenByServer;
           yield { type: "text", text: writtenByServer };
         } else {
+          const secondCallStartedAt = Date.now();
           for await (const chunk of this.answerAfterToolCall(request, toolCalls)) {
             const visible = retryLeak.push(chunk);
             if (visible.length > 0) {
@@ -972,6 +998,7 @@ export class ConversationService {
               yield { type: "text", text: visible };
             }
           }
+          secondCallMs = Date.now() - secondCallStartedAt;
 
           const retryTail = retryLeak.flush();
           if (retryTail.length > 0) {
@@ -1125,14 +1152,21 @@ export class ConversationService {
         }
       }
 
-      await this.applyRequestedTitle(
-        conversationId,
-        toolCalls,
-        accessToken,
-        textLeak?.leakedTitle() ?? titleBlock?.leakedTitle() ?? null,
-      );
+      await this.applyTitle(conversationId, titleJob, accessToken);
 
       await this.applyOnboardingMemory(userId, toolCalls, accessToken);
+
+      logger.info(
+        SCOPE,
+        describeTurn({
+          startedAt,
+          modelStartedAt: timing.start,
+          firstCallEndedAt: firstCallEndedAt === 0 ? Date.now() : firstCallEndedAt,
+          secondCallMs,
+          endedAt: Date.now(),
+          tools: toolCalls.map((toolCall) => toolCall.name),
+        }),
+      );
 
       if (assistantMessage) yield { type: "done", message: assistantMessage };
     }
@@ -1479,8 +1513,6 @@ export class ConversationService {
         !(tool === SUGGEST_UPDATE_SETTINGS && isPending(decided, "update_settings")),
     );
 
-    if (conversation.title === DEFAULT_CONVERSATION_TITLE) tools.push(NAME_CONVERSATION);
-
     if (!mayFile || isPending(decided, "assign_folders")) {
       return { tools, filing: null, channel: null, organization, lists, decided };
     }
@@ -1562,32 +1594,69 @@ export class ConversationService {
   }
 
   /**
-   * Titre déduit de l'échange (§5.2).
+   * Un titre pour une conversation neuve, d'après son premier message seulement.
    *
-   * Appliqué directement, sans passer par une suggestion : le titre est le
-   * libellé de la conversation, pas une donnée que l'utilisateur aurait créée,
-   * et le schéma partagé le décrit depuis le début comme « généré par
-   * l'assistant, éditable par l'utilisateur ». Aucune des applications de
-   * référence du §4.2 ne fait valider un titre.
+   * Appel à part et bref (quelques dizaines de jetons, pas la consigne du tour), lancé en
+   * même temps que la réponse. Ne lève jamais : un titre manqué laisse le titre par défaut,
+   * il ne doit pas coûter la réponse.
    */
-  private async applyRequestedTitle(
-    conversationId: string,
-    toolCalls: LlmToolCall[],
-    accessToken: string,
-    leakedTitle: string | null,
-  ): Promise<void> {
-    const call = toolCalls.find((toolCall) => toolCall.name === NAME_CONVERSATION.name);
-    const fromTool = call ? labelSchema.safeParse(call.input["title"]) : null;
-    const title = fromTool?.success ? fromTool.data : leakedTitle;
-
-    if (!title) {
-      if (call) {
-        logger.warn(SCOPE, "Appel `name_conversation` sans titre exploitable : renommage ignoré.");
+  private async titleFor(
+    firstMessage: string,
+    model: string | null | undefined,
+  ): Promise<string | null> {
+    try {
+      let raw = "";
+      for await (const chunk of this.llm.stream({
+        system: TITLE_INSTRUCTION,
+        messages: [{ role: "user", content: firstMessage.slice(0, MAX_TITLE_SOURCE_LENGTH) }],
+        tools: [],
+        ...(model ? { model } : {}),
+      })) {
+        if (chunk.type === "text") raw += chunk.text;
       }
-      return;
+      return cleanConversationTitle(raw);
+    } catch (error) {
+      logger.warn(
+        SCOPE,
+        "Titre de conversation impossible, le titre par défaut reste.",
+        error instanceof Error ? error.message : error,
+      );
+      return null;
     }
+  }
 
-    await this.conversations.update(conversationId, { title }, accessToken);
+  /**
+   * Écrit le titre quand il est prêt. Appliqué directement, sans suggestion : c'est le
+   * libellé de la conversation, pas une donnée que l'utilisateur aurait créée, et aucune
+   * des applications de référence du §4.2 ne fait valider un titre. N'attend pas au-delà de
+   * `TITLE_WAIT_MS` : il est lancé avec la réponse, il est presque toujours déjà prêt.
+   */
+  private async applyTitle(
+    conversationId: string,
+    job: Promise<string | null> | null,
+    accessToken: string,
+  ): Promise<void> {
+    if (!job) return;
+
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const title = await Promise.race([
+      job,
+      new Promise<null>((resolve) => {
+        timer = setTimeout(() => resolve(null), TITLE_WAIT_MS);
+      }),
+    ]);
+    clearTimeout(timer);
+    if (!title) return;
+
+    try {
+      await this.conversations.update(conversationId, { title }, accessToken);
+    } catch (error) {
+      logger.warn(
+        SCOPE,
+        "Titre de conversation non enregistré.",
+        error instanceof Error ? error.message : error,
+      );
+    }
   }
 
   /**
@@ -3550,19 +3619,6 @@ function buildSystemPrompt(
       "ajoute les légumes un par un (`added`) dans le même appel ; l'autre liste",
       "n'est pas touchée. Ne rappelle jamais `suggest_task_list` pour une liste qui",
       "existe déjà, même si l'utilisateur demande de recommencer.",
-    );
-  }
-
-  if (todo.tools.includes(NAME_CONVERSATION)) {
-    lines.push(
-      "",
-      "Cette conversation n'a pas encore de titre. Appelle `name_conversation`",
-      "dès ce tour-ci, sur la foi du premier message : un titre approximatif vaut",
-      "mieux qu'une liste de « Nouvelle conversation » indiscernables dans la barre",
-      "latérale, et l'utilisateur peut le corriger. N'attends pas qu'on te le",
-      "demande et n'en parle pas : le titre s'applique seul. N'écris jamais",
-      'le titre dans ta réponse, ni en JSON (`{"title":...}`), ni en clair,',
-      "ni sous forme d'appel inventé (`nameconversation(...)`) : utilise l'outil.",
     );
   }
 

@@ -12,6 +12,7 @@ import type {
   UserPreferences,
 } from "@jc/domain";
 import type { LlmCompletionRequest, LlmProvider, LlmToolCall } from "../../core/llm/llm.port.js";
+import { TITLE_INSTRUCTION } from "./conversation-title.js";
 import type {
   AttachmentRecord,
   IAttachmentRepository,
@@ -3131,187 +3132,84 @@ describe("ConversationService", () => {
           .mockResolvedValue(makeConversation({ title: DEFAULT_CONVERSATION_TITLE })),
       });
 
-    it("propose de nommer un fil encore intitulé par défaut", async () => {
+    it("n'offre plus l'outil de titre au modèle principal : il répondrait sans un mot, et il faudrait le rappeler", async () => {
       const llm = makeLlm();
 
       await drain(makeService(untitled(), llm));
 
-      expect(lastRequest(llm).tools?.map((t) => t.name)).toContain("name_conversation");
+      expect(lastRequest(llm).tools?.map((t) => t.name)).not.toContain("name_conversation");
+      expect(lastRequest(llm).system ?? "").not.toContain("name_conversation");
     });
 
-    it("n'offre plus de nommer un fil qui porte déjà un titre", async () => {
-      const llm = makeLlm();
+    it("nomme un fil encore intitulé par défaut par un appel à part, avec le seul premier message", async () => {
+      const llm = makeLlmTurns([{ chunks: ["Bien noté."] }, { chunks: ["Travaux du jardin"] }]);
 
-      await drain(makeService(makeRepository(), llm));
+      await drain(makeService(untitled(), llm));
 
-      expect(lastRequest(llm).tools?.map((t) => t.name)).not.toContain("name_conversation");
+      expect(llm.stream).toHaveBeenCalledTimes(2);
+      const titleRequest = requestAt(llm, 1);
+      expect(titleRequest.system).toBe(TITLE_INSTRUCTION);
+      expect(titleRequest.messages).toEqual([{ role: "user", content: "Bonjour" }]);
+      expect(titleRequest.tools).toEqual([]);
     });
 
     it("applique le titre sans passer par une proposition à valider (§5.2)", async () => {
       const repo = untitled();
       const suggestions = makeSuggestionRepository();
-      const llm = makeLlm(
-        ["Bien noté."],
-        [{ id: "call-1", name: "name_conversation", input: { title: "Travaux du jardin" } }],
-      );
+      const llm = makeLlmTurns([
+        { chunks: ["Bien noté."] },
+        { chunks: ["« Travaux du jardin ». "] },
+      ]);
 
       await drain(makeService(repo, llm, suggestions));
 
+      // Nettoyé : sans guillemets ni point final.
       expect(repo.update).toHaveBeenCalledWith("conv-1", { title: "Travaux du jardin" }, TOKEN);
       // Le titre est le libellé du fil, pas une donnée créée pour l'utilisateur :
       // il ne relève pas du §12.1.
       expect(suggestions.create).not.toHaveBeenCalled();
     });
 
-    it("retire un JSON de titre collé en tête de la réponse (fuite de certains modèles)", async () => {
-      const repo = untitled();
-      const llm = makeLlm([
-        '{"title":"Avis sur le CV de Clarisse"}',
-        "Franchement, il est déjà solide.",
-      ]);
+    it("ne rappelle pas le modèle pour un fil qui porte déjà un titre", async () => {
+      const llm = makeLlm();
 
-      const events = await drain(makeService(repo, llm));
+      await drain(makeService(makeRepository(), llm));
 
-      expect(events.filter((event) => event.type === "text")).toEqual([
-        { type: "text", text: "Franchement, il est déjà solide." },
-      ]);
-      expect(repo.appendMessage).toHaveBeenNthCalledWith(
-        2,
-        "conv-1",
-        USER,
-        expect.objectContaining({
-          role: "assistant",
-          content: "Franchement, il est déjà solide.",
-        }),
-        TOKEN,
-      );
-      expect(repo.update).toHaveBeenCalledWith(
-        "conv-1",
-        { title: "Avis sur le CV de Clarisse" },
-        TOKEN,
-      );
+      expect(llm.stream).toHaveBeenCalledTimes(1);
     });
 
-    it("attend que l'objet JSON soit complet avant d'émettre, même à cheval sur deux fragments", async () => {
+    it("garde la réponse et le titre par défaut quand l'appel du titre échoue", async () => {
       const repo = untitled();
-      const llm = makeLlm([
-        '{"title":"Avis sur le CV',
-        ' de Clarisse"}Franchement, il est déjà solide.',
-      ]);
+      const llm = makeLlmTurns([{ chunks: ["Bien noté."] }, { fails: true }]);
 
       const events = await drain(makeService(repo, llm));
 
-      expect(events.filter((event) => event.type === "text")).toEqual([
-        { type: "text", text: "Franchement, il est déjà solide." },
-      ]);
-      expect(repo.update).toHaveBeenCalledWith(
-        "conv-1",
-        { title: "Avis sur le CV de Clarisse" },
-        TOKEN,
-      );
-    });
-
-    it("laisse passer un JSON qui n'est pas un titre de conversation", async () => {
-      const repo = untitled();
-      const llm = makeLlm(['{"ok":true} voici la suite']);
-
-      const events = await drain(makeService(repo, llm));
-
-      expect(events.filter((event) => event.type === "text")).toEqual([
-        { type: "text", text: '{"ok":true} voici la suite' },
-      ]);
+      expect(events.some((event) => event.type === "done")).toBe(true);
       expect(repo.update).not.toHaveBeenCalled();
     });
 
-    it('retire un bloc de code `{"title"}` placé après la phrase d\'accueil, et garde la suite', async () => {
+    it("laisse le titre par défaut quand le modèle n'en donne aucun d'exploitable", async () => {
       const repo = untitled();
-      const llm = makeLlm([
-        "Bonjour ! Comment puis-je t'aider ?\n\n",
-        "```json\n",
-        '{ "title": "Nouvelle conversation" }\n',
-        "```\n\n",
-        "Dis-moi de quoi il s'agit.",
-      ]);
+      const llm = makeLlmTurns([{ chunks: ["Bien noté."] }, { chunks: ['  ""  '] }]);
 
-      const events = await drain(makeService(repo, llm));
+      await drain(makeService(repo, llm));
 
-      const shown = events
-        .filter((event) => event.type === "text")
-        .map((event) => event.text)
-        .join("");
-      // Les lignes vides qui entouraient le bloc restent : le rendu Markdown les
-      // regroupe, et rien du texte de l'utilisateur n'est modifié.
-      expect(shown).toBe("Bonjour ! Comment puis-je t'aider ?\n\n\nDis-moi de quoi il s'agit.");
-      expect(repo.appendMessage).toHaveBeenNthCalledWith(
-        2,
-        "conv-1",
-        USER,
-        expect.objectContaining({ content: shown }),
-        TOKEN,
-      );
-      // Le libellé par défaut recopié ne nomme rien : le fil garde son titre.
       expect(repo.update).not.toHaveBeenCalled();
     });
 
-    it("applique le titre lu dans un bloc de code retiré", async () => {
-      const repo = untitled();
-      const llm = makeLlm([
-        "Voici.\n",
-        "```json\n",
-        '{"title":"Zumba du mardi"}\n',
-        "```\n",
-        "Suite.",
-      ]);
+    it("ne nomme pas le canal permanent, qui n'a pas de titre à donner", async () => {
+      const repo = makeRepository({
+        findById: jest
+          .fn()
+          .mockResolvedValue(
+            makeConversation({ kind: "assistant", title: DEFAULT_CONVERSATION_TITLE }),
+          ),
+      });
+      const llm = makeLlm();
 
-      const events = await drain(makeService(repo, llm));
+      await drain(makeService(repo, llm));
 
-      const shown = events
-        .filter((event) => event.type === "text")
-        .map((event) => event.text)
-        .join("");
-      expect(shown).toBe("Voici.\nSuite.");
-      expect(repo.update).toHaveBeenCalledWith("conv-1", { title: "Zumba du mardi" }, TOKEN);
-    });
-
-    it("retire le bloc même quand ses balises arrivent coupées entre deux fragments", async () => {
-      const repo = untitled();
-      const llm = makeLlm(["Salut\n``", '`json\n{"title":"Zumba"}\n``', "`\nOK"]);
-
-      const events = await drain(makeService(repo, llm));
-
-      const shown = events
-        .filter((event) => event.type === "text")
-        .map((event) => event.text)
-        .join("");
-      expect(shown).toBe("Salut\nOK");
-      expect(repo.update).toHaveBeenCalledWith("conv-1", { title: "Zumba" }, TOKEN);
-    });
-
-    it("retire un JSON de titre seul sur sa ligne, au milieu de la réponse", async () => {
-      const repo = untitled();
-      const llm = makeLlm(["Bonjour.\n", '{"title":"Zumba"}\n', "Suite."]);
-
-      const events = await drain(makeService(repo, llm));
-
-      const shown = events
-        .filter((event) => event.type === "text")
-        .map((event) => event.text)
-        .join("");
-      expect(shown).toBe("Bonjour.\nSuite.");
-      expect(repo.update).toHaveBeenCalledWith("conv-1", { title: "Zumba" }, TOKEN);
-    });
-
-    it("rend tel quel un bloc de code qui n'est pas un titre", async () => {
-      const repo = untitled();
-      const llm = makeLlm(["Exemple :\n", "```js\n", "const a = 1;\n", "```\n", "Fin."]);
-
-      const events = await drain(makeService(repo, llm));
-
-      const shown = events
-        .filter((event) => event.type === "text")
-        .map((event) => event.text)
-        .join("");
-      expect(shown).toBe("Exemple :\n```js\nconst a = 1;\n```\nFin.");
+      expect(llm.stream).toHaveBeenCalledTimes(1);
       expect(repo.update).not.toHaveBeenCalled();
     });
 
@@ -3342,47 +3240,6 @@ describe("ConversationService", () => {
       expect(shown).toBe('Voici :\n```json\n{"title":"Exemple"}\n```\n');
     });
 
-    it("retire les pseudo-appels d'outils collés en tête et récupère le titre (A.11)", async () => {
-      const repo = untitled();
-      const llm = makeLlm([
-        'nameconversation("Zumba")\n',
-        'suggestfolders(["Courses (4e561b0b-3ada-4613-892d-963a7d6222b2)"])\n',
-        "C'est noté !",
-      ]);
-
-      const events = await drain(makeService(repo, llm));
-
-      expect(events.filter((event) => event.type === "text")).toEqual([
-        { type: "text", text: "C'est noté !" },
-      ]);
-      expect(repo.appendMessage).toHaveBeenNthCalledWith(
-        2,
-        "conv-1",
-        USER,
-        expect.objectContaining({
-          role: "assistant",
-          content: "C'est noté !",
-        }),
-        TOKEN,
-      );
-      expect(repo.update).toHaveBeenCalledWith("conv-1", { title: "Zumba" }, TOKEN);
-    });
-
-    it("attend qu'un pseudo-appel soit clos avant d'émettre, même à cheval sur deux fragments", async () => {
-      const repo = untitled();
-      const llm = makeLlm([
-        'nameconversation("Zum',
-        'ba")\nsuggestfolders(["Courses"])\nJe te propose de le poser.',
-      ]);
-
-      const events = await drain(makeService(repo, llm));
-
-      expect(events.filter((event) => event.type === "text")).toEqual([
-        { type: "text", text: "Je te propose de le poser." },
-      ]);
-      expect(repo.update).toHaveBeenCalledWith("conv-1", { title: "Zumba" }, TOKEN);
-    });
-
     it("donne au modèle les dossiers existants quand le fil n'est rangé nulle part", async () => {
       const llm = makeLlm();
       const folders = makeFolderRepository([
@@ -3404,13 +3261,12 @@ describe("ConversationService", () => {
       expect(request.system ?? "").toContain("Santé > Assurances > Mutuelle (folder-3)");
     });
 
-    it("demande explicitement de nommer et de ranger, sans compter sur les seuls outils", async () => {
+    it("demande explicitement de ranger, sans compter sur les seuls outils", async () => {
       const llm = makeLlm();
 
       await drain(makeService(untitled(), llm));
 
       const system = lastRequest(llm).system ?? "";
-      expect(system).toContain("`name_conversation`");
       expect(system).toContain("`suggest_folders`");
     });
 
