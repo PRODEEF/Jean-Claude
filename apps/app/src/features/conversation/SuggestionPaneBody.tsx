@@ -63,6 +63,10 @@ export function SuggestionPaneBody({
     <View>
       <SuggestionCard
         flat
+        // Dans le volet de droite, la question est toujours dans la conversation à côté (ou dans
+        // le renvoi « Voir la proposition » quand le modèle n'a rien écrit) : la répéter au-dessus
+        // de la carte n'ajoute que du texte, et ses `**` s'y affichaient tels quels (Yann, 5 décembre).
+        repeatsThread
         actionsOnly={actionsOnly}
         suggestion={suggestion}
         pendingAction={

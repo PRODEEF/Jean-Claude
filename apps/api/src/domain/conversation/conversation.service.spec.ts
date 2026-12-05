@@ -12,6 +12,7 @@ import type {
   UserPreferences,
 } from "@jc/domain";
 import type { LlmCompletionRequest, LlmProvider, LlmToolCall } from "../../core/llm/llm.port.js";
+import { PENDING_REMINDER } from "./conversation-claims.js";
 import { TITLE_INSTRUCTION } from "./conversation-title.js";
 import type {
   AttachmentRecord,
@@ -3413,6 +3414,68 @@ describe("ConversationService", () => {
       // Sinon chaque message empilerait une carte sur un geste que
       // l'utilisateur a simplement laissé venir.
       expect(lastRequest(llm).tools?.map((t) => t.name)).not.toContain("suggest_folders");
+    });
+  });
+
+  describe("une proposition qui attend encore son geste n'est jamais dite faite (§12.1)", () => {
+    /** Le texte du message de l'assistant tel qu'il est enregistré (le second écrit du tour). */
+    const savedContent = (repo: IConversationRepository): unknown =>
+      ((repo.appendMessage as jest.Mock).mock.calls[1]?.[2] as { content?: string } | undefined)
+        ?.content;
+
+    const waiting = (kind: "create_events" | "create_task_list" = "create_events") =>
+      makeSuggestionRepository({
+        listForConversation: jest
+          .fn()
+          .mockResolvedValue([makeSuggestion({ kind, status: "pending" })]),
+      });
+
+    it("remplace « tâche ajoutée à ton agenda » par ce qui est vrai quand la carte attend encore", async () => {
+      const repo = makeRepository();
+      const llm = makeLlm(["Voici la tâche ajoutée à ton agenda pour demain à 12:00."]);
+
+      await drain(makeService(repo, llm, waiting()), {
+        content: "oui",
+        inputMode: "text",
+        attachmentIds: [],
+      });
+
+      expect(savedContent(repo)).toBe(PENDING_REMINDER);
+    });
+
+    it("vaut aussi pour une todoliste proposée", async () => {
+      const repo = makeRepository();
+      const llm = makeLlm(["La liste Courses est créée."]);
+
+      await drain(makeService(repo, llm, waiting("create_task_list")));
+
+      expect(savedContent(repo)).toBe(PENDING_REMINDER);
+    });
+
+    it("laisse la phrase quand aucune proposition n'attend (c'est peut-être vrai)", async () => {
+      const repo = makeRepository();
+      const llm = makeLlm(["Voici la tâche ajoutée à ton agenda."]);
+
+      await drain(makeService(repo, llm));
+
+      expect(savedContent(repo)).toBe("Voici la tâche ajoutée à ton agenda.");
+    });
+
+    it("laisse une question ou une promesse, même quand une carte attend", async () => {
+      const repo = makeRepository();
+      const llm = makeLlm(["Tu veux que je la note dans ton agenda ?"]);
+
+      await drain(makeService(repo, llm, waiting()));
+
+      expect(savedContent(repo)).toBe("Tu veux que je la note dans ton agenda ?");
+    });
+
+    it("rappelle au modèle qu'un « oui » tapé dans le fil ne valide pas la carte", async () => {
+      const llm = makeLlm();
+
+      await drain(makeService(makeRepository(), llm, waiting()));
+
+      expect(lastRequest(llm).system ?? "").toContain("elle n'est PAS faite");
     });
   });
 
