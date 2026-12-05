@@ -84,6 +84,8 @@ export function useFolderActions() {
             folderIds: conversation.folderIds.filter((folderId) => !removedIds.includes(folderId)),
           })),
         }),
+        // `exact` : le canal permanent (`["conversations", "assistant"]`) n'est pas une page.
+        true,
       );
       return { previous: folders.previous, conversations };
     },

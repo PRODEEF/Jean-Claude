@@ -30,6 +30,10 @@ export function useConversationActions(conversationId: string) {
           item.id === conversationId ? { ...item, ...patch } : item,
         ),
       }),
+      // `exact` : le canal permanent (`["conversations", "assistant"]`) commence par la même clé
+      // mais n'est pas une page ; `page.items.map` y plantait avant l'envoi, et renommer ou
+      // ranger une conversation échouait.
+      true,
     );
     const single = await showFirst<Conversation>(
       queryClient,
@@ -101,11 +105,19 @@ export function useConversationActions(conversationId: string) {
 
   const remove = useMutation({
     mutationFn: () => api.conversations.remove(conversationId),
+    // `exact` : `["conversations", "assistant"]` (le canal permanent) commence par la même clé
+    // mais n'est pas une page, et `page.items.filter` y plantait avant l'envoi : la suppression
+    // échouait toujours, sans que le serveur soit même appelé (Yann, 5 décembre).
     onMutate: () =>
-      showFirst<Paginated<Conversation>>(queryClient, ["conversations"], (page) => ({
-        ...page,
-        items: page.items.filter((item) => item.id !== conversationId),
-      })),
+      showFirst<Paginated<Conversation>>(
+        queryClient,
+        ["conversations"],
+        (page) => ({
+          ...page,
+          items: page.items.filter((item) => item.id !== conversationId),
+        }),
+        true,
+      ),
     onError: (_error, _variables, context) => putBack(queryClient, context),
     // Pas d'invalidation de `["conversation", id]` : la conversation n'existe
     // plus, relancer sa requête ne rendrait qu'un 404.
