@@ -43,11 +43,14 @@ function makeRepository(overrides: Partial<IMailRepository> = {}): IMailReposito
   };
 }
 
+const COUNTS = { counts: true };
+
 function makeMailbox(overrides: Partial<IMailbox> = {}): IMailbox {
   return {
     verify: jest.fn().mockResolvedValue(undefined),
     listFolders: jest.fn().mockResolvedValue([]),
     listMessages: jest.fn().mockResolvedValue([]),
+    previews: jest.fn().mockResolvedValue({}),
     readMessage: jest.fn().mockResolvedValue(null),
     setSeen: jest.fn().mockResolvedValue(undefined),
     getAttachment: jest.fn().mockResolvedValue(null),
@@ -193,7 +196,7 @@ describe("MailService", () => {
     it("répond 404 quand la boîte n'existe pas", async () => {
       const service = new MailService(makeRepository(), makeMailbox(), KEY);
 
-      await expect(service.listFolders("u1", "inconnue", "token")).rejects.toMatchObject({
+      await expect(service.listFolders("u1", "inconnue", COUNTS, "token")).rejects.toMatchObject({
         status: 404,
       });
     });
@@ -204,7 +207,7 @@ describe("MailService", () => {
       const service = new MailService(makeRepository(), mailbox, KEY);
       const account = await service.connect("u1", OVH, "token");
 
-      expect(await service.listFolders("u1", account.id, "token")).toEqual(folders);
+      expect(await service.listFolders("u1", account.id, COUNTS, "token")).toEqual(folders);
     });
 
     it("ouvre la boîte avec le mot de passe déchiffré de CETTE boîte", async () => {
@@ -213,13 +216,64 @@ describe("MailService", () => {
       await service.connect("u1", OVH, "token");
       const second = await service.connect("u1", INFOMANIAK, "token");
 
-      await service.listFolders("u1", second.id, "token");
+      await service.listFolders("u1", second.id, COUNTS, "token");
 
-      expect(mailbox.listFolders).toHaveBeenCalledWith({
-        host: "mail.infomaniak.com",
-        address: "yann@autre.ch",
-        password: "autre",
+      expect(mailbox.listFolders).toHaveBeenCalledWith(
+        {
+          host: "mail.infomaniak.com",
+          address: "yann@autre.ch",
+          password: "autre",
+        },
+        COUNTS,
+      );
+    });
+
+    it("transmet à la boîte qu'on ne veut pas les compteurs, pour rendre la liste tout de suite", async () => {
+      const mailbox = makeMailbox();
+      const service = new MailService(makeRepository(), mailbox, KEY);
+      const account = await service.connect("u1", OVH, "token");
+
+      await service.listFolders("u1", account.id, { counts: false }, "token");
+
+      expect(mailbox.listFolders).toHaveBeenCalledWith(expect.anything(), { counts: false });
+    });
+  });
+
+  describe("previews", () => {
+    it("rend le début des mails demandés, lu dans le dossier demandé", async () => {
+      const mailbox = makeMailbox({
+        previews: jest.fn().mockResolvedValue({ "12": "Bonjour Yann", "15": "" }),
       });
+      const service = new MailService(makeRepository(), mailbox, KEY);
+      const account = await service.connect("u1", OVH, "token");
+
+      const previews = await service.previews("u1", account.id, "INBOX.Sent", [12, 15], "token");
+
+      expect(previews).toEqual({ "12": "Bonjour Yann", "15": "" });
+      expect(mailbox.previews).toHaveBeenCalledWith(expect.anything(), "INBOX.Sent", [12, 15]);
+    });
+
+    it("refuse une boîte qui n'est pas à l'utilisateur", async () => {
+      const service = new MailService(makeRepository(), makeMailbox(), KEY);
+
+      await expect(service.previews("u1", "inconnue", "INBOX", [1], "token")).rejects.toMatchObject(
+        {
+          status: 404,
+        },
+      );
+    });
+
+    it("dit que la boîte ne répond pas plutôt que de laisser passer l'erreur brute", async () => {
+      const mailbox = makeMailbox({
+        previews: jest.fn().mockRejectedValue(new Error("ETIMEDOUT")),
+      });
+      const service = new MailService(makeRepository(), mailbox, KEY);
+      const account = await service.connect("u1", OVH, "token");
+
+      const failure = service.previews("u1", account.id, "INBOX", [1], "token");
+
+      await expect(failure).rejects.toMatchObject({ status: 502 });
+      await expect(failure).rejects.not.toThrow("ETIMEDOUT");
     });
   });
 

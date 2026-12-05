@@ -2,7 +2,9 @@ import {
   APP_PASSWORD_PROVIDERS,
   connectMailAccountSchema,
   MAIL_PROVIDERS,
+  mailFoldersQuerySchema,
   mailHostSchema,
+  mailPreviewsQuerySchema,
 } from "./mail.schema";
 
 describe("mailHostSchema", () => {
@@ -53,5 +55,40 @@ describe("connexion d'une boîte", () => {
 
   it("refuse un mot de passe fait seulement d'espaces", () => {
     expect(connectMailAccountSchema.safeParse({ ...base, password: "   " }).success).toBe(false);
+  });
+});
+
+describe("mailPreviewsQuerySchema", () => {
+  it("lit la liste des numéros et le dossier", () => {
+    expect(mailPreviewsQuerySchema.parse({ folder: "INBOX.Sent", uids: "12,15,18" })).toEqual({
+      folder: "INBOX.Sent",
+      uids: [12, 15, 18],
+    });
+  });
+
+  it("prend la boîte de réception par défaut", () => {
+    expect(mailPreviewsQuerySchema.parse({ uids: "1" }).folder).toBe("INBOX");
+  });
+
+  it("refuse une liste mal formée ou vide", () => {
+    expect(mailPreviewsQuerySchema.safeParse({ uids: "1,,2" }).success).toBe(false);
+    expect(mailPreviewsQuerySchema.safeParse({ uids: "abc" }).success).toBe(false);
+    expect(mailPreviewsQuerySchema.safeParse({}).success).toBe(false);
+  });
+
+  it("refuse plus de mails que le plafond d'un appel", () => {
+    const tooMany = Array.from({ length: 51 }, (_, index) => index + 1).join(",");
+
+    expect(mailPreviewsQuerySchema.safeParse({ uids: tooMany }).success).toBe(false);
+  });
+});
+
+describe("mailFoldersQuerySchema", () => {
+  it("inclut les compteurs par défaut", () => {
+    expect(mailFoldersQuerySchema.parse({}).counts).toBe(true);
+  });
+
+  it("les retire quand on le demande", () => {
+    expect(mailFoldersQuerySchema.parse({ counts: "false" }).counts).toBe(false);
   });
 });

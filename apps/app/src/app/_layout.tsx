@@ -10,6 +10,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { DEFAULT_ACCENT } from "@jc/design";
 import { useProfile } from "@/shared/hooks/use-profile";
+import { rememberTheme, useRememberedTheme } from "@/shared/lib/remembered-theme";
 import { AuthProvider, useAuth } from "@/shared/providers/auth-provider";
 import { ThemeProvider, useTheme } from "@/shared/providers/theme-provider";
 
@@ -72,18 +73,27 @@ function AuthGate() {
  * Alimente le thème avec les préférences enregistrées dans les réglages.
  *
  * Sous `AuthProvider` : elles sont servies par l'API, donc illisibles tant que
- * la session n'est pas rétablie. Tant qu'elles ne le sont pas, on suit le
- * réglage du système et la couleur par défaut — c'est ce qui ressemble le plus
- * au choix probable de l'utilisateur.
+ * la session n'est pas rétablie et que le profil n'est pas arrivé (plus d'une
+ * seconde). En attendant, on prend le dernier thème gardé sur l'appareil ; à
+ * défaut, le réglage du système et la couleur par défaut. Suivre seulement le
+ * système affichait l'app en clair pendant ce temps à qui avait choisi le sombre
+ * (Yann, 5 décembre).
  */
 function ThemedRoot({ children }: { children: ReactNode }) {
   const { data: profile } = useProfile();
+  const remembered = useRememberedTheme();
+
+  const theme = profile?.preferences.theme ?? remembered?.theme ?? "system";
+  const accent = profile?.preferences.assistantColor ?? remembered?.accent ?? DEFAULT_ACCENT;
+
+  // Une fois le profil arrivé, c'est lui qui fait foi : on garde sa valeur pour la prochaine ouverture.
+  const known = profile !== undefined;
+  useEffect(() => {
+    if (known) rememberTheme({ theme, accent });
+  }, [known, theme, accent]);
 
   return (
-    <ThemeProvider
-      preference={profile?.preferences.theme ?? "system"}
-      accent={profile?.preferences.assistantColor ?? DEFAULT_ACCENT}
-    >
+    <ThemeProvider preference={theme} accent={accent}>
       {children}
     </ThemeProvider>
   );

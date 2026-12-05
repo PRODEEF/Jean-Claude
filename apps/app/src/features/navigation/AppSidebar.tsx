@@ -6,6 +6,7 @@ import { vars } from "nativewind";
 import {
   ChevronsUpDown,
   Folder as FolderIcon,
+  Gauge,
   Inbox,
   ListChecks,
   LogOut,
@@ -880,7 +881,10 @@ export function AppSidebar({
             },
             // La revue des signalements n'existe que pour l'équipe.
             ...(isAdmin
-              ? [{ label: "Retours des testeurs", icon: Inbox, onPress: () => go("/feedback") }]
+              ? [
+                  { label: "Retours des testeurs", icon: Inbox, onPress: () => go("/feedback") },
+                  { label: "Diagnostic de vitesse", icon: Gauge, onPress: () => go("/diagnostic") },
+                ]
               : []),
             { label: "Se déconnecter", icon: LogOut, onPress: () => void signOut() },
           ].map((item) => ({

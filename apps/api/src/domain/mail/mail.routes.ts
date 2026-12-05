@@ -3,8 +3,10 @@ import { z } from "zod";
 import {
   connectMailAccountSchema,
   mailFolderQuerySchema,
+  mailFoldersQuerySchema,
   mailInboxQuerySchema,
   mailListQuerySchema,
+  mailPreviewsQuerySchema,
   moveMailSchema,
   sendMailSchema,
   setMailFlagSchema,
@@ -60,11 +62,30 @@ export const mailRoutes = new Hono<AuthEnv>()
     );
   })
 
-  .get("/accounts/:accountId/folders", validate("param", accountParamSchema), async (c) => {
-    const user = c.get("user");
-    const { accountId } = c.req.valid("param");
-    return c.json(await service.listFolders(user.id, accountId, user.accessToken));
-  })
+  .get(
+    "/accounts/:accountId/folders",
+    validate("param", accountParamSchema),
+    validate("query", mailFoldersQuerySchema),
+    async (c) => {
+      const user = c.get("user");
+      const { accountId } = c.req.valid("param");
+      const { counts } = c.req.valid("query");
+      return c.json(await service.listFolders(user.id, accountId, { counts }, user.accessToken));
+    },
+  )
+
+  // Avant `/messages/:uid` : « previews » serait lu comme un numéro de mail.
+  .get(
+    "/accounts/:accountId/previews",
+    validate("param", accountParamSchema),
+    validate("query", mailPreviewsQuerySchema),
+    async (c) => {
+      const user = c.get("user");
+      const { accountId } = c.req.valid("param");
+      const { folder, uids } = c.req.valid("query");
+      return c.json(await service.previews(user.id, accountId, folder, uids, user.accessToken));
+    },
+  )
 
   .get(
     "/accounts/:accountId/messages",

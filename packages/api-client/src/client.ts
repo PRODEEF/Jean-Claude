@@ -27,6 +27,7 @@ import {
   type MailAccount,
   type MailFolder,
   type MailInbox,
+  type MailPreviews,
   type MailMessage,
   type MailMessageSummary,
   type MoveMail,
@@ -206,8 +207,20 @@ export class JeanClaudeClient {
     inbox: (params: MailListParams = {}) =>
       this.http.request<MailInbox>("/mail/inbox", { query: toMailQuery(params) }),
 
-    folders: (accountId: string) =>
-      this.http.request<MailFolder[]>(`/mail/accounts/${accountId}/folders`),
+    /**
+     * Les dossiers d'une boîte. `counts: false` les rend sans leurs non lus, tout de suite ;
+     * les compteurs, qui demandent un appel au fournisseur par dossier, se lisent à part.
+     */
+    folders: (accountId: string, options: { counts?: boolean } = {}) =>
+      this.http.request<MailFolder[]>(`/mail/accounts/${accountId}/folders`, {
+        query: { counts: options.counts === false ? false : undefined },
+      }),
+
+    /** Le début des mails demandés d'un dossier, par numéro de mail. */
+    previews: (accountId: string, folder: string, uids: number[]) =>
+      this.http.request<MailPreviews>(`/mail/accounts/${accountId}/previews`, {
+        query: { folder, uids: uids.join(",") },
+      }),
 
     /** Les messages les plus récents d'un dossier (la boîte de réception par défaut). */
     messages: (accountId: string, folder?: string, params: MailListParams = {}) =>

@@ -97,10 +97,15 @@ export class MailService {
     await this.accounts.remove(userId, accountId, accessToken);
   }
 
-  async listFolders(userId: string, accountId: string, accessToken: string): Promise<MailFolder[]> {
+  async listFolders(
+    userId: string,
+    accountId: string,
+    options: { counts: boolean },
+    accessToken: string,
+  ): Promise<MailFolder[]> {
     const credentials = this.credentialsOf(await this.accountOf(userId, accountId, accessToken));
     try {
-      return await this.mailbox.listFolders(credentials);
+      return await this.mailbox.listFolders(credentials, options);
     } catch (error) {
       throw this.unreachable(error);
     }
@@ -117,6 +122,22 @@ export class MailService {
     try {
       const messages = await this.mailbox.listMessages(credentials, folder, options);
       return messages.map((message) => ({ ...message, accountId }));
+    } catch (error) {
+      throw this.unreachable(error);
+    }
+  }
+
+  /** Le début des mails demandés : la liste s'affiche d'abord, ses aperçus suivent. */
+  async previews(
+    userId: string,
+    accountId: string,
+    folder: string,
+    uids: number[],
+    accessToken: string,
+  ): Promise<Record<string, string>> {
+    const credentials = this.credentialsOf(await this.accountOf(userId, accountId, accessToken));
+    try {
+      return await this.mailbox.previews(credentials, folder, uids);
     } catch (error) {
       throw this.unreachable(error);
     }

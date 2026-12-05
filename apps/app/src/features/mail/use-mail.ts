@@ -1,3 +1,4 @@
+import { useCallback } from "react";
 import {
   keepPreviousData,
   useMutation,
@@ -7,9 +8,11 @@ import {
 } from "@tanstack/react-query";
 import {
   INBOX_PATH,
+  MAIL_MAX_PREVIEWS,
+  mergeInboxes,
   type ConnectMailAccount,
   type MailAccount,
-  type MailInbox,
+  type MailFolder,
   type MailMessageSummary,
   type MoveMail,
   type MovedMail,
@@ -48,25 +51,40 @@ export function useDisconnectMail() {
   });
 }
 
-/** Les dossiers d'une boîte, avec leurs non lus. */
-export function useMailFolders(accountId: string, enabled = true) {
-  return useQuery({
-    queryKey: ["mail", "folders", accountId],
+/** Les non lus de chaque dossier : un appel au fournisseur par dossier, donc lu à part. */
+function folderCountsQuery(accountId: string) {
+  return {
+    queryKey: ["mail", "folders", accountId, "counts"],
     queryFn: () => api.mail.folders(accountId),
-    enabled,
     refetchInterval: REFRESH_MS,
-  });
+  };
 }
 
-/** Les dossiers de toutes les boîtes, pour compter les non lus de « Tous les comptes ». */
-export function useAllMailFolders(accounts: MailAccount[]) {
-  return useQueries({
-    queries: accounts.map((account) => ({
-      queryKey: ["mail", "folders", account.id],
-      queryFn: () => api.mail.folders(account.id),
-      refetchInterval: REFRESH_MS,
-    })),
+/**
+ * Les dossiers d'une boîte, avec leurs non lus. La liste s'affiche dès qu'elle arrive ; les
+ * compteurs la rejoignent ensuite (0 en attendant) : un dossier ne se fait plus attendre
+ * pour des nombres qu'on ne lit pas encore.
+ */
+export function useMailFolders(accountId: string, enabled = true) {
+  const structure = useQuery({
+    queryKey: ["mail", "folders", accountId],
+    queryFn: () => api.mail.folders(accountId, { counts: false }),
+    enabled,
   });
+  const counts = useQuery({ ...folderCountsQuery(accountId), enabled });
+
+  const unseen = new Map((counts.data ?? []).map((folder) => [folder.path, folder.unseen]));
+  const data: MailFolder[] | undefined = structure.data?.map((folder) => ({
+    ...folder,
+    unseen: unseen.get(folder.path) ?? 0,
+  }));
+
+  return { data, isPending: structure.isPending, isError: structure.isError };
+}
+
+/** Les compteurs de toutes les boîtes, pour compter les non lus de « Tous les comptes ». */
+export function useAllMailFolders(accounts: MailAccount[]) {
+  return useQueries({ queries: accounts.map((account) => folderCountsQuery(account.id)) });
 }
 
 /**
@@ -84,32 +102,109 @@ export function useMailUnseen(): number {
   );
 }
 
+/** Une page de mails d'un dossier : la clé et l'appel que partagent la vue d'une boîte et « Tous les comptes ». */
+function messagesQuery(accountId: string, folder: string, params: MailListParams) {
+  return {
+    queryKey: ["mail", "messages", accountId, folder, params],
+    queryFn: () => api.mail.messages(accountId, folder, params),
+    refetchInterval: REFRESH_MS,
+    // Garde la liste à l'écran pendant qu'on en charge davantage ou qu'on affine
+    // la recherche : elle ne se vide pas à chaque frappe.
+    placeholderData: keepPreviousData,
+  };
+}
+
+/**
+ * Les boîtes de réception de toutes les boîtes, réunies. Chaque boîte est lue pour
+ * elle-même : les mails de celles qui ont répondu s'affichent sans attendre la plus lente,
+ * et `pending` dit combien attendent encore.
+ */
+export function useMailInboxes(accounts: MailAccount[], enabled: boolean, params: MailListParams) {
+  const combine = useCallback(
+    (
+      results: {
+        data: MailMessageSummary[] | undefined;
+        isError: boolean;
+        isPending: boolean;
+        isFetching: boolean;
+      }[],
+    ) => ({
+      ...mergeInboxes(
+        results.map((result, index) => ({
+          accountId: accounts[index]?.id ?? "",
+          messages: result.data,
+          failed: result.isError && result.data === undefined,
+        })),
+        params.limit,
+      ),
+      isFetching: results.some((result) => result.isFetching),
+    }),
+    [accounts, params.limit],
+  );
+
+  return useQueries({
+    queries: accounts.map((account) => ({
+      ...messagesQuery(account.id, INBOX_PATH, params),
+      enabled,
+    })),
+    combine,
+  });
+}
+
+/** Les mails d'un dossier d'une boîte. */
 export function useMailMessages(
   accountId: string,
   folder: string,
   enabled: boolean,
   params: MailListParams,
 ) {
-  return useQuery({
-    queryKey: ["mail", "messages", accountId, folder, params],
-    queryFn: () => api.mail.messages(accountId, folder, params),
-    enabled,
-    refetchInterval: REFRESH_MS,
-    // Garde la liste à l'écran pendant qu'on en charge davantage ou qu'on affine
-    // la recherche : elle ne se vide pas à chaque frappe.
-    placeholderData: keepPreviousData,
-  });
+  return useQuery({ ...messagesQuery(accountId, folder, params), enabled });
 }
 
-/** Les boîtes de réception de toutes les boîtes, réunies. */
-export function useMailInbox(enabled: boolean, params: MailListParams) {
-  return useQuery({
-    queryKey: ["mail", "inbox", params],
-    queryFn: () => api.mail.inbox(params),
-    enabled,
-    refetchInterval: REFRESH_MS,
-    placeholderData: keepPreviousData,
+/**
+ * Début lisible des mails, lu une fois la liste affichée et seulement si l'aperçu est
+ * montré. Un mail ne change pas une fois reçu : ce qui a été lu est gardé, et l'agrandissement
+ * de la liste ne demande à la boîte que les mails nouvellement affichés.
+ */
+const knownPreviews = new Map<string, string>();
+
+const previewKey = (accountId: string, folder: string, uid: number) =>
+  `${accountId}|${folder}|${uid}`;
+
+/** Rend la fonction qui donne l'aperçu d'un mail de la liste (vide tant qu'il n'est pas lu). */
+export function useMailPreviews(
+  messages: MailMessageSummary[],
+  folder: string,
+  enabled: boolean,
+): (message: MailMessageSummary) => string {
+  const byAccount = new Map<string, number[]>();
+  for (const message of messages) {
+    byAccount.set(message.accountId, [...(byAccount.get(message.accountId) ?? []), message.uid]);
+  }
+
+  useQueries({
+    queries: [...byAccount].map(([accountId, uids]) => ({
+      queryKey: ["mail", "previews", accountId, folder, uids.join(",")],
+      queryFn: async () => {
+        const missing = uids.filter(
+          (uid) => !knownPreviews.has(previewKey(accountId, folder, uid)),
+        );
+        for (let start = 0; start < missing.length; start += MAIL_MAX_PREVIEWS) {
+          const chunk = missing.slice(start, start + MAIL_MAX_PREVIEWS);
+          const previews = await api.mail.previews(accountId, folder, chunk);
+          // Un mail absent de la réponse (disparu entre-temps) est noté vide : on ne le redemande pas.
+          for (const uid of chunk) {
+            knownPreviews.set(previewKey(accountId, folder, uid), previews[String(uid)] ?? "");
+          }
+        }
+        return true;
+      },
+      enabled,
+      staleTime: Infinity,
+    })),
   });
+
+  return (message) => knownPreviews.get(previewKey(message.accountId, folder, message.uid)) ?? "";
 }
 
 /**
@@ -247,9 +342,6 @@ function hideMessage(
     { queryKey: ["mail", "messages", accountId] },
     (messages) => messages?.filter(keep),
   );
-  queryClient.setQueriesData<MailInbox>({ queryKey: ["mail", "inbox"] }, (inbox) =>
-    inbox ? { ...inbox, messages: inbox.messages.filter(keep) } : inbox,
-  );
 }
 
 /** Reporte le drapeau d'un mail dans toutes les listes déjà chargées. */
@@ -265,9 +357,6 @@ function showFlag(
   queryClient.setQueriesData<MailMessageSummary[]>(
     { queryKey: ["mail", "messages", accountId] },
     (messages) => messages?.map(mark),
-  );
-  queryClient.setQueriesData<MailInbox>({ queryKey: ["mail", "inbox"] }, (inbox) =>
-    inbox ? { ...inbox, messages: inbox.messages.map(mark) } : inbox,
   );
   // Le mail ouvert montre aussi son drapeau.
   queryClient.setQueriesData<{ flagged: boolean; uid: number; accountId: string }>(
@@ -289,9 +378,6 @@ function showSeen(
   queryClient.setQueriesData<MailMessageSummary[]>(
     { queryKey: ["mail", "messages", accountId] },
     (messages) => messages?.map(mark),
-  );
-  queryClient.setQueriesData<MailInbox>({ queryKey: ["mail", "inbox"] }, (inbox) =>
-    inbox ? { ...inbox, messages: inbox.messages.map(mark) } : inbox,
   );
 }
 
