@@ -15,7 +15,7 @@
     "bench:models": "tsx --env-file-if-exists=../../.env scripts/bench-models.ts"
   },
   "dependencies": {
-    "@hono/node-server": "^2.1.1",
+    "@hono/node-server": "^2.1.6",
     "@jc/domain": "*",
     "@supabase/supabase-js": "^2.47.0",
     "@vercel/functions": "^3.9.9",
