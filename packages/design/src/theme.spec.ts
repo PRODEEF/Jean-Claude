@@ -3,6 +3,7 @@ import {
   buildPalette,
   contrastRatio,
   darkenUntilReadable,
+  lightenAccent,
   MIN_TEXT_CONTRAST,
   softenAccent,
 } from "./theme";
@@ -97,5 +98,26 @@ describe("texte du thème sombre", () => {
     expect(contrastRatio(darkPalette.text, darkPalette.background)).toBeGreaterThan(
       contrastRatio(darkPalette.textMuted, darkPalette.background),
     );
+  });
+});
+
+describe("lightenAccent", () => {
+  it("tire l'accent vers le blanc, à moitié par défaut", () => {
+    expect(lightenAccent("#000000")).toBe("#808080");
+  });
+
+  it("garde l'accent tel quel à 0 et rend du blanc à 1", () => {
+    expect(lightenAccent("#107FEA", 0)).toBe("#107FEA");
+    expect(lightenAccent("#107FEA", 1)).toBe("#FFFFFF");
+  });
+
+  it("rend l'accent plus clair, donc plus lumineux sur fond sombre", () => {
+    expect(contrastRatio(lightenAccent("#107FEA"), "#000000")).toBeGreaterThan(
+      contrastRatio("#107FEA", "#000000"),
+    );
+  });
+
+  it("laisse une valeur qui n'est pas une couleur hexadécimale telle quelle", () => {
+    expect(lightenAccent("bleu")).toBe("bleu");
   });
 });
