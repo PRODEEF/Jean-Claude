@@ -88,6 +88,16 @@ export function softenAccent(hex: string, scheme: ColorScheme): string {
   return scheme === "dark" ? mix(hex, "#000000", 0.72) : mix(hex, "#FFFFFF", 0.82);
 }
 
+/**
+ * L'accent tiré vers le blanc : le cœur chaud d'une lueur, la ligne vive d'une onde.
+ *
+ * Sur fond sombre, la couleur pleine d'un accent bleu se lit mal quand elle doit briller ; sa
+ * version éclaircie, posée au centre de la lueur, donne l'effet de lumière de l'écran de voix.
+ */
+export function lightenAccent(hex: string, ratio = 0.5): string {
+  return mix(hex, "#FFFFFF", ratio);
+}
+
 /** Mélange deux couleurs, `ratio` étant la part de `target`. */
 function mix(hex: string, target: string, ratio: number): string {
   const from = channels(hex);
