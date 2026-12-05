@@ -11,7 +11,8 @@
     "typecheck": "tsc --noEmit",
     "smoke": "node smoke.mjs",
     "test": "NODE_OPTIONS=--experimental-vm-modules jest",
-    "test:watch": "NODE_OPTIONS=--experimental-vm-modules jest --watch"
+    "test:watch": "NODE_OPTIONS=--experimental-vm-modules jest --watch",
+    "bench:models": "tsx --env-file-if-exists=../../.env scripts/bench-models.ts"
   },
   "dependencies": {
     "@hono/node-server": "^2.1.1",

@@ -49,7 +49,7 @@ import {
   MAX_TITLE_SOURCE_LENGTH,
   TITLE_INSTRUCTION,
 } from "./conversation-title.js";
-import { describeTurn } from "./turn-timing.js";
+import { describePrompt, describeTurn } from "./turn-timing.js";
 import { parseRelativeDateFr } from "../../core/relative-date.js";
 import {
   calendarDateIn,
@@ -949,6 +949,8 @@ export class ConversationService {
     let firstCallEndedAt = 0;
     let secondCallMs = 0;
     let titleJob: Promise<string | null> | null = null;
+
+    logger.info(SCOPE, describePrompt(request));
 
     try {
       const mainStream = this.llm.stream(request);
