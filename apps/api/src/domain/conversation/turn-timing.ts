@@ -37,3 +37,35 @@ export function describeTurn(phases: TurnPhases): string {
     `après ${seconds(after)}, total ${seconds(total)}, outils : ${tools}.`
   );
 }
+
+/**
+ * De quoi se compose la consigne envoyée au modèle : le texte système, les outils (avec leur
+ * nombre) et le fil de la conversation, en caractères. Un jeton vaut environ 3 à 4 caractères.
+ *
+ * Mesurée dans les tests, la consigne diffère de celle de la production (le rangement y est mis de
+ * côté, la mémoire, l'agenda et les listes de l'utilisateur s'y ajoutent) : seule la ligne de
+ * production dit ce que le modèle reçoit vraiment (Yann, 5 décembre : 10 698 jetons).
+ */
+export function describePrompt(request: {
+  system?: string | undefined;
+  messages: { content: string | unknown[] }[];
+  tools?: { name: string }[] | undefined;
+}): string {
+  const system = request.system?.length ?? 0;
+  const tools = request.tools ?? [];
+  const toolChars = JSON.stringify(tools).length;
+  const thread = request.messages.reduce(
+    (total, message) =>
+      total +
+      (typeof message.content === "string"
+        ? message.content.length
+        : JSON.stringify(message.content).length),
+    0,
+  );
+  const names = tools.length > 0 ? tools.map((tool) => tool.name).join(", ") : "aucun";
+
+  return (
+    `Consigne : système ${system} car., outils ${toolChars} car. (${tools.length} : ${names}), ` +
+    `fil ${thread} car. (${request.messages.length} message${request.messages.length > 1 ? "s" : ""}).`
+  );
+}
