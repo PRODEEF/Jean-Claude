@@ -899,22 +899,13 @@ export class ConversationService {
       ...(turnModel ? { model: turnModel } : {}),
     };
 
-    // Certains modèles recopient les outils en texte — JSON `{"title":...}`
-    // ou pseudo-appels `nameconversation("…")` / `suggestfolders([...])` —
-    // au lieu d'émettre de vrais `tool_call`. On filtre tant qu'il y a des
-    // outils dans le tour ; le JSON de titre seulement si `name_conversation`
-    // est réellement proposé (une fois le fil nommé, `{"title":...}` peut
-    // être une réponse légitime).
+    // Certains modèles recopient les outils en texte — pseudo-appels
+    // `suggestfolders([...])` — au lieu d'émettre de vrais `tool_call`. On
+    // filtre tant qu'il y a des outils dans le tour.
     const textLeak =
       todo.tools.length > 0
-        ? createTextLeakFilter({
-            toolNames: todo.tools.map((tool) => tool.name),
-            stripTitleJson: todo.tools.includes(NAME_CONVERSATION),
-          })
+        ? createTextLeakFilter({ toolNames: todo.tools.map((tool) => tool.name) })
         : null;
-    // Le titre peut aussi être recopié plus loin que le début de la réponse,
-    // dans un bloc de code : même condition que le JSON de titre en tête.
-    const titleBlock = todo.tools.includes(NAME_CONVERSATION) ? createTitleBlockFilter() : null;
     const trailingLeak = createTrailingLeakFilter(KNOWN_TOOL_NAMES);
     // La relance sans outils a son propre filtre : privé d'outils, le modèle y
     // recopie d'autant plus volontiers les siens en texte, et le filtre du
@@ -944,7 +935,7 @@ export class ConversationService {
         if (chunk.type === "text") {
           if (timing.firstText === 0) timing.firstText = Date.now();
           const head = textLeak ? textLeak.push(chunk.text) : chunk.text;
-          const visible = trailingLeak.push(titleBlock ? titleBlock.push(head) : head);
+          const visible = trailingLeak.push(head);
           if (visible.length > 0) {
             text += visible;
             yield { type: "text", text: visible };
@@ -968,8 +959,7 @@ export class ConversationService {
       logger.info(SCOPE, describeTiming(timing, firstCallEndedAt));
 
       const head = textLeak?.flush() ?? "";
-      const settled = titleBlock ? titleBlock.push(head) + titleBlock.flush() : head;
-      const tail = trailingLeak.push(settled) + trailingLeak.flush();
+      const tail = trailingLeak.push(head) + trailingLeak.flush();
       if (tail.length > 0) {
         text += tail;
         yield { type: "text", text: tail };
@@ -1707,26 +1697,20 @@ export class ConversationService {
  */
 /**
  * Certains modèles recopient les outils en texte au lieu d'émettre de vrais
- * `tool_call` : JSON `{"title":…}` (OpenAI surtout) ou pseudo-appels
- * `nameconversation("…")` / `suggestfolders([...])`. On retient le début du
+ * `tool_call` : pseudo-appels `suggestfolders([...])`. On retient le début du
  * flux jusqu'à savoir si c'est une fuite — assez court pour ne pas retarder
- * une vraie réponse, assez long pour un titre ou un argument d'outil.
+ * une vraie réponse, assez long pour un argument d'outil.
  */
 const MAX_TEXT_LEAK_PREFIX = 800;
 
 type TextLeakFilter = {
   push: (chunk: string) => string;
   flush: () => string;
-  leakedTitle: () => string | null;
 };
 
-function createTextLeakFilter(options: {
-  toolNames: string[];
-  stripTitleJson: boolean;
-}): TextLeakFilter {
+function createTextLeakFilter(options: { toolNames: string[] }): TextLeakFilter {
   let buffer = "";
   let released = false;
-  let title: string | null = null;
   const toolPattern = buildToolNamePattern(options.toolNames);
 
   const consume = (atEnd: boolean): string => {
@@ -1736,16 +1720,12 @@ function createTextLeakFilter(options: {
       return out;
     }
 
-    const verdict = inspectTextLeak(buffer, atEnd, {
-      toolPattern,
-      stripTitleJson: options.stripTitleJson,
-    });
+    const verdict = inspectTextLeak(buffer, atEnd, toolPattern);
     if (verdict.kind === "hold") return "";
 
     if (verdict.kind === "stripped") {
-      if (verdict.title !== null) title = verdict.title;
-      // D'autres fuites peuvent suivre (JSON puis pseudo-appels, ou plusieurs
-      // lignes d'outils) : on ne libère le flux qu'une fois le préambule nettoyé.
+      // D'autres fuites peuvent suivre (plusieurs lignes d'outils à la suite) :
+      // on ne libère le flux qu'une fois le préambule nettoyé.
       buffer = verdict.rest;
       return consume(atEnd);
     }
@@ -1762,75 +1742,33 @@ function createTextLeakFilter(options: {
       return consume(false);
     },
     flush: () => consume(true),
-    leakedTitle: () => title,
   };
 }
 
 type TextLeakVerdict =
   | { kind: "hold" }
   | { kind: "passthrough"; text: string }
-  | { kind: "stripped"; title: string | null; rest: string };
+  | { kind: "stripped"; rest: string };
 
 function inspectTextLeak(
   buffer: string,
   atEnd: boolean,
-  options: { toolPattern: RegExp | null; stripTitleJson: boolean },
+  toolPattern: RegExp | null,
 ): TextLeakVerdict {
   const start = buffer.search(/\S/);
   if (start === -1) return atEnd ? { kind: "passthrough", text: buffer } : { kind: "hold" };
 
-  if (options.stripTitleJson && buffer[start] === "{") {
-    const json = inspectTitleJsonLeak(buffer, start, atEnd);
-    if (json !== null) return json;
-  }
-
-  if (options.toolPattern) {
-    const pseudo = inspectPseudoToolLeak(buffer, start, atEnd, options.toolPattern);
+  if (toolPattern) {
+    const pseudo = inspectPseudoToolLeak(buffer, start, atEnd, toolPattern);
     if (pseudo !== null) return pseudo;
   }
 
   return { kind: "passthrough", text: buffer };
 }
 
-function inspectTitleJsonLeak(
-  buffer: string,
-  start: number,
-  atEnd: boolean,
-): TextLeakVerdict | null {
-  const taken = takeJsonObject(buffer, start);
-  if (taken === "incomplete") {
-    if (atEnd) {
-      // Un JSON de titre coupé n'a jamais été montré : le laisser tomber
-      // plutôt que de persister `{"title":"Avi` au rechargement.
-      return /^\s*\{\s*"title"/.test(buffer)
-        ? { kind: "stripped", title: null, rest: "" }
-        : { kind: "passthrough", text: buffer };
-    }
-    if (buffer.length > MAX_TEXT_LEAK_PREFIX) return { kind: "passthrough", text: buffer };
-    return { kind: "hold" };
-  }
-
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(buffer.slice(start, taken));
-  } catch {
-    return null;
-  }
-
-  const leaked = readSoleTitle(parsed);
-  if (leaked === null) return null;
-
-  const title = labelSchema.safeParse(leaked);
-  return {
-    kind: "stripped",
-    title: title.success ? title.data : null,
-    rest: buffer.slice(taken).replace(/^\s+/, ""),
-  };
-}
-
 /**
- * Ligne du type `nameconversation("Zumba")` ou `suggestfolders([...])` —
- * y compris sans les underscores du vrai nom d'outil.
+ * Ligne du type `suggestfolders([...])` — y compris sans les underscores
+ * du vrai nom d'outil.
  */
 function inspectPseudoToolLeak(
   buffer: string,
@@ -1844,18 +1782,16 @@ function inspectPseudoToolLeak(
 
   const closed = takeBalancedCall(slice);
   if (closed === "incomplete") {
-    if (atEnd) return { kind: "stripped", title: null, rest: "" };
+    if (atEnd) return { kind: "stripped", rest: "" };
     if (buffer.length > MAX_TEXT_LEAK_PREFIX) return { kind: "passthrough", text: buffer };
     return { kind: "hold" };
   }
 
-  const callText = slice.slice(0, closed).trim();
-  const title = readLeakedNameConversationTitle(callText);
   const rest = slice.slice(closed).replace(/^\s+/, "");
-  return { kind: "stripped", title, rest };
+  return { kind: "stripped", rest };
 }
 
-/** `name_conversation` → `name_?conversation`, pour matcher aussi `nameconversation`. */
+/** `suggest_folders` → `suggest_?folders`, pour matcher aussi `suggestfolders`. */
 function buildToolNamePattern(toolNames: string[]): RegExp | null {
   if (toolNames.length === 0) return null;
   const alts = toolNames.map((name) => name.split("_").map(escapeRegExp).join("_?"));
@@ -1908,198 +1844,6 @@ function takeBalancedCall(text: string): number | "incomplete" {
     }
   }
   return "incomplete";
-}
-
-function readLeakedNameConversationTitle(callText: string): string | null {
-  const match = callText.match(/^name_?conversation\s*\(\s*["']([^"']+)["']\s*\)\s*$/i);
-  if (!match?.[1]) return null;
-  const title = labelSchema.safeParse(match[1]);
-  return title.success ? title.data : null;
-}
-
-function readSoleTitle(value: unknown): string | null {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
-  if (!("title" in value)) return null;
-  if (Object.keys(value).length !== 1) return null;
-  const title = value.title;
-  return typeof title === "string" ? title : null;
-}
-
-function takeJsonObject(text: string, start: number): number | "incomplete" {
-  let depth = 0;
-  let inString = false;
-  let escaped = false;
-  for (let i = start; i < text.length; i++) {
-    const c = text[i];
-    if (c === undefined) break;
-    if (inString) {
-      if (escaped) {
-        escaped = false;
-        continue;
-      }
-      if (c === "\\") {
-        escaped = true;
-        continue;
-      }
-      if (c === '"') inString = false;
-      continue;
-    }
-    if (c === '"') {
-      inString = true;
-      continue;
-    }
-    if (c === "{") depth += 1;
-    else if (c === "}") {
-      depth -= 1;
-      if (depth === 0) return i + 1;
-    }
-  }
-  return "incomplete";
-}
-
-/**
- * Titre recopié en texte **au milieu** d'une réponse : un bloc de code qui ne
- * contient que `{"title": …}`, ou cet objet seul sur sa ligne.
- *
- * Relevé en usage réel : après sa phrase d'accueil, le modèle a écrit le titre
- * dans un bloc de code, avec le texte « Nouvelle conversation » recopié. Le
- * filtre de préambule ne regarde que le tout début de la réponse, et celui de
- * fin coupe tout ce qui suit : ici la réponse continue après le bloc, il ne
- * faut retirer que lui.
- *
- * Seul ce qui peut ouvrir un bloc ou un objet est retenu, le temps de savoir
- * s'il en est un : le reste du texte passe au fil de l'eau. Un bloc de code qui
- * n'est pas un titre est rendu tel quel, à sa fermeture.
- */
-type TitleBlockFilter = {
-  push: (chunk: string) => string;
-  flush: () => string;
-  /** Le titre lu dans un bloc retiré, `null` s'il n'y en avait pas d'exploitable. */
-  leakedTitle: () => string | null;
-};
-
-/** Un JSON de titre est court : au-delà, le bloc n'en est pas un et on le rend. */
-const MAX_TITLE_BLOCK_LENGTH = 400;
-
-function createTitleBlockFilter(): TitleBlockFilter {
-  /** Début de la ligne courante, retenu tant qu'il peut ouvrir une fuite. */
-  let held = "";
-  /** La ligne courante a déjà été libérée : son début ne ressemblait à rien. */
-  let midLine = false;
-  /** Lignes d'un bloc de code ouvert, ligne d'ouverture comprise. */
-  let fence: string[] | null = null;
-  let fenceLength = 0;
-  let title: string | null = null;
-
-  const record = (leaked: string) => {
-    const parsed = labelSchema.safeParse(leaked);
-    // Le texte recopié du libellé par défaut ne nomme rien : le fil resterait
-    // intitulé « Nouvelle conversation ».
-    if (parsed.success && parsed.data !== DEFAULT_CONVERSATION_TITLE && title === null) {
-      title = parsed.data;
-    }
-  };
-
-  const endFence = (closed: boolean): string => {
-    const lines = fence ?? [];
-    fence = null;
-    fenceLength = 0;
-
-    const body = lines.slice(1, closed ? -1 : undefined).join("");
-    const leaked = readSoleTitleJson(body);
-    if (leaked !== null) {
-      record(leaked);
-      return "";
-    }
-    return lines.join("");
-  };
-
-  /** Une ligne complète, ou la dernière du flux. */
-  const settleLine = (line: string): string => {
-    if (fence !== null) {
-      fence.push(line);
-      fenceLength += line.length;
-      if (/^\s*```\s*$/.test(line)) return endFence(true);
-      if (fenceLength > MAX_TITLE_BLOCK_LENGTH) return endFence(false);
-      return "";
-    }
-
-    const trimmed = line.trim();
-    if (trimmed.startsWith("```")) {
-      fence = [line];
-      fenceLength = line.length;
-      return "";
-    }
-
-    if (trimmed.startsWith("{")) {
-      const leaked = readSoleTitleJson(trimmed);
-      if (leaked !== null) {
-        record(leaked);
-        return "";
-      }
-    }
-
-    return line;
-  };
-
-  const mayOpenLeak = (line: string): boolean => {
-    const start = line.trimStart();
-    return (
-      start === "" || start.startsWith("{") || start.startsWith("```") || "```".startsWith(start)
-    );
-  };
-
-  return {
-    push(chunk) {
-      let out = "";
-      let rest = chunk;
-      while (rest.length > 0) {
-        const newline = rest.indexOf("\n");
-        const piece = newline === -1 ? rest : rest.slice(0, newline + 1);
-        rest = newline === -1 ? "" : rest.slice(newline + 1);
-        const complete = newline !== -1;
-
-        if (fence === null && midLine) {
-          out += piece;
-          midLine = !complete;
-          continue;
-        }
-
-        held += piece;
-        if (complete) {
-          out += settleLine(held);
-          held = "";
-        } else if (fence === null && !mayOpenLeak(held)) {
-          out += held;
-          held = "";
-          midLine = true;
-        }
-      }
-      return out;
-    },
-    flush() {
-      let out = "";
-      if (held.length > 0) {
-        const line = held;
-        held = "";
-        out += settleLine(line);
-      }
-      if (fence !== null) out += endFence(false);
-      return out;
-    },
-    leakedTitle: () => title,
-  };
-}
-
-/** Le titre d'un texte qui n'est que `{"title": "…"}`, sinon `null`. */
-function readSoleTitleJson(text: string): string | null {
-  const trimmed = text.trim();
-  if (!trimmed.startsWith("{") || !trimmed.endsWith("}")) return null;
-  try {
-    return readSoleTitle(JSON.parse(trimmed));
-  } catch {
-    return null;
-  }
 }
 
 /**

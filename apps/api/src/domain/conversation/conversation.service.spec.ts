@@ -3213,33 +3213,6 @@ describe("ConversationService", () => {
       expect(repo.update).not.toHaveBeenCalled();
     });
 
-    it("rend un bloc de code resté ouvert à la fin de la réponse", async () => {
-      const repo = untitled();
-      const llm = makeLlm(["Exemple :\n", "```js\n", "const a = 1;"]);
-
-      const events = await drain(makeService(repo, llm));
-
-      const shown = events
-        .filter((event) => event.type === "text")
-        .map((event) => event.text)
-        .join("");
-      expect(shown).toBe("Exemple :\n```js\nconst a = 1;");
-    });
-
-    it('ne touche pas à un bloc `{"title"}` quand le fil a déjà un titre', async () => {
-      // Une fois nommé, `{"title": …}` peut être une réponse légitime.
-      const repo = makeRepository();
-      const llm = makeLlm(["Voici :\n", "```json\n", '{"title":"Exemple"}\n', "```\n"]);
-
-      const events = await drain(makeService(repo, llm));
-
-      const shown = events
-        .filter((event) => event.type === "text")
-        .map((event) => event.text)
-        .join("");
-      expect(shown).toBe('Voici :\n```json\n{"title":"Exemple"}\n```\n');
-    });
-
     it("donne au modèle les dossiers existants quand le fil n'est rangé nulle part", async () => {
       const llm = makeLlm();
       const folders = makeFolderRepository([
