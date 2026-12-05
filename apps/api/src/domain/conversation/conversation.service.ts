@@ -49,7 +49,7 @@ import {
   MAX_TITLE_SOURCE_LENGTH,
   TITLE_INSTRUCTION,
 } from "./conversation-title.js";
-import { describeTurn } from "./turn-timing.js";
+import { describePrompt, describeTurn } from "./turn-timing.js";
 import { parseRelativeDateFr } from "../../core/relative-date.js";
 import {
   calendarDateIn,
@@ -504,6 +504,25 @@ export class ConversationService {
   ): AsyncGenerator<MessageStreamEvent> {
     // Pris avant toute lecture : le tour se mesure de la réception du message à sa dernière écriture.
     const startedAt = Date.now();
+
+    // Sans pièce jointe à vérifier, l'écriture du message part en même temps que la lecture de
+    // la conversation : l'une n'attend pas l'autre, et les enchaîner ajoutait un aller-retour à la
+    // base avant le premier mot. Une conversation inconnue ou d'un autre compte refuse l'écriture
+    // aussi (les RLS), et c'est la lecture qui répond alors 404. Avec des pièces jointes, l'ordre
+    // d'avant est gardé : elles doivent être vérifiées avant toute écriture.
+    const early =
+      input.attachmentIds.length === 0
+        ? this.conversations.appendMessage(
+            conversationId,
+            userId,
+            { ...input, role: "user" },
+            accessToken,
+          )
+        : null;
+    // Marqué comme traité : si la lecture échoue d'abord, l'erreur de l'écriture n'est pas perdue
+    // pour autant, elle est relue à l'attente plus bas, mais elle ne doit pas planter le serveur.
+    early?.catch(() => undefined);
+
     const conversation = await this.getById(conversationId, accessToken);
 
     // Résolues avant toute écriture : une pièce jointe refusée ne doit pas
@@ -525,12 +544,14 @@ export class ConversationService {
       attachments = resolved;
     }
 
-    const userMessage = await this.conversations.appendMessage(
-      conversationId,
-      userId,
-      { ...input, role: "user" },
-      accessToken,
-    );
+    const userMessage =
+      (await early) ??
+      (await this.conversations.appendMessage(
+        conversationId,
+        userId,
+        { ...input, role: "user" },
+        accessToken,
+      ));
 
     // Les pièces jointes ne sont pas encore liées en base à cet instant — la
     // liaison ne peut se faire qu'une fois `messageId` connu, juste après.
@@ -929,6 +950,8 @@ export class ConversationService {
     let secondCallMs = 0;
     let titleJob: Promise<string | null> | null = null;
 
+    logger.info(SCOPE, describePrompt(request));
+
     try {
       const mainStream = this.llm.stream(request);
       // Le titre se demande à part, en même temps que la réponse : il ne retarde rien. Une
@@ -1303,7 +1326,12 @@ export class ConversationService {
    * rejouer indéfiniment à chaque message.
    */
   private async contextFor(userId: string, accessToken: string): Promise<AssistantContext> {
-    const profile = await this.users.findById(userId, accessToken);
+    // Les souvenirs ne dépendent pas du profil : les lire à la suite ajoutait un aller-retour
+    // à la base avant le premier mot (Yann, 5 décembre : 1,3 à 1,8 s avant même le modèle).
+    const [profile, memoryItems] = await Promise.all([
+      this.users.findById(userId, accessToken),
+      this.readMemoryItems(accessToken),
+    ]);
 
     if (!profile) {
       logger.warn(
@@ -1327,7 +1355,7 @@ export class ConversationService {
       displayName: profile.displayName,
       timezone: profile.preferences.timezone,
       scope: profile.preferences.scope,
-      memory: await this.knownAbout(profile.memory, accessToken),
+      memory: joinKnownAbout(profile.memory, memoryItems),
       onboarding: profile.onboardingCompletedAt === null,
       model: profile.preferences.llmModel,
       preferences: profile.preferences,
@@ -1335,27 +1363,23 @@ export class ConversationService {
   }
 
   /**
-   * Ce que Jean-Claude sait de l'utilisateur : la mémoire de l'accueil, puis ce
-   * qu'il a accepté de lui faire retenir depuis.
+   * Ce que l'utilisateur a accepté de faire retenir depuis l'accueil.
    *
-   * Une lecture qui échoue laisse la mémoire de l'accueil seule : retenir des
-   * goûts affine les réponses, ça ne doit jamais empêcher d'en donner une.
+   * Une lecture qui échoue rend une liste vide : la mémoire de l'accueil reste seule, car
+   * retenir des goûts affine les réponses, ça ne doit jamais empêcher d'en donner une.
    */
-  private async knownAbout(onboarding: string | null, accessToken: string): Promise<string | null> {
-    if (!this.memories) return onboarding;
+  private async readMemoryItems(accessToken: string): Promise<string[]> {
+    if (!this.memories) return [];
 
     try {
       const items = await this.memories.findAll(accessToken);
-      if (items.length === 0) return onboarding;
-      return [onboarding, ...items.map((item) => `- ${item.content}`)]
-        .filter((part): part is string => part !== null && part !== "")
-        .join("\n");
+      return items.map((item) => item.content);
     } catch (error) {
       logger.warn(
         SCOPE,
         `Souvenirs illisibles, mémoire de l'accueil seule : ${error instanceof Error ? error.message : "erreur inconnue"}`,
       );
-      return onboarding;
+      return [];
     }
   }
 
@@ -4154,6 +4178,17 @@ const PROPOSING_TOOL_NAMES = new Set([
   SUGGEST_EVENTS.name,
   SUGGEST_RECURRING_EVENT.name,
 ]);
+
+/**
+ * Ce que Jean-Claude sait de l'utilisateur : la mémoire de l'accueil, puis ce qu'il a accepté
+ * de lui faire retenir depuis. `null` quand il n'y a rien.
+ */
+function joinKnownAbout(onboarding: string | null, items: readonly string[]): string | null {
+  if (items.length === 0) return onboarding;
+  return [onboarding, ...items.map((item) => `- ${item}`)]
+    .filter((part): part is string => part !== null && part !== "")
+    .join("\n");
+}
 
 /** Une ligne de journal par tour : où part le temps, et la taille de la consigne. */
 function describeTiming(
