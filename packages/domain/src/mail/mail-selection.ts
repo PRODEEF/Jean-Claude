@@ -80,3 +80,31 @@ export function applyMailKey(
     open: null,
   };
 }
+
+/**
+ * Le mail à sélectionner une fois `removed` jetés : celui qui prend leur place dans la liste.
+ *
+ * Comme Outlook : le premier qui suit le dernier mail jeté, ou à défaut le plus proche avant le
+ * premier, pour qu'on puisse enchaîner (Suppr, Suppr…) sans retoucher la souris (Yann,
+ * 6 décembre). `null` quand il n'en reste aucun, ou que rien de ce qui est jeté n'est dans la liste.
+ */
+export function nextAfterRemoval(
+  order: readonly string[],
+  removed: readonly string[],
+): string | null {
+  const gone = new Set(removed);
+  const positions = order.flatMap((key, index) => (gone.has(key) ? [index] : []));
+  const first = positions[0];
+  const last = positions[positions.length - 1];
+  if (first === undefined || last === undefined) return null;
+
+  const after = order.slice(last + 1).find((key) => !gone.has(key));
+  if (after !== undefined) return after;
+
+  return (
+    order
+      .slice(0, first)
+      .reverse()
+      .find((key) => !gone.has(key)) ?? null
+  );
+}
