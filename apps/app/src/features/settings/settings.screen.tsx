@@ -45,6 +45,7 @@ import { SegmentedControl } from "@/shared/ui/segmented-control";
 import { Select } from "@/shared/ui/select";
 import { Separator } from "@/shared/ui/separator";
 import { Switch } from "@/shared/ui/switch";
+import { useVoiceGreetingSetting } from "@/shared/lib/voice-greeting-setting";
 import { Text } from "@/shared/ui/text";
 
 const CALENDAR_VIEWS: { value: CalendarViewChoice; label: string }[] = [
@@ -166,6 +167,7 @@ const CAPABILITIES: {
 export function SettingsScreen() {
   const { signOut } = useAuth();
   const { palette } = useTheme();
+  const [voiceGreeting, setVoiceGreeting] = useVoiceGreetingSetting();
   const { displayName, initials } = useCurrentUser();
   const { data: profile } = useProfile();
   const updateProfile = useUpdateProfile();
@@ -589,6 +591,19 @@ export function SettingsScreen() {
               onValueChange={(value) => updateProfile.mutate({ remindByEmail: value })}
               disabled={!profile || updateProfile.isPending}
               accessibilityLabel="Me rappeler par e-mail"
+            />
+          </SettingRow>
+        </Section>
+
+        <Section title="Voix">
+          <SettingRow
+            label="Me parler à l'ouverture"
+            hint="Quand Jean-Claude m'a écrit (le point du matin, un rappel), une fenêtre animée me lit le message quelques secondes après mon arrivée. Sur ordinateur, un premier appui lance le son. Réglage de cet appareil seulement."
+          >
+            <Switch
+              value={voiceGreeting}
+              onValueChange={setVoiceGreeting}
+              accessibilityLabel="Me parler à l'ouverture"
             />
           </SettingRow>
         </Section>

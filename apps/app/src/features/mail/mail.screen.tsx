@@ -27,6 +27,7 @@ import type {
 } from "@jc/domain";
 import {
   applyMailKey,
+  nextAfterRemoval,
   draftFor,
   EMPTY_DRAFT,
   groupByDay,
@@ -407,6 +408,18 @@ function Mailbox({
       if (!expanded) setStage("list");
     }
     setPicking(null);
+    // Le mail qui prend la place du mail jeté s'ouvre aussitôt, comme dans Outlook : on enchaîne
+    // les suppressions sans retoucher la souris (Yann, 6 décembre). Sur téléphone, la lecture
+    // se referme sur la liste : il n'y a pas de mail voisin déjà à l'écran.
+    const nextKey = expanded
+      ? nextAfterRemoval(
+          messages.map(mailKey),
+          batch.map((entry) => `${entry.accountId}:${entry.uid}`),
+        )
+      : null;
+    const next =
+      nextKey === null ? undefined : messages.find((entry) => mailKey(entry) === nextKey);
+    if (next) openMail(next);
     trash.mutate(batch, { onSuccess: (trashed) => setUndo({ id: Date.now(), trashed }) });
   };
 

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import Svg, { Circle, Defs, Path, RadialGradient, Stop } from "react-native-svg";
 import { buildPalette, lightenAccent } from "@jc/design";
 import { simulatedLevel, waveformSamples, type VoiceState } from "@jc/domain";
@@ -67,6 +67,8 @@ export type VoiceHudProps = {
  */
 export function VoiceHud({ state, subtitle, title, level }: VoiceHudProps) {
   const { palette } = useTheme();
+  // Sur un petit téléphone, le dessin se réduit plutôt que de déborder (la fenêtre garde 16 pt de chaque côté).
+  const side = Math.min(SIZE, useWindowDimensions().width - 64);
   // Le fond et la lumière viennent de la palette sombre de l'accent choisi, jamais de valeurs en dur.
   const dark = useMemo(() => buildPalette("dark", palette.accent), [palette.accent]);
   const glow = dark.accent;
@@ -121,7 +123,7 @@ export function VoiceHud({ state, subtitle, title, level }: VoiceHudProps) {
         {title.toUpperCase().split("").join(" ")}
       </Text>
 
-      <Svg width={SIZE} height={SIZE} viewBox={`0 0 ${SIZE} ${SIZE}`} style={styles.drawing}>
+      <Svg width={side} height={side} viewBox={`0 0 ${SIZE} ${SIZE}`} style={styles.drawing}>
         <Defs>
           <RadialGradient id="core" cx="50%" cy="50%" r="50%">
             <Stop offset="0" stopColor={bright} stopOpacity="1" />

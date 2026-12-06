@@ -12,6 +12,7 @@ import { useBreakpoint } from "@/shared/hooks/use-breakpoint";
 import { useApplyFontScale } from "@/shared/hooks/use-font-scale";
 import { useSyncDeviceTimezone } from "@/shared/hooks/use-profile";
 import { DetailPane } from "@/features/detail-pane/DetailPane";
+import { VoiceGreeting } from "@/features/voice/VoiceGreeting";
 import { DetailPaneProvider, useDetailPane } from "@/shared/providers/detail-pane";
 import { SeriesChoiceProvider } from "@/shared/providers/series-choice";
 import { ShortcutsProvider } from "@/shared/providers/shortcuts";
@@ -155,6 +156,8 @@ export default function AppLayout() {
             </View>
           ) : null}
         </View>
+        {/* Quelques secondes après l'arrivée, lit à voix haute le message non lu de Jean-Claude. */}
+        <VoiceGreeting />
       </ShortcutsProvider>
     </SeriesChoiceProvider>
   );
