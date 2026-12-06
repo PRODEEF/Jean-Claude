@@ -1,4 +1,4 @@
-import { applyMailKey, type MailSelection } from "./mail-selection";
+import { applyMailKey, type MailSelection, nextAfterRemoval } from "./mail-selection";
 
 const ORDER = ["a:1", "a:2", "a:3", "a:4", "a:5"];
 const NONE: MailSelection = { keys: [], anchor: null, cursor: null };
@@ -80,5 +80,41 @@ describe("applyMailKey", () => {
   it("ne fait rien sur une liste vide", () => {
     expect(applyMailKey([], NONE, null, "down")).toBeNull();
     expect(applyMailKey([], NONE, null, "all")).toBeNull();
+  });
+});
+
+describe("nextAfterRemoval", () => {
+  const order = ["a:1", "a:2", "a:3", "a:4", "a:5"];
+
+  it("prend le mail qui suit celui qu'on jette", () => {
+    expect(nextAfterRemoval(order, ["a:2"])).toBe("a:3");
+  });
+
+  it("prend le précédent quand on jette le dernier de la liste", () => {
+    expect(nextAfterRemoval(order, ["a:5"])).toBe("a:4");
+  });
+
+  it("prend le premier qui suit toute une plage jetée", () => {
+    expect(nextAfterRemoval(order, ["a:2", "a:3"])).toBe("a:4");
+  });
+
+  it("saute un mail jeté qui n'est pas contigu", () => {
+    expect(nextAfterRemoval(order, ["a:2", "a:4"])).toBe("a:5");
+  });
+
+  it("remonte au plus proche avant la plage quand elle va jusqu'au bout", () => {
+    expect(nextAfterRemoval(order, ["a:4", "a:5"])).toBe("a:3");
+  });
+
+  it("ne rend rien quand tout est jeté", () => {
+    expect(nextAfterRemoval(["a:1", "a:2"], ["a:1", "a:2"])).toBeNull();
+  });
+
+  it("ne rend rien quand rien de ce qui est jeté n'est dans la liste", () => {
+    expect(nextAfterRemoval(order, ["b:9"])).toBeNull();
+  });
+
+  it("ne rend rien pour une liste vide", () => {
+    expect(nextAfterRemoval([], ["a:1"])).toBeNull();
   });
 });
