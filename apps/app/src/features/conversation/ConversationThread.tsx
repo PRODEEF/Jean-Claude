@@ -28,6 +28,7 @@ import { useAttachmentPicker } from "./hooks/use-attachment-picker";
 import { useComposerAttachments } from "./hooks/use-composer-attachments";
 import { THREAD_PAGE_SIZE, useConversationThread } from "./hooks/use-conversation-thread";
 import { useSpeech } from "./hooks/use-speech";
+import { useVoiceReplySetting } from "@/shared/lib/voice-reply-setting";
 import { useSuggestions } from "./hooks/use-suggestions";
 import { MessageRow } from "./MessageRow";
 import { QuestionCard } from "./QuestionCard";
@@ -298,6 +299,27 @@ export function ConversationThread({
   // Avant la peinture : la carte de question se monte dans le rendu même où
   // le tour se termine, et le défilement qu'elle déclenche doit déjà glisser.
   const turnInFlight = streamingText !== null || pendingUserText !== null;
+  // Réponse dite à voix haute, si l'utilisateur l'a demandé (Réglages › Voix). Armée au
+  // début d'un tour avec le dernier message connu, pour ne pas relire une ancienne réponse ;
+  // lue dès que la réponse persistée apparaît dans le fil.
+  const [replyAloud] = useVoiceReplySetting();
+  const readNext = useRef<{ baseline: string | null } | null>(null);
+  const lastMessages = useRef(messages.data?.items);
+  lastMessages.current = messages.data?.items;
+  useEffect(() => {
+    if (!turnInFlight || !replyAloud) return;
+    const known = lastMessages.current;
+    readNext.current = { baseline: known?.[known.length - 1]?.id ?? null };
+  }, [turnInFlight, replyAloud]);
+  useEffect(() => {
+    const waiting = readNext.current;
+    if (!waiting || turnInFlight) return;
+    const last = messages.data?.items[messages.data.items.length - 1];
+    if (!last || last.role !== "assistant" || last.id === waiting.baseline) return;
+    readNext.current = null;
+    toggleSpeech(last.id, last.content);
+  }, [messages.data, turnInFlight, toggleSpeech]);
+
   useLayoutEffect(() => {
     if (turnInFlight) hadTurn.current = true;
     glide.current = !turnInFlight && hadTurn.current;

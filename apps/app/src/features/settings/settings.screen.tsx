@@ -46,6 +46,7 @@ import { Select } from "@/shared/ui/select";
 import { Separator } from "@/shared/ui/separator";
 import { Switch } from "@/shared/ui/switch";
 import { useVoiceGreetingSetting } from "@/shared/lib/voice-greeting-setting";
+import { useVoiceReplySetting } from "@/shared/lib/voice-reply-setting";
 import { Text } from "@/shared/ui/text";
 
 const CALENDAR_VIEWS: { value: CalendarViewChoice; label: string }[] = [
@@ -168,6 +169,7 @@ export function SettingsScreen() {
   const { signOut } = useAuth();
   const { palette } = useTheme();
   const [voiceGreeting, setVoiceGreeting] = useVoiceGreetingSetting();
+  const [voiceReply, setVoiceReply] = useVoiceReplySetting();
   const { displayName, initials } = useCurrentUser();
   const { data: profile } = useProfile();
   const updateProfile = useUpdateProfile();
@@ -604,6 +606,16 @@ export function SettingsScreen() {
               value={voiceGreeting}
               onValueChange={setVoiceGreeting}
               accessibilityLabel="Me parler à l'ouverture"
+            />
+          </SettingRow>
+          <SettingRow
+            label="Lire les réponses à voix haute"
+            hint="Je lui écris, Jean-Claude me répond à voix haute à la fin de chaque réponse, avec la voix de l'appareil. Réglage de cet appareil seulement."
+          >
+            <Switch
+              value={voiceReply}
+              onValueChange={setVoiceReply}
+              accessibilityLabel="Lire les réponses à voix haute"
             />
           </SettingRow>
         </Section>
