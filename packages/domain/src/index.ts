@@ -53,3 +53,4 @@ export * from "./task/series";
 export * from "./diagnostic/call-log";
 export * from "./user/remembered-theme";
 export * from "./voice/hud";
+export * from "./voice/greeting";
