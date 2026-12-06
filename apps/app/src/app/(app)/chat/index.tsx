@@ -3,9 +3,10 @@ import { StyleSheet, View, type TextInput } from "react-native";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Sparkles } from "lucide-react-native";
-import { spacing } from "@jc/design";
+import { fontSize, radius, spacing } from "@jc/design";
 import { api } from "@/shared/lib/api";
 import { Composer } from "@/features/conversation/Composer";
+import { ThinkingIndicator } from "@/features/conversation/ThinkingIndicator";
 import { useAttachmentPicker } from "@/features/conversation/hooks/use-attachment-picker";
 import { useComposerAttachments } from "@/features/conversation/hooks/use-composer-attachments";
 import { Icon } from "@/shared/ui/icon";
@@ -13,6 +14,7 @@ import { VersionLabel } from "@/shared/ui/screen-shell";
 import { Text } from "@/shared/ui/text";
 import { useCurrentUser } from "@/shared/hooks/use-current-user";
 import { useBreakpoint } from "@/shared/hooks/use-breakpoint";
+import { useTheme } from "@/shared/providers/theme-provider";
 import { cn } from "@/shared/lib/utils";
 
 /**
@@ -34,7 +36,11 @@ export default function ChatHomeScreen() {
   const { firstName } = useCurrentUser();
   const breakpoint = useBreakpoint();
   const { folderId } = useLocalSearchParams<{ folderId?: string }>();
+  const { palette } = useTheme();
   const [draft, setDraft] = useState("");
+  // Le message vidé du champ reste affiché pendant la création du fil : sans
+  // lui, l'écran ne montrait plus rien entre « Entrée » et l'ouverture.
+  const [sent, setSent] = useState("");
   const inputRef = useRef<TextInput>(null);
   const attachments = useComposerAttachments();
   const picker = useAttachmentPicker(attachments.add, inputRef);
@@ -49,8 +55,11 @@ export default function ChatHomeScreen() {
   const create = useMutation({
     mutationFn: (_input: { content: string; attachmentIds: string[] }) =>
       api.conversations.create({ folderIds: folderId ? [folderId] : [] }),
-    onSuccess: async (conversation, input) => {
-      await queryClient.invalidateQueries({ queryKey: ["conversations"] });
+    onSuccess: (conversation, input) => {
+      // Pas d'`await` : attendre le rechargement de toute la liste ajoutait un
+      // aller-retour réseau avant l'ouverture du fil (Yann, 6 décembre : « très,
+      // très long »). La barre latérale se met à jour dès qu'il arrive.
+      void queryClient.invalidateQueries({ queryKey: ["conversations"] });
       router.push({
         pathname: "/chat/[id]",
         params: {
@@ -75,6 +84,7 @@ export default function ChatHomeScreen() {
       return;
     }
     setDraft("");
+    setSent(content);
     attachments.reset();
     create.mutate({ content, attachmentIds });
   };
@@ -118,17 +128,26 @@ export default function ChatHomeScreen() {
           <Icon as={Sparkles} size={24} className="text-primary-foreground" />
         </View>
 
-        <Text
-          className={cn(
-            "mt-4 text-center font-semibold text-foreground",
-            breakpoint === "expanded" ? "text-3xl leading-10" : "text-2xl leading-8",
-          )}
-          style={styles.greeting}
-        >
-          {firstName
-            ? `Bonjour ${firstName}, qu'est-ce qu'on fait aujourd'hui ?`
-            : "Qu'est-ce qu'on fait aujourd'hui ?"}
-        </Text>
+        {create.isPending && sent.length > 0 ? (
+          <View style={styles.pending}>
+            <View style={[styles.bubble, { backgroundColor: palette.accentSoft }]}>
+              <Text style={{ fontSize: fontSize.md, color: palette.accentSoftText }}>{sent}</Text>
+            </View>
+            <ThinkingIndicator />
+          </View>
+        ) : (
+          <Text
+            className={cn(
+              "mt-4 text-center font-semibold text-foreground",
+              breakpoint === "expanded" ? "text-3xl leading-10" : "text-2xl leading-8",
+            )}
+            style={styles.greeting}
+          >
+            {firstName
+              ? `Bonjour ${firstName}, qu'est-ce qu'on fait aujourd'hui ?`
+              : "Qu'est-ce qu'on fait aujourd'hui ?"}
+          </Text>
+        )}
 
         {createError ? <View className="mt-3">{createError}</View> : null}
 
@@ -149,6 +168,14 @@ export default function ChatHomeScreen() {
 const styles = StyleSheet.create({
   block: { width: "100%", alignItems: "center", marginBottom: spacing.xxxl },
   greeting: { maxWidth: 720 },
+  pending: { width: "100%", maxWidth: 640, gap: spacing.lg, marginTop: spacing.lg },
+  bubble: {
+    alignSelf: "flex-end",
+    maxWidth: "85%",
+    paddingVertical: spacing.md,
+    paddingHorizontal: spacing.lg,
+    borderRadius: radius.lg,
+  },
   composer: { width: "100%", maxWidth: 640, marginTop: spacing.xl },
   version: { position: "absolute", top: spacing.md, right: spacing.md },
 });
