@@ -1,7 +1,7 @@
 import { ImapFlow } from "imapflow";
 import { simpleParser, type AddressObject } from "mailparser";
 import nodemailer from "nodemailer";
-import type { MailFolder, MailMessage, MailMessageSummary, MovedMail, SendMail } from "@jc/domain";
+import type { MailFolder, MailMessage, MailMessageSummary, MovedMail, MovedMails, SendMail } from "@jc/domain";
 import { logger } from "../logger.js";
 import {
   ARCHIVE_NAMES,
@@ -30,6 +30,9 @@ export type MailboxDestination = "trash" | "archive" | { folder: string };
  * boîte (« aucune corbeille »), ou le mail est déjà là où on l'envoie.
  */
 export type MoveOutcome = MovedMail | "no-destination" | "already-there";
+
+/** Comme `MoveOutcome`, pour un lot : où est arrivé chaque mail. */
+export type MoveManyOutcome = MovedMails | "no-destination" | "already-there";
 
 /** Une pièce jointe, avec son contenu, prête à être renvoyée. */
 export type MailboxAttachment = { filename: string; contentType: string; content: Buffer };
@@ -94,6 +97,13 @@ export interface IMailbox {
     uid: number,
     destination: MailboxDestination,
   ): Promise<MoveOutcome>;
+  /** Déplace plusieurs messages d'un même dossier sur une seule connexion. */
+  moveMany(
+    credentials: MailboxCredentials,
+    folder: string,
+    uids: number[],
+    destination: MailboxDestination,
+  ): Promise<MoveManyOutcome>;
   /** Pose ou retire le drapeau d'un message. */
   setFlagged(
     credentials: MailboxCredentials,
@@ -152,6 +162,62 @@ async function withFolder<T>(
     const lock = await client.getMailboxLock(folder, { readOnly });
     try {
       return await work(client);
+    } finally {
+      lock.release();
+    }
+  } finally {
+    await client.logout().catch((error: unknown) => {
+      logger.warn(SCOPE, "Fermeture de la connexion en échec.", error);
+    });
+  }
+}
+
+/**
+ * Déplace des mails sur UNE connexion : la corbeille ou les archives ne sont
+ * cherchées qu'une fois (liste des dossiers), puis une seule commande déplace
+ * tout le lot — c'était, mail par mail, une connexion et une liste de dossiers
+ * chacun.
+ */
+async function moveUids(
+  credentials: MailboxCredentials,
+  folder: string,
+  uids: number[],
+  destination: MailboxDestination,
+): Promise<MoveManyOutcome> {
+  const client = connect(credentials);
+  await client.connect();
+  try {
+    let target: string | null;
+    if (typeof destination === "object") {
+      target = destination.folder;
+    } else {
+      const raw: RawFolder[] = (await client.list()).map((entry) => ({
+        path: entry.path,
+        name: entry.name,
+        specialUse: entry.specialUse,
+        unseen: 0,
+        selectable: !entry.flags.has("\\Noselect"),
+      }));
+      target =
+        destination === "trash"
+          ? pickFolder(raw, "\\Trash", TRASH_NAMES)
+          : pickFolder(raw, "\\Archive", ARCHIVE_NAMES);
+    }
+    if (!target) return "no-destination";
+    if (target === folder) return "already-there";
+
+    const lock = await client.getMailboxLock(folder);
+    try {
+      const result = await client.messageMove(uids.join(","), target, { uid: true });
+      // Le nouvel identifiant n'est connu que des serveurs qui le disent (UIDPLUS) :
+      // sans lui, « Annuler » ne peut pas retrouver le mail.
+      return {
+        folder: target,
+        moved: uids.map((uid) => ({
+          uid,
+          newUid: result ? (result.uidMap?.get(uid) ?? null) : null,
+        })),
+      };
     } finally {
       lock.release();
     }
@@ -362,43 +428,13 @@ export const mailbox: IMailbox = {
   },
 
   async move(credentials, folder, uid, destination) {
-    const client = connect(credentials);
-    await client.connect();
-    try {
-      let target: string | null;
-      if (typeof destination === "object") {
-        target = destination.folder;
-      } else {
-        const raw: RawFolder[] = (await client.list()).map((entry) => ({
-          path: entry.path,
-          name: entry.name,
-          specialUse: entry.specialUse,
-          unseen: 0,
-          selectable: !entry.flags.has("\\Noselect"),
-        }));
-        target =
-          destination === "trash"
-            ? pickFolder(raw, "\\Trash", TRASH_NAMES)
-            : pickFolder(raw, "\\Archive", ARCHIVE_NAMES);
-      }
-      if (!target) return "no-destination";
-      if (target === folder) return "already-there";
+    const outcome = await moveUids(credentials, folder, [uid], destination);
+    if (typeof outcome === "string") return outcome;
+    return { folder: outcome.folder, uid: outcome.moved[0]?.newUid ?? null };
+  },
 
-      const lock = await client.getMailboxLock(folder);
-      try {
-        const result = await client.messageMove(String(uid), target, { uid: true });
-        // Le nouvel identifiant n'est connu que des serveurs qui le disent (UIDPLUS) :
-        // sans lui, « Annuler » ne peut pas retrouver le mail.
-        const newUid = result ? (result.uidMap?.get(uid) ?? null) : null;
-        return { folder: target, uid: newUid };
-      } finally {
-        lock.release();
-      }
-    } finally {
-      await client.logout().catch((error: unknown) => {
-        logger.warn(SCOPE, "Fermeture de la connexion en échec.", error);
-      });
-    }
+  moveMany(credentials, folder, uids, destination) {
+    return moveUids(credentials, folder, uids, destination);
   },
 
   async setFlagged(credentials, folder, uid, flagged) {

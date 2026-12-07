@@ -214,6 +214,30 @@ export const movedMailSchema = z.object({
 export type MovedMail = z.infer<typeof movedMailSchema>;
 
 /**
+ * Déplacer plusieurs mails d'un même dossier d'un coup : une seule connexion à
+ * la boîte au lieu d'une par mail. Mêmes destinations que `moveMailSchema`.
+ */
+const MOVE_MANY_MAX = 200;
+const uidsSchema = z.array(z.number().int().positive()).min(1).max(MOVE_MANY_MAX);
+export const moveMailsSchema = z.discriminatedUnion("to", [
+  z.object({ to: z.literal("trash"), uids: uidsSchema }),
+  z.object({ to: z.literal("archive"), uids: uidsSchema }),
+  z.object({
+    to: z.literal("folder"),
+    folder: z.string().trim().min(1).max(200),
+    uids: uidsSchema,
+  }),
+]);
+export type MoveMails = z.infer<typeof moveMailsSchema>;
+
+/** Où chaque mail d'un lot est arrivé (`newUid` : `null` si le fournisseur ne le dit pas). */
+export const movedMailsSchema = z.object({
+  folder: z.string(),
+  moved: z.array(z.object({ uid: z.number().int().positive(), newUid: z.number().int().positive().nullable() })),
+});
+export type MovedMails = z.infer<typeof movedMailsSchema>;
+
+/**
  * Boîte de réception de toutes les boîtes réunies, les plus récents d'abord.
  * Une boîte qui ne répond pas n'empêche pas de lire les autres : elle est
  * signalée à part.
