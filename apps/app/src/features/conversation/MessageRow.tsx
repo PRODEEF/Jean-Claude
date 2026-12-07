@@ -10,6 +10,7 @@ import {
   ThumbsDown,
   ThumbsUp,
   Volume2,
+  AudioLines,
   VolumeX,
 } from "lucide-react-native";
 import type { Message, MessageAttachment, MessageRatingValue } from "@jc/domain";
@@ -103,6 +104,8 @@ export type MessageRowProps = {
   speaking: boolean;
   /** Démarre la lecture à voix haute de ce message, ou l'arrête si en cours. */
   onToggleSpeech: (messageId: string, content: string) => void;
+  /** Rejoue la réponse en mode assistant vocal : la fenêtre animée par-dessus le fil. */
+  onVoiceAssistant?: ((messageId: string, content: string) => void) | undefined;
 };
 
 /**
@@ -138,6 +141,7 @@ export const MessageRow = memo(function MessageRow({
   busy,
   speaking,
   onToggleSpeech,
+  onVoiceAssistant,
 }: MessageRowProps) {
   const { palette } = useTheme();
   const [revealed, setRevealed] = useState(false);
@@ -201,80 +205,87 @@ export const MessageRow = memo(function MessageRow({
 
   return (
     <>
-      <Pressable
-        onHoverIn={reveal}
-        onHoverOut={scheduleHide}
-        onLongPress={() => setRevealed((current) => !current)}
-        style={own ? styles.rowEnd : styles.rowStart}
-      >
+      {/* La rangée garde toute la largeur du fil, mais seul le texte réagit au survol : sinon les
+          actions s'affichaient dès qu'on passait à côté ou sous le message (Yann, 7 décembre). */}
+      <View style={own ? styles.rowEnd : styles.rowStart}>
         {author ? (
           <Text style={[styles.author, { color: palette.textMuted }]}>{author}</Text>
         ) : null}
-        <View
-          style={[
-            styles.bubble,
-            own
-              ? { alignSelf: "flex-end", backgroundColor: palette.accentSoft }
-              : isUser
-                ? { alignSelf: "flex-start", backgroundColor: palette.surface }
-                : // La réponse de l'assistant n'a ni fond ni cadre : c'est le corps
-                  // du texte, pas une pièce rapportée. Seule la parole de
-                  // l'utilisateur est encadrée, ce que font ChatGPT et Claude.
-                  styles.plain,
-          ]}
+        <Pressable
+          onHoverIn={reveal}
+          onHoverOut={scheduleHide}
+          onLongPress={() => setRevealed((current) => !current)}
+          // Le plafond de largeur est ici, pas sur la bulle : un pourcentage de la largeur d'un
+          // parent qui épouse son contenu ne se résout pas.
+          style={{ maxWidth: own || isUser ? "85%" : "100%" }}
         >
-          {/* Le message de l'utilisateur reste du texte brut : c'est ce qu'il a
+          <View
+            style={[
+              styles.bubble,
+              own
+                ? { alignSelf: "flex-end", backgroundColor: palette.accentSoft }
+                : isUser
+                  ? { alignSelf: "flex-start", backgroundColor: palette.surface }
+                  : // La réponse de l'assistant n'a ni fond ni cadre : c'est le corps
+                    // du texte, pas une pièce rapportée. Seule la parole de
+                    // l'utilisateur est encadrée, ce que font ChatGPT et Claude.
+                    styles.plain,
+              { maxWidth: "100%" },
+            ]}
+          >
+            {/* Le message de l'utilisateur reste du texte brut : c'est ce qu'il a
               tapé, l'interpréter ferait disparaître ses astérisques. Celui du
               modèle est du Markdown, et se lit criblé de signes sans rendu. */}
-          {isUser ? (
-            <>
-              {attachments.length > 0 ? (
-                <View style={styles.attachmentsRow}>
-                  {attachments.map((attachment) =>
-                    !attachment.mimeType.startsWith("image/") ? (
-                      <AttachmentFileCard
-                        key={attachment.id}
-                        fileName={attachment.fileName}
-                        byteSize={attachment.byteSize}
-                        status="done"
-                        onPress={() => setPreviewAttachment(attachment)}
-                      />
-                    ) : (
-                      <AttachmentThumbnail
-                        key={attachment.id}
-                        uri={attachment.url}
-                        status="done"
-                        onPress={() => setPreviewAttachment(attachment)}
-                      />
-                    ),
-                  )}
-                </View>
-              ) : null}
-              {quote ? <QuoteBlock quote={quote} onPress={onPressQuote} /> : null}
-              {removedFileNames.map((fileName, index) => (
-                <Text
-                  key={`${index}-${fileName}`}
-                  style={[styles.removedFile, { color: palette.textMuted }]}
-                  numberOfLines={1}
-                >
-                  Fichier supprimé : {fileName}
-                </Text>
-              ))}
-              {answeredQuestion ? (
-                <Text style={[styles.question, { color: palette.textMuted }]}>
-                  Q&nbsp;: {answeredQuestion}
-                </Text>
-              ) : null}
-              {message.content.length > 0 ? (
-                <Text style={[styles.bubbleText, { color: palette.accentSoftText }]}>
-                  {answeredQuestion ? `R : ${message.content}` : message.content}
-                </Text>
-              ) : null}
-            </>
-          ) : (
-            <Markdown>{message.content}</Markdown>
-          )}
-        </View>
+            {isUser ? (
+              <>
+                {attachments.length > 0 ? (
+                  <View style={styles.attachmentsRow}>
+                    {attachments.map((attachment) =>
+                      !attachment.mimeType.startsWith("image/") ? (
+                        <AttachmentFileCard
+                          key={attachment.id}
+                          fileName={attachment.fileName}
+                          byteSize={attachment.byteSize}
+                          status="done"
+                          onPress={() => setPreviewAttachment(attachment)}
+                        />
+                      ) : (
+                        <AttachmentThumbnail
+                          key={attachment.id}
+                          uri={attachment.url}
+                          status="done"
+                          onPress={() => setPreviewAttachment(attachment)}
+                        />
+                      ),
+                    )}
+                  </View>
+                ) : null}
+                {quote ? <QuoteBlock quote={quote} onPress={onPressQuote} /> : null}
+                {removedFileNames.map((fileName, index) => (
+                  <Text
+                    key={`${index}-${fileName}`}
+                    style={[styles.removedFile, { color: palette.textMuted }]}
+                    numberOfLines={1}
+                  >
+                    Fichier supprimé : {fileName}
+                  </Text>
+                ))}
+                {answeredQuestion ? (
+                  <Text style={[styles.question, { color: palette.textMuted }]}>
+                    Q&nbsp;: {answeredQuestion}
+                  </Text>
+                ) : null}
+                {message.content.length > 0 ? (
+                  <Text style={[styles.bubbleText, { color: palette.accentSoftText }]}>
+                    {answeredQuestion ? `R : ${message.content}` : message.content}
+                  </Text>
+                ) : null}
+              </>
+            ) : (
+              <Markdown>{message.content}</Markdown>
+            )}
+          </View>
+        </Pressable>
 
         {/* Emplacement toujours présent : rendu conditionnellement, il ferait
             sauter le fil d'une trentaine de points à chaque survol. */}
@@ -341,6 +352,16 @@ export const MessageRow = memo(function MessageRow({
                     onHoverOut={scheduleHide}
                     onPress={() => onToggleSpeech(message.id, message.content)}
                   />
+                  {onVoiceAssistant ? (
+                    <IconAction
+                      icon={AudioLines}
+                      label="Assistant vocal"
+                      disabled={false}
+                      onHoverIn={reveal}
+                      onHoverOut={scheduleHide}
+                      onPress={() => onVoiceAssistant(message.id, message.content)}
+                    />
+                  ) : null}
                   <IconAction
                     icon={ThumbsUp}
                     label="Utile"
@@ -405,7 +426,7 @@ export const MessageRow = memo(function MessageRow({
             }}
           />
         ) : null}
-      </Pressable>
+      </View>
 
       {/* Hors de la bulle : l'aperçu plein écran n'est pas un élément du fil,
           c'est une fenêtre par-dessus — même point d'entrée modal que le
