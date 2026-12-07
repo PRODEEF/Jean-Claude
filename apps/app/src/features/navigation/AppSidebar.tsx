@@ -343,6 +343,13 @@ export function AppSidebar({
             onPress={() => (railExpanded ? onCollapse?.() : onExpand?.())}
           />
           <RailButton icon={Search} label="Rechercher une conversation" onPress={openSearch} />
+          <RailButton
+            icon={MessageCircle}
+            label={`Ouvrir le fil permanent avec ${assistantName}`}
+            active={pathname === "/assistant"}
+            badge={pathname === "/assistant" ? 0 : (channel?.unreadCount ?? 0)}
+            onPress={() => go("/assistant")}
+          />
           <Button
             variant="ghost"
             size="icon"
@@ -354,11 +361,16 @@ export function AppSidebar({
             </View>
           </Button>
           <RailButton
-            icon={MessageCircle}
-            label={`Ouvrir le fil permanent avec ${assistantName}`}
-            active={pathname === "/assistant"}
-            badge={pathname === "/assistant" ? 0 : (channel?.unreadCount ?? 0)}
-            onPress={() => go("/assistant")}
+            label="Nouvel espace collaboratif"
+            onPress={() => setCreatingWorkspace(true)}
+            symbol={
+              <View>
+                <Icon as={Users} size={20} className="text-primary" />
+                <View className="absolute -bottom-1 -right-1.5 size-3.5 items-center justify-center rounded-full bg-secondary">
+                  <Icon as={Plus} size={11} className="text-primary" />
+                </View>
+              </View>
+            }
           />
           {HEADER_SHORTCUTS.map((link) => (
             <RailButton
@@ -392,18 +404,6 @@ export function AppSidebar({
               if (!collaborationsOpen) toggleCollaborations();
               onExpand?.();
             }}
-          />
-          <RailButton
-            label="Nouvel espace collaboratif"
-            onPress={() => setCreatingWorkspace(true)}
-            symbol={
-              <View>
-                <Icon as={Users} size={20} className="text-foreground" />
-                <View className="absolute -bottom-1 -right-1.5 size-3.5 items-center justify-center rounded-full bg-secondary">
-                  <Icon as={Plus} size={11} className="text-foreground" />
-                </View>
-              </View>
-            }
           />
           <RailButton
             icon={MessagesSquare}
@@ -491,29 +491,36 @@ export function AppSidebar({
               </View>
             )}
 
-            <View className="gap-0.5">
-              {/* L'action la plus fréquente en premier, seule mise en valeur de la
-                liste, comme le « New chat » de Claude (§4.2). La pastille déborde
-                de 2 pt de chaque côté pour garder les libellés alignés sur ceux
-                des rangées à icône nue. */}
-              <Button
-                variant="ghost"
-                onPress={() => go("/chat")}
-                accessibilityLabel="Démarrer une nouvelle conversation"
-                className="justify-start gap-3 px-2"
-              >
-                {besideRail ? null : (
-                  <View className="-mx-0.5 size-5 items-center justify-center rounded-full bg-primary">
-                    <Icon as={Plus} size={14} className="text-primary-foreground" />
-                  </View>
-                )}
-                <Text className="flex-1 text-sm font-medium text-foreground" numberOfLines={1}>
-                  Nouvelle conversation
-                </Text>
-              </Button>
+            {/* Même pas que la bande d'icônes (rangées de 40 pt, 4 pt d'écart, 12 pt en haut) : chaque
+                rangée de ce bloc est sur la même ligne que son icône à gauche (Yann, 7 décembre). */}
+            <View className="gap-1">
+              {besideRail ? (
+                <>
+                  {onCollapse ? (
+                    <NavRow
+                      icon={PanelLeft}
+                      iconClassName="text-primary"
+                      label="Masquer la navigation"
+                      active={false}
+                      onPress={onCollapse}
+                    />
+                  ) : null}
+                  <NavRow
+                    icon={Search}
+                    iconClassName="text-primary"
+                    label="Rechercher"
+                    accessibilityLabel="Rechercher une conversation"
+                    active={false}
+                    onPress={openSearch}
+                  />
+                </>
+              ) : null}
+              {/* Ordre voulu par Yann (7 décembre) : canal permanent, nouvelle conversation,
+                nouvelle collaboration, puis les raccourcis. La pastille « + » est la même
+                taille que les icônes des autres rangées, pour garder les libellés alignés. */}
               <NavRow
-                icon={besideRail ? undefined : MessageCircle}
-                iconClassName="text-foreground"
+                icon={MessageCircle}
+                iconClassName="text-primary"
                 label={
                   <>
                     <Text className="font-semibold text-foreground">{assistantName}</Text>
@@ -532,11 +539,33 @@ export function AppSidebar({
                   />
                 }
               />
+              <Button
+                variant="ghost"
+                onPress={() => go("/chat")}
+                accessibilityLabel="Démarrer une nouvelle conversation"
+                // 12 pt comme les autres rangées : leur bouton les prend de lui-même quand
+                // l'icône est son enfant direct, celle-ci est dans une pastille.
+                className="justify-start gap-3 px-3"
+              >
+                <View className="size-4 items-center justify-center rounded-full bg-primary">
+                  <Icon as={Plus} size={12} className="text-primary-foreground" />
+                </View>
+                <Text className="flex-1 text-sm font-medium text-foreground" numberOfLines={1}>
+                  Nouvelle conversation
+                </Text>
+              </Button>
+              <NavRow
+                icon={Users}
+                iconClassName="text-primary"
+                label="Nouvel espace collaboratif"
+                active={false}
+                onPress={() => setCreatingWorkspace(true)}
+              />
               {HEADER_SHORTCUTS.map((link) => (
                 <NavRow
                   key={link.href}
-                  icon={besideRail ? undefined : link.icon}
-                  iconClassName="text-foreground"
+                  icon={link.icon}
+                  iconClassName="text-primary"
                   label={link.label}
                   active={pathname === link.href}
                   onPress={() => go(link.href)}
@@ -549,13 +578,6 @@ export function AppSidebar({
                     : {})}
                 />
               ))}
-              <NavRow
-                icon={besideRail ? undefined : Users}
-                iconClassName="text-foreground"
-                label="Nouvel espace collaboratif"
-                active={false}
-                onPress={() => setCreatingWorkspace(true)}
-              />
             </View>
           </View>
 
@@ -982,7 +1004,7 @@ function RailButton({
         accessibilityState={{ selected: active }}
         className={selected("", active)}
       >
-        {symbol ?? (icon ? <Icon as={icon} size={20} className="text-foreground" /> : null)}
+        {symbol ?? (icon ? <Icon as={icon} size={20} className="text-primary" /> : null)}
       </Button>
       {(tone !== undefined ? tone !== null : badge > 0) ? (
         <View className="pointer-events-none absolute right-0 top-0">
