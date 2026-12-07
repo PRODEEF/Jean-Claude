@@ -1,4 +1,4 @@
-import { applyMailKey, type MailSelection, nextAfterRemoval } from "./mail-selection";
+import { applyMailKey, type MailSelection, movableTo, nextAfterRemoval } from "./mail-selection";
 
 const ORDER = ["a:1", "a:2", "a:3", "a:4", "a:5"];
 const NONE: MailSelection = { keys: [], anchor: null, cursor: null };
@@ -116,5 +116,28 @@ describe("nextAfterRemoval", () => {
 
   it("ne rend rien pour une liste vide", () => {
     expect(nextAfterRemoval([], ["a:1"])).toBeNull();
+  });
+});
+
+describe("movableTo", () => {
+  const inbox = (accountId: string, uid: number) => ({ accountId, folder: "INBOX", uid });
+
+  it("garde les mails de la boîte du dossier", () => {
+    expect(movableTo([inbox("a", 1), inbox("a", 2)], "a", "Factures")).toEqual([
+      inbox("a", 1),
+      inbox("a", 2),
+    ]);
+  });
+
+  it("écarte les mails d'une autre boîte, qui ne peuvent pas changer de boîte", () => {
+    expect(movableTo([inbox("a", 1), inbox("b", 2)], "b", "Factures")).toEqual([inbox("b", 2)]);
+  });
+
+  it("ne déplace rien quand le dossier est celui où les mails sont déjà", () => {
+    expect(movableTo([inbox("a", 1)], "a", "INBOX")).toEqual([]);
+  });
+
+  it("ne déplace rien quand rien n'est glissé", () => {
+    expect(movableTo([], "a", "Factures")).toEqual([]);
   });
 });
