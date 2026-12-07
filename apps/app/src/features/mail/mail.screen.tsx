@@ -216,13 +216,22 @@ function Mailbox({
   const picked = picking?.viewKey === key ? picking.keys : [];
   const anchor = picking?.viewKey === key ? picking.anchor : null;
   const cursor = picking?.viewKey === key ? picking.cursor : null;
-  // Le dernier lot jeté, le temps de proposer « Annuler ».
-  const [undo, setUndo] = useState<{ id: number; trashed: TrashedMail[] } | null>(null);
+  // Le dernier lot jeté, le temps de proposer « Annuler ». Le bandeau paraît dès le geste, avec le
+  // compte ; `trashed` ne se remplit qu'à la réponse du serveur (il faut les nouveaux numéros pour
+  // rétablir), et les 8 secondes ne courent qu'à partir de là.
+  const [undo, setUndo] = useState<{
+    id: number;
+    count: number;
+    trashed: TrashedMail[] | null;
+  } | null>(null);
+  // « Annuler » demandé avant la réponse du serveur : on rétablit dès qu'elle arrive.
+  const cancelledRef = useRef<number | null>(null);
+  const settled = undo?.trashed ?? null;
   useEffect(() => {
-    if (!undo) return;
+    if (!settled) return;
     const timer = setTimeout(() => setUndo(null), UNDO_MS);
     return () => clearTimeout(timer);
-  }, [undo]);
+  }, [settled]);
 
   const all = useMailInboxes(accounts, view.kind === "all", params);
   const single = useMailMessages(
@@ -343,10 +352,13 @@ function Mailbox({
       picked={picked}
       onClearPicked={() => setPicking(null)}
       onDeletePicked={inTrashView ? undefined : () => trashTargets()}
-      undo={undo ? { count: undo.trashed.length, lost: lostCount(undo.trashed) } : null}
+      undo={
+        undo ? { count: undo.count, lost: undo.trashed ? lostCount(undo.trashed) : 0 } : null
+      }
       onUndo={() => {
         if (!undo) return;
-        restore.mutate(undo.trashed);
+        if (undo.trashed) restore.mutate(undo.trashed);
+        else cancelledRef.current = undo.id;
         setUndo(null);
       }}
       search={search}
@@ -430,7 +442,18 @@ function Mailbox({
     const next =
       nextKey === null ? undefined : messages.find((entry) => mailKey(entry) === nextKey);
     if (next) openMail(next);
-    trash.mutate(batch, { onSuccess: (trashed) => setUndo({ id: Date.now(), trashed }) });
+    const id = Date.now();
+    setUndo({ id, count: batch.length, trashed: null });
+    trash.mutate(batch, {
+      onSuccess: (trashed) => {
+        if (cancelledRef.current === id) {
+          restore.mutate(trashed);
+          return;
+        }
+        setUndo((current) => (current?.id === id ? { ...current, trashed } : current));
+      },
+      onError: () => setUndo((current) => (current?.id === id ? null : current)),
+    });
   };
 
   // Clavier de la liste, comme Outlook et Hotmail : Retour arrière ou Suppr jette
@@ -530,6 +553,11 @@ function Mailbox({
   const readPane = (
     <ReadPane
       message={message.data}
+      summary={
+        current
+          ? messages.find((entry) => entry.accountId === current.accountId && entry.uid === current.uid)
+          : undefined
+      }
       folders={(openedFolders.data ?? []).filter((entry) => entry.path !== current?.folder)}
       inTrash={openedFolderName === "Corbeille"}
       inArchive={openedFolderName === "Archives"}
@@ -1073,6 +1101,7 @@ function MessageRow({
 
 function ReadPane({
   message,
+  summary,
   folder,
   folders,
   inTrash,
@@ -1087,6 +1116,8 @@ function ReadPane({
   onCompose,
 }: {
   message: MailMessage | undefined;
+  /** Ce que la liste sait déjà du mail ouvert : montré tout de suite, avant l'arrivée du corps. */
+  summary: (MailMessageSummary & { preview: string }) | undefined;
   /** Les autres dossiers de la boîte, pour « Déplacer ». */
   folders: MailFolder[];
   /** Le mail est déjà dans la corbeille ou les archives : le geste n'a plus de sens. */
@@ -1126,7 +1157,31 @@ function ReadPane({
 
       <ScrollView className="flex-1" contentContainerClassName="gap-3 p-4">
         {loading ? (
-          <Text className="text-muted-foreground text-xs">Chargement…</Text>
+          summary ? (
+            // Ce que la liste a déjà : le mail s'ouvre tout de suite, le corps arrive par-dessus.
+            <>
+              <Text className="text-lg font-semibold">{summary.subject || "(sans objet)"}</Text>
+              <View className="flex-row items-center gap-3">
+                <MailAvatar sender={summary.from} size={48} />
+                <View className="min-w-0 flex-1 gap-0.5">
+                  <Text className="font-semibold" numberOfLines={1}>
+                    {summary.from || "(expéditeur inconnu)"}
+                  </Text>
+                  {summary.date ? (
+                    <Text className="text-muted-foreground text-xs">
+                      {formatFullDay(new Date(summary.date))}
+                    </Text>
+                  ) : null}
+                </View>
+              </View>
+              {summary.preview ? (
+                <Text className="text-muted-foreground text-sm">{summary.preview}</Text>
+              ) : null}
+              <Text className="text-muted-foreground text-xs">Chargement du mail…</Text>
+            </>
+          ) : (
+            <Text className="text-muted-foreground text-xs">Chargement…</Text>
+          )
         ) : error ? (
           <Text className="text-destructive text-sm">
             {error instanceof Error
