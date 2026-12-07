@@ -93,6 +93,6 @@ D'après le code et la `TODOLIST`, rien n'a été rejoué dans une vraie app pou
 ## Suite
 
 1. Réunir avec Yann les sept écarts et le « oui » ; consigner chaque décision ici, dans « Décidé ».
-2. Écrire **dix à quinze scénarios fictifs** (« quand je dis X, tu fais Y, jamais Z »), la conversation « tomates » en premier, puis les rejouer avec le banc d'essai sur le modèle par défaut et les modèles plus rapides.
+2. Écrire **dix à quinze scénarios fictifs** (« quand je dis X, tu fais Y, jamais Z »), la conversation « tomates » en premier, plus les deux cas de l'horloge (« Quelle heure est-il ? », « Quel jour sommes-nous ? »), puis les rejouer avec le banc d'essai sur le modèle par défaut et les modèles plus rapides.
 3. Compiler consigne courte et règles testables (`apps/api/src/domain/conversation/conversation.service.ts`, `buildSystemPrompt`), avec un `.spec.ts` par règle.
 4. Corriger les deux incohérences du document 2.
