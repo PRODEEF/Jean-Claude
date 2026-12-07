@@ -108,3 +108,22 @@ export function nextAfterRemoval(
       .find((key) => !gone.has(key)) ?? null
   );
 }
+
+/** Un mail à déplacer : sa boîte, son dossier d'origine et son numéro dans ce dossier. */
+export type MailMoveTarget = { accountId: string; folder: string; uid: number };
+
+/**
+ * Parmi les mails glissés, ceux qu'un dossier peut recevoir (Yann, 6 décembre : « glisser les mails
+ * dans un dossier »).
+ *
+ * Un mail ne change pas de boîte : seuls ceux de la boîte du dossier partent. Et déposer sur le
+ * dossier où ils sont déjà ne déplace rien — la cible ne s'allume pas, plutôt que d'envoyer une
+ * demande au serveur pour rien.
+ */
+export function movableTo(
+  targets: readonly MailMoveTarget[],
+  accountId: string,
+  folder: string,
+): MailMoveTarget[] {
+  return targets.filter((target) => target.accountId === accountId && target.folder !== folder);
+}
