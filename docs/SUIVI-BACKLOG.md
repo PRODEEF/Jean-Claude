@@ -7,7 +7,27 @@ le report quotidien demandé au §0.1.
 Légende : ✅ fait · 🟡 en cours · ⬜ non démarré · 🔵 socle posé (structure et
 schéma prêts, comportement à écrire)
 
-Dernière mise à jour : **1er octobre 2026 (barre latérale sans sélecteur
+Dernière mise à jour : **7 décembre 2026 (contrôle global de la todo)**.
+**Ce fichier n'a pas été repris en détail depuis le 1er octobre** : les sections
+ci-dessous décrivent l'état de septembre et d'octobre. Pour tout ce qui s'est
+passé depuis (mails, calendrier et listes fusionnés, rapidité, voix, barre
+latérale, recherche), la source à jour est `TODOLIST.md` (statut de chaque
+point) et `ROADMAP.md` (« Quoi de neuf »). **Au 7 décembre : 382 points dans la
+todo, 195 faits et 187 ouverts ; la production affiche V0.00.04, V0.00.05 est
+sur `dev`.** Une reprise ligne à ligne de ce fichier reste à faire.
+
+**Interaction vocale (A.12), état au 7 décembre.** Jean-Claude lit ses réponses
+à voix haute avec une voix du serveur (Mistral Voxtral « Marie », web et
+français ; voix du système en filet et sur mobile), par morceaux, dès la
+première phrase ; il peut parler à l'ouverture (message non lu du canal) et
+rejouer une réponse dans une fenêtre animée. La dictée reste celle du
+navigateur ou du système. **Non démarré : un choix de voix par l'utilisateur,
+une voix d'homme (les voix françaises de l'API hébergée sont toutes
+féminines), la voix du serveur sur téléphone, un plafond de coût.** Rien n'a
+été entendu dans l'app par l'équipe de développement : seules les voix du banc
+d'écoute l'ont été.
+
+Mise à jour précédente : **1er octobre 2026 (barre latérale sans sélecteur
 d'espace)** — interface seulement. Les fichiers de la barre compilent ; le
 typecheck complet de l'app échoue encore sur `date-time-field` (module
 `datetimepicker` absent), déjà hors de ce changement. **Non joué dans un
@@ -2288,7 +2308,7 @@ déploiement Vercel : périmètre fonctionnel inchangé, démarrage ramené de 2
 | A.9  | Multi-plateforme                                      |   🟡   | Web / iOS / Android depuis un codebase, fil de conversation en flux compris. Desktop (Tauri) en Phase C                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | A.10 | Bornage du mode assistant                             |   ✅   | Canal unique, jeu d'outils propre au canal, bascule hors périmètre proposée puis validée par l'utilisateur (et retirée du contexte une fois faite), et périmètre `assistant_scope` appliqué côté serveur. Interrupteurs des cinq capacités dans la page Réglages. Le canal reçoit l'agenda des 7 jours et les dossiers existants — il peut enfin répondre sur le premier de ses trois sujets ; délivrance des rappels → #26                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | A.11 | Rendez-vous récurrents + alerte                       |   🔵   | `domain/calendar` et les quatre vues écrits : `rrule` et `reminder_minutes_before` se saisissent et se stockent. Restent l'expansion des occurrences et la délivrance des rappels                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
-| A.12 | Interaction vocale bout en bout                       |   🟡   | Lecture à voix haute des réponses et dictée d'un message, toutes deux sur `expo-speech` / `expo-speech-recognition` (natif). Reste l'arbitrage du service avec Antonin — choix provisoire pour ne pas bloquer le sprint.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| A.12 | Interaction vocale bout en bout                       |   🟡   | Réponses lues à voix haute avec une voix du serveur (Mistral Voxtral « Marie », web et français, par morceaux dès la première phrase, voix du système en filet et sur mobile), parole à l'ouverture, fenêtre animée « Assistant vocal » ; dictée d'un message sur `expo-speech-recognition` (natif). Reste : choix du service de dictée (Antonin), voix d'homme, voix serveur sur téléphone, plafond de coût, réconcilier la règle « pas d'écran vocal séparé » avec la fenêtre animée. |
 | A.13 | Onboarding conversationnel                            |   🟡   | Voir §6.3 — fait en texte et en vocal, le même `Composer` que le reste de la conversation                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 
 ---
