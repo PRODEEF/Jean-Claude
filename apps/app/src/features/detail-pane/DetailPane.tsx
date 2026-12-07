@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { PanResponder, Platform, ScrollView, View, useWindowDimensions } from "react-native";
 import { Check, Link2, Maximize2, Minimize2, X } from "lucide-react-native";
-import type { Task, TaskList, TaskListWithTasks } from "@jc/domain";
+import { paneMaxWidth, type Task, type TaskList, type TaskListWithTasks } from "@jc/domain";
 import {
   atOccurrence,
   datedLists,
@@ -31,11 +31,6 @@ import { TodoPaneBody } from "./TodoPaneBody";
 
 /** En deçà, l'en-tête d'une liste se tronque. */
 const PANE_MIN_WIDTH = 360;
-/**
- * Marge laissée à gauche quand le volet est tiré au plus large : plus de plafond fixe
- * (Yann, 30 novembre), le volet recouvre presque toute la fenêtre.
- */
-const PANE_EDGE_MARGIN = 48;
 /**
  * Largeur que le centre garde quand le volet le pousse. Plus étroit, le volet passe
  * par-dessus : la conversation était cachée sous le volet alors qu'un grand blanc
@@ -93,8 +88,9 @@ export function DetailPane({ regionWidth }: { regionWidth: number }) {
   }, [content]);
   if (!content) return null;
 
-  // Recouvrant le centre, le volet peut être tiré presque jusqu'au bord gauche de la fenêtre.
-  const maxWidth = Math.max(PANE_MIN_WIDTH, windowWidth - PANE_EDGE_MARGIN);
+  // Tiré à la main, le volet ne dépasse pas la moitié de la place disponible (Yann, 7 décembre).
+  // Avant la première mesure de la zone, la fenêtre sert de repère.
+  const maxWidth = paneMaxWidth(regionWidth > 0 ? regionWidth : windowWidth, PANE_MIN_WIDTH);
   const paneWidth = Math.min(maxWidth, Math.max(PANE_MIN_WIDTH, width));
   // Tant que le centre garde une largeur lisible, le volet le pousse ; au-delà, il le recouvre.
   const pushes = regionWidth === 0 || paneWidth <= regionWidth - CENTER_MIN_WIDTH;
