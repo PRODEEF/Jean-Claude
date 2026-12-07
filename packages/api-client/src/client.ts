@@ -31,7 +31,9 @@ import {
   type MailMessage,
   type MailMessageSummary,
   type MoveMail,
+  type MoveMails,
   type MovedMail,
+  type MovedMails,
   type SendMailInput,
   type Folder,
   type FolderTreeNode,
@@ -242,6 +244,14 @@ export class JeanClaudeClient {
     /** Déplace un mail : corbeille, archives ou dossier au choix. Jamais d'effacement définitif. */
     move: (accountId: string, uid: number, destination: MoveMail, folder?: string) =>
       this.http.request<MovedMail>(`/mail/accounts/${accountId}/messages/${uid}/move`, {
+        method: "POST",
+        query: { folder },
+        body: destination,
+      }),
+
+    /** Déplace plusieurs mails d'un même dossier sur une seule connexion à la boîte. */
+    moveMany: (accountId: string, destination: MoveMails, folder?: string) =>
+      this.http.request<MovedMails>(`/mail/accounts/${accountId}/messages/move`, {
         method: "POST",
         query: { folder },
         body: destination,

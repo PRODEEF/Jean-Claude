@@ -6,6 +6,7 @@ import type {
   MailMessage,
   MailMessageSummary,
   MovedMail,
+  MovedMails,
   SendMail,
 } from "@jc/domain";
 import {
@@ -269,6 +270,39 @@ export class MailService {
     }
     if (outcome === "already-there") {
       throw httpError(400, "Ce mail est déjà dans ce dossier.");
+    }
+    return outcome;
+  }
+
+  /**
+   * Déplace plusieurs mails d'un même dossier sur une seule connexion (même
+   * règles que `move`) : supprimer dix mails ne rouvre plus dix fois la boîte.
+   */
+  async moveMany(
+    userId: string,
+    accountId: string,
+    folder: string,
+    uids: number[],
+    destination: MailboxDestination,
+    accessToken: string,
+  ): Promise<MovedMails> {
+    const credentials = this.credentialsOf(await this.accountOf(userId, accountId, accessToken));
+    let outcome;
+    try {
+      outcome = await this.mailbox.moveMany(credentials, folder, uids, destination);
+    } catch (error) {
+      throw this.unreachable(error);
+    }
+    if (outcome === "no-destination") {
+      throw httpError(
+        400,
+        destination === "trash"
+          ? "Cette boîte n'a pas de corbeille."
+          : "Cette boîte n'a pas de dossier d'archives.",
+      );
+    }
+    if (outcome === "already-there") {
+      throw httpError(400, "Ces mails sont déjà dans ce dossier.");
     }
     return outcome;
   }
