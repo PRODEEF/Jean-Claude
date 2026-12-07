@@ -1,7 +1,14 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { Platform } from "react-native";
 import * as Speech from "expo-speech";
-import { splitForSpeech, type Language } from "@jc/domain";
+import {
+  SPEECH_FIRST_MIN_CHARS,
+  SPEECH_NEXT_MIN_CHARS,
+  SPEECH_TOTAL_MAX_CHARS,
+  speakablePrefixLength,
+  splitForSpeech,
+  type Language,
+} from "@jc/domain";
 import { api } from "@/shared/lib/api";
 import { markdownToSpeech } from "@/shared/lib/markdown";
 import { useProfile } from "@/shared/hooks/use-profile";
@@ -46,52 +53,86 @@ function stopSpeech(): void {
 /** La voix du serveur ne sert que sur le web : le mobile n'a pas encore de lecteur audio embarqué. */
 const SERVER_VOICE_AVAILABLE = Platform.OS === "web" && typeof Audio !== "undefined";
 
-/**
- * Lit un texte morceau par morceau avec la voix du serveur : le premier part sans attendre la
- * synthèse du reste, et le suivant est demandé pendant qu'on écoute le précédent.
- *
- * Rend `false` si le tout premier morceau n'a pas pu être obtenu — l'appelant retombe alors sur la
- * voix du système plutôt que de rester muet. Un échec plus tard arrête la lecture sans bruit.
- */
-async function playWithServerVoice(text: string, onEnd: () => void): Promise<boolean> {
-  const chunks = splitForSpeech(text);
-  if (chunks.length === 0) return false;
+/** Lecteur de la voix du serveur : on lui donne du texte au fil de l'eau, il le dit dans l'ordre. */
+type ServerPlayer = {
+  /** Ajoute du texte à dire ; la synthèse part tout de suite, la lecture suit l'ordre d'arrivée. */
+  push: (text: string) => void;
+  /** Plus rien à ajouter : la fin de la lecture déclenchera `onEnd`. */
+  close: () => void;
+  cancel: () => void;
+};
 
+/**
+ * Crée un lecteur qui dit le texte morceau par morceau (`splitForSpeech`) : le premier part sans
+ * attendre la synthèse du reste, et les suivants sont demandés pendant qu'on écoute les précédents.
+ *
+ * `onUnavailable` est appelé si le tout premier morceau n'a pas pu être obtenu — l'appelant retombe
+ * alors sur la voix du système plutôt que de rester muet. Un échec plus tard arrête la lecture sans
+ * bruit.
+ */
+function createServerPlayer(callbacks: {
+  onEnd: () => void;
+  onUnavailable: () => void;
+}): ServerPlayer {
   const controller = new AbortController();
+  const queue: Promise<string>[] = [];
   let current: HTMLAudioElement | null = null;
+  let closed = false;
   let cancelled = false;
-  const playback = {
+  let total = 0;
+  let wake: (() => void) | null = null;
+
+  const player: ServerPlayer = {
+    push: (text) => {
+      if (cancelled || closed) return;
+      for (const chunk of splitForSpeech(text)) {
+        // Borne de coût : le reste de la réponse n'est pas lu.
+        if (total + chunk.length > SPEECH_TOTAL_MAX_CHARS) break;
+        total += chunk.length;
+        const url = api.speech.synthesize(chunk, controller.signal).then(URL.createObjectURL);
+        // Un échec est lu par la boucle de lecture, à son tour : pas de rejet non traité avant.
+        url.catch(() => undefined);
+        queue.push(url);
+      }
+      wake?.();
+    },
+    close: () => {
+      closed = true;
+      wake?.();
+    },
     cancel: () => {
       cancelled = true;
       controller.abort();
       current?.pause();
+      wake?.();
     },
   };
 
-  const fetchChunk = (index: number): Promise<string> =>
-    api.speech
-      .synthesize(chunks[index] ?? "", controller.signal)
-      .then((blob) => URL.createObjectURL(blob));
-
-  let next: Promise<string>;
-  try {
-    next = fetchChunk(0);
-    await next;
-  } catch (error) {
-    if (!cancelled) warnSpeechFailure("Voix du serveur indisponible", error);
-    return false;
-  }
-  if (cancelled) return true;
-  serverPlayback = playback;
-
   void (async () => {
+    let unavailable = false;
     try {
-      for (let index = 0; index < chunks.length && !cancelled; index += 1) {
-        const url = await next;
-        // Le suivant se prépare pendant la lecture de celui-ci.
-        if (index + 1 < chunks.length) next = fetchChunk(index + 1);
-        // Un échec du morceau suivant ne doit pas rester une promesse rejetée non lue.
-        next.catch(() => undefined);
+      for (let index = 0; !cancelled;) {
+        const pending = queue[index];
+        if (pending === undefined) {
+          if (closed) break;
+          await new Promise<void>((resolve) => {
+            wake = resolve;
+          });
+          wake = null;
+          continue;
+        }
+        let url: string;
+        try {
+          url = await pending;
+        } catch (error) {
+          if (index === 0 && !cancelled) {
+            warnSpeechFailure("Voix du serveur indisponible", error);
+            unavailable = true;
+          }
+          throw error;
+        }
+        index += 1;
+        if (cancelled) break;
         await new Promise<void>((resolve, reject) => {
           const audio = new Audio(url);
           current = audio;
@@ -102,15 +143,35 @@ async function playWithServerVoice(text: string, onEnd: () => void): Promise<boo
         }).finally(() => URL.revokeObjectURL(url));
       }
     } catch (error) {
-      if (!cancelled) warnSpeechFailure("Lecture de la voix du serveur interrompue", error);
+      if (!cancelled && !unavailable) {
+        warnSpeechFailure("Lecture de la voix du serveur interrompue", error);
+      }
     } finally {
-      if (serverPlayback === playback) serverPlayback = null;
-      if (!cancelled) onEnd();
+      if (serverPlayback === player) serverPlayback = null;
+      if (!cancelled) {
+        if (unavailable) callbacks.onUnavailable();
+        else callbacks.onEnd();
+      }
     }
   })();
 
-  return true;
+  serverPlayback = player;
+  return player;
 }
+
+/**
+ * Lecture d'une réponse qui arrive encore (§12.3) : la voix démarre dès la première phrase finie,
+ * sans attendre la fin du texte.
+ */
+export type LiveSpeech = {
+  /** Le texte reçu jusqu'ici, en entier (pas seulement ce qui vient d'arriver). */
+  feed: (textSoFar: string) => void;
+  /**
+   * La réponse est complète : lit le reste. `messageId` est celui du message enregistré, `null`
+   * quand le tour s'est arrêté sans (ce qui est arrivé est lu, puis la voix se ferme).
+   */
+  end: (messageId: string | null, content: string) => void;
+};
 
 /** Code de langue du système de synthèse pour chaque langue de l'assistant. */
 const SPEECH_LOCALES: Record<Language, string> = {
@@ -177,15 +238,39 @@ export function useSpeech() {
   // moment de l'appel à `speak` — l'état React, lui, y serait périmé.
   const speakingIdRef = useRef<string | null>(null);
 
-  useEffect(() => {
-    // Le fil peut être démonté en cours de lecture (changement de
-    // conversation, navigation) : la voix continuerait sinon seule.
-    return () => {
-      stopSpeech();
-    };
+  // Pas d'arrêt au démontage : on quitte le fil pour lire ses mails, et Jean-Claude doit finir sa
+  // phrase (Yann, 7 décembre : « si je vais voir mes mails je souhaite continuer à entendre »). Une
+  // autre lecture, ou le bouton du message, coupe celle-ci.
+  const language = useProfile().data?.preferences.language ?? "fr";
+
+  /** Fin d'une lecture : ne touche à l'état que si c'est encore celle-là qui parle. */
+  const finish = useCallback((finishedId: string) => {
+    if (speakingIdRef.current !== finishedId) return;
+    speakingIdRef.current = null;
+    setSpeakingId(null);
   }, []);
 
-  const language = useProfile().data?.preferences.language ?? "fr";
+  /** Voix du système : le filet de la voix du serveur, et la voix du mobile. */
+  const speakSystem = useCallback(
+    (messageId: string, text: string) => {
+      void bestVoice(language).then((voice) => {
+        // Un stop ou un autre message a pu passer devant pendant la résolution.
+        if (speakingIdRef.current !== messageId) return;
+        Speech.speak(text, {
+          language: SPEECH_LOCALES[language],
+          voice: voice ?? undefined,
+          onDone: () => finish(messageId),
+          onStopped: () => finish(messageId),
+          onError: (error) => {
+            warnSpeechFailure("Lecture impossible", error);
+            finish(messageId);
+          },
+        });
+      });
+    },
+    [language, finish],
+  );
+
   const toggle = useCallback(
     (messageId: string, content: string) => {
       if (speakingIdRef.current === messageId) {
@@ -201,45 +286,85 @@ export function useSpeech() {
       // Interrompt la lecture en cours plutôt que de mettre celle-ci en file :
       // son callback `onStopped` arrive après coup, une fois l'id courant déjà
       // celui de la nouvelle lecture — `finish` l'ignore pour cette raison.
-      const finish = (finishedId: string) => {
-        if (speakingIdRef.current !== finishedId) return;
-        speakingIdRef.current = null;
-        setSpeakingId(null);
-      };
-
       stopSpeech();
       speakingIdRef.current = messageId;
       setSpeakingId(messageId);
 
       const text = markdownToSpeech(content);
-      const speakWithSystemVoice = () =>
-        bestVoice(language).then((voice) => {
-          // Un stop ou un autre message a pu passer devant pendant la résolution.
-          if (speakingIdRef.current !== messageId) return;
-          Speech.speak(text, {
-            language: SPEECH_LOCALES[language],
-            voice: voice ?? undefined,
-            onDone: () => finish(messageId),
-            onStopped: () => finish(messageId),
-            onError: (error) => {
-              warnSpeechFailure("Lecture impossible", error);
-              finish(messageId);
-            },
-          });
-        });
 
       // La voix du serveur est la voix de Jean-Claude (choix de Yann, 7 décembre) ; celle du
       // système reste le filet quand le serveur ne répond pas, et la voix du mobile.
       if (!SERVER_VOICE_AVAILABLE || language !== "fr") {
-        void speakWithSystemVoice();
+        speakSystem(messageId, text);
         return;
       }
-      void playWithServerVoice(text, () => finish(messageId)).then((played) => {
-        if (!played && speakingIdRef.current === messageId) void speakWithSystemVoice();
+      const player = createServerPlayer({
+        onEnd: () => finish(messageId),
+        onUnavailable: () => speakSystem(messageId, text),
       });
+      player.push(text);
+      player.close();
     },
-    [language],
+    [language, finish, speakSystem],
   );
 
-  return { speakingId, toggle };
+  /**
+   * Lit une réponse pendant qu'elle s'écrit : la voix démarre à la première phrase finie plutôt qu'à
+   * la fin du texte (Yann, 7 décembre : « trop long à avoir une voix »). `null` quand la voix du
+   * serveur n'est pas disponible (mobile, autre langue) : l'appelant lit alors à la fin, avec
+   * `toggle`.
+   */
+  const startLive = useCallback((): LiveSpeech | null => {
+    if (!SERVER_VOICE_AVAILABLE || language !== "fr") return null;
+
+    stopSpeech();
+    const LIVE_ID = "live";
+    let label = LIVE_ID;
+    speakingIdRef.current = label;
+    setSpeakingId(label);
+
+    let spoken = 0;
+    let lastText = "";
+    let ended: string | null = null;
+    let unavailable = false;
+    const player = createServerPlayer({
+      onEnd: () => finish(label),
+      onUnavailable: () => {
+        unavailable = true;
+        // La fin n'est pas encore arrivée : `end` lira tout avec la voix du système.
+        if (ended !== null) speakSystem(label, markdownToSpeech(ended));
+      },
+    });
+
+    return {
+      feed: (text) => {
+        lastText = text;
+        const min = spoken === 0 ? SPEECH_FIRST_MIN_CHARS : SPEECH_NEXT_MIN_CHARS;
+        const end = speakablePrefixLength(text, spoken, min);
+        if (end <= spoken) return;
+        player.push(markdownToSpeech(text.slice(spoken, end)));
+        spoken = end;
+      },
+      end: (messageId, content) => {
+        // Le bouton du message prend le relais de l'étiquette provisoire : on peut le couper.
+        if (messageId !== null && speakingIdRef.current === label) {
+          label = messageId;
+          speakingIdRef.current = messageId;
+          setSpeakingId(messageId);
+        }
+        ended = content;
+        if (unavailable) {
+          speakSystem(label, markdownToSpeech(content));
+          return;
+        }
+        // Le texte vu à l'écran fait foi pour ne pas relire ni sauter une phrase ; le texte
+        // enregistré ne sert que s'il n'est rien arrivé en flux.
+        const source = lastText.length >= spoken && lastText.length > 0 ? lastText : content;
+        player.push(markdownToSpeech(source.slice(spoken)));
+        player.close();
+      },
+    };
+  }, [language, finish, speakSystem]);
+
+  return { speakingId, toggle, startLive };
 }

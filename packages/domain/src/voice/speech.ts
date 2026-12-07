@@ -78,3 +78,32 @@ function cutLongSentence(sentence: string, max: number): string[] {
   if (rest.length > 0) pieces.push(rest);
   return pieces;
 }
+
+/** Premier morceau d'une réponse lue en direct : court, pour que la voix démarre vite. */
+export const SPEECH_FIRST_MIN_CHARS = 40;
+
+/** Morceaux suivants : plus longs, pour éviter une voix hachée et des appels trop nombreux. */
+export const SPEECH_NEXT_MIN_CHARS = 150;
+
+/**
+ * Jusqu'où lire d'une réponse qui arrive encore (demande de Yann, 7 décembre : « la voix se lance
+ * seulement à la fin du texte, c'est trop long »).
+ *
+ * Rend la position, dans `text`, de la dernière fin de phrase atteinte, à condition qu'elle laisse
+ * au moins `min` caractères à lire depuis `spoken` — sinon `spoken`, c'est-à-dire « pas encore ».
+ * Une fin de phrase est un `. ! ? …` suivi d'un blanc, ou un saut de ligne : « 3.5 » ou « Dr.Dupont »
+ * ne coupent pas. Le dernier signe d'un texte qui arrive encore n'est pas suivi d'un blanc, il
+ * n'est donc pas pris : la phrase peut encore continuer (« 3. » avant « 5 »).
+ */
+export function speakablePrefixLength(text: string, spoken: number, min: number): number {
+  let end = spoken;
+  for (let index = spoken; index < text.length - 1; index += 1) {
+    const char = text[index];
+    const next = text[index + 1];
+    const sentenceEnd =
+      char !== undefined && ".!?…".includes(char) && next !== undefined && /\s/.test(next);
+    const lineEnd = char === "\n";
+    if ((sentenceEnd || lineEnd) && index + 1 - spoken >= min) end = index + 1;
+  }
+  return end;
+}
