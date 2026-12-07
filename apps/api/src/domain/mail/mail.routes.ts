@@ -8,6 +8,7 @@ import {
   mailListQuerySchema,
   mailPreviewsQuerySchema,
   moveMailSchema,
+  moveMailsSchema,
   sendMailSchema,
   setMailFlagSchema,
   setMailSeenSchema,
@@ -156,6 +157,28 @@ export const mailRoutes = new Hono<AuthEnv>()
         // Le fichier se télécharge, il ne s'ouvre jamais dans la page de l'application.
         "X-Content-Type-Options": "nosniff",
       });
+    },
+  )
+
+  .post(
+    "/accounts/:accountId/messages/move",
+    validate("param", accountParamSchema),
+    validate("query", mailFolderQuerySchema),
+    validate("json", moveMailsSchema),
+    async (c) => {
+      const user = c.get("user");
+      const { accountId } = c.req.valid("param");
+      const { folder } = c.req.valid("query");
+      const move = c.req.valid("json");
+      const moved = await service.moveMany(
+        user.id,
+        accountId,
+        folder,
+        move.uids,
+        move.to === "folder" ? { folder: move.folder } : move.to,
+        user.accessToken,
+      );
+      return c.json(moved);
     },
   )
 

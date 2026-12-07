@@ -273,8 +273,8 @@ export function FolderToggleIcon({ open }: { open: boolean }) {
   );
 }
 
-/** Diamètre d'une pastille : le tiers de l'ancienne (18 pt), demande de Yann du 4 décembre. */
-const STATUS_DOT_SIZE = 6;
+/** Diamètre d'une pastille : 6 pt le 4 décembre (le tiers de l'ancienne), agrandi de moitié le 7 décembre à la demande de Yann pour mieux la voir. */
+const STATUS_DOT_SIZE = 9;
 
 const TONE_LABELS: Record<StatusTone, string> = {
   action: "À vous de répondre",
@@ -299,7 +299,7 @@ export function StatusDot({ tone }: { tone: StatusTone | null }) {
         width: STATUS_DOT_SIZE,
         height: STATUS_DOT_SIZE,
         borderRadius: STATUS_DOT_SIZE / 2,
-        marginHorizontal: 4,
+        marginHorizontal: 3,
         backgroundColor: STATUS_COLORS[scheme][tone],
       }}
     />

@@ -15,6 +15,7 @@ import {
   type MailFolder,
   type MailMessageSummary,
   type MoveMail,
+  type MoveMails,
   type MovedMail,
   type SendMailInput,
 } from "@jc/domain";
@@ -278,11 +279,22 @@ export type MailTarget = { accountId: string; folder: string; uid: number };
 /** Un mail jeté, et ce qu'il faut pour le remettre à sa place. */
 export type TrashedMail = { target: MailTarget; moved: MovedMail };
 
+/** Les mails d'un même dossier d'une même boîte : une seule connexion à la boîte pour tout le groupe. */
+function groupByFolder(targets: MailTarget[]): MailTarget[][] {
+  const groups = new Map<string, MailTarget[]>();
+  for (const target of targets) {
+    const key = `${target.accountId}\u0000${target.folder}`;
+    groups.set(key, [...(groups.get(key) ?? []), target]);
+  }
+  return [...groups.values()];
+}
+
 /**
  * Met plusieurs mails à la corbeille d'un geste (Yann, 30 novembre). Ils
- * quittent la liste tout de suite ; les boîtes sont appelées l'une après
- * l'autre, une connexion à la fois, pour ne pas dépasser ce que tolère un
- * fournisseur. Rend ce qui a été jeté, pour « Annuler ».
+ * quittent la liste tout de suite ; les mails d'un même dossier partent
+ * ensemble sur une seule connexion, les dossiers l'un après l'autre pour ne
+ * pas dépasser ce que tolère un fournisseur. Rend ce qui a été jeté, pour
+ * « Annuler ».
  */
 export function useTrashMails() {
   const queryClient = useQueryClient();
@@ -290,14 +302,18 @@ export function useTrashMails() {
   return useMutation({
     mutationFn: async (targets: MailTarget[]): Promise<TrashedMail[]> => {
       const trashed: TrashedMail[] = [];
-      for (const target of targets) {
-        const moved = await api.mail.move(
-          target.accountId,
-          target.uid,
-          { to: "trash" },
-          target.folder,
+      for (const group of groupByFolder(targets)) {
+        const first = group[0];
+        if (!first) continue;
+        const result = await api.mail.moveMany(
+          first.accountId,
+          { to: "trash", uids: group.map((target) => target.uid) },
+          first.folder,
         );
-        trashed.push({ target, moved });
+        for (const target of group) {
+          const newUid = result.moved.find((entry) => entry.uid === target.uid)?.newUid ?? null;
+          trashed.push({ target, moved: { folder: result.folder, uid: newUid } });
+        }
       }
       return trashed;
     },
@@ -310,16 +326,22 @@ export function useTrashMails() {
 
 /**
  * Range plusieurs mails dans un dossier d'un geste (glisser-déposer). Ils quittent la liste tout de
- * suite ; les appels partent l'un après l'autre, comme pour la corbeille, pour ne pas dépasser ce
- * que tolère un fournisseur.
+ * suite ; les mails d'un même dossier partent ensemble, comme pour la corbeille.
  */
 export function useMoveMails() {
   const queryClient = useQueryClient();
 
   return useMutation({
     mutationFn: async (input: { targets: MailTarget[]; destination: MoveMail }) => {
-      for (const target of input.targets) {
-        await api.mail.move(target.accountId, target.uid, input.destination, target.folder);
+      for (const group of groupByFolder(input.targets)) {
+        const first = group[0];
+        if (!first) continue;
+        const uids = group.map((target) => target.uid);
+        const destination: MoveMails =
+          input.destination.to === "folder"
+            ? { to: "folder", folder: input.destination.folder, uids }
+            : { to: input.destination.to, uids };
+        await api.mail.moveMany(first.accountId, destination, first.folder);
       }
     },
     onMutate: (input) => {
@@ -329,20 +351,28 @@ export function useMoveMails() {
   });
 }
 
-/** « Annuler » : remet les mails jetés dans leur dossier d'origine. */
+/** « Annuler » : remet les mails jetés dans leur dossier d'origine, un lot par dossier d'origine. */
 export function useRestoreMails() {
   const queryClient = useQueryClient();
 
   return useMutation({
     mutationFn: async (trashed: TrashedMail[]) => {
-      for (const { target, moved } of trashed) {
-        // Sans le nouveau numéro, le mail ne se retrouve pas : il reste à la corbeille.
-        if (moved.uid === null) continue;
-        await api.mail.move(
-          target.accountId,
-          moved.uid,
-          { to: "folder", folder: target.folder },
-          moved.folder,
+      // Sans le nouveau numéro, le mail ne se retrouve pas : il reste à la corbeille.
+      const found = trashed.filter(
+        (entry): entry is TrashedMail & { moved: { uid: number } } => entry.moved.uid !== null,
+      );
+      const groups = new Map<string, typeof found>();
+      for (const entry of found) {
+        const key = `${entry.target.accountId}\u0000${entry.moved.folder}\u0000${entry.target.folder}`;
+        groups.set(key, [...(groups.get(key) ?? []), entry]);
+      }
+      for (const group of groups.values()) {
+        const first = group[0];
+        if (!first) continue;
+        await api.mail.moveMany(
+          first.target.accountId,
+          { to: "folder", folder: first.target.folder, uids: group.map((entry) => entry.moved.uid) },
+          first.moved.folder,
         );
       }
     },

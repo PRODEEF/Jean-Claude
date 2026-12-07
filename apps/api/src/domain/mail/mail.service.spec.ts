@@ -55,6 +55,13 @@ function makeMailbox(overrides: Partial<IMailbox> = {}): IMailbox {
     setSeen: jest.fn().mockResolvedValue(undefined),
     getAttachment: jest.fn().mockResolvedValue(null),
     move: jest.fn().mockResolvedValue({ folder: "Trash", uid: 41 }),
+    moveMany: jest.fn().mockResolvedValue({
+      folder: "Trash",
+      moved: [
+        { uid: 7, newUid: 41 },
+        { uid: 8, newUid: 42 },
+      ],
+    }),
     setFlagged: jest.fn().mockResolvedValue(undefined),
     send: jest.fn().mockResolvedValue(undefined),
     ...overrides,
@@ -408,6 +415,67 @@ describe("MailService", () => {
 
       await expect(
         service.getAttachment("u1", "inconnue", "INBOX", 7, 0, "token"),
+      ).rejects.toMatchObject({ status: 404 });
+    });
+  });
+
+  describe("moveMany", () => {
+    it("envoie tout un lot à la corbeille en un seul appel à la boîte", async () => {
+      const mailbox = makeMailbox();
+      const service = new MailService(makeRepository(), mailbox, KEY);
+      const account = await service.connect("u1", OVH, "token");
+
+      const moved = await service.moveMany("u1", account.id, "INBOX", [7, 8], "trash", "token");
+
+      expect(mailbox.moveMany).toHaveBeenCalledTimes(1);
+      expect(mailbox.moveMany).toHaveBeenCalledWith(
+        expect.objectContaining({ address: "yann@exemple.fr" }),
+        "INBOX",
+        [7, 8],
+        "trash",
+      );
+      // Chaque mail garde son nouveau numéro : « Annuler » en a besoin.
+      expect(moved.moved).toEqual([
+        { uid: 7, newUid: 41 },
+        { uid: 8, newUid: 42 },
+      ]);
+    });
+
+    it("dit qu'une boîte sans corbeille ne peut pas recevoir le lot", async () => {
+      const mailbox = makeMailbox({ moveMany: jest.fn().mockResolvedValue("no-destination") });
+      const service = new MailService(makeRepository(), mailbox, KEY);
+      const account = await service.connect("u1", OVH, "token");
+
+      await expect(
+        service.moveMany("u1", account.id, "INBOX", [7, 8], "trash", "token"),
+      ).rejects.toMatchObject({ status: 400, message: "Cette boîte n'a pas de corbeille." });
+    });
+
+    it("refuse des mails déjà dans le dossier visé", async () => {
+      const mailbox = makeMailbox({ moveMany: jest.fn().mockResolvedValue("already-there") });
+      const service = new MailService(makeRepository(), mailbox, KEY);
+      const account = await service.connect("u1", OVH, "token");
+
+      await expect(
+        service.moveMany("u1", account.id, "Trash", [7], "trash", "token"),
+      ).rejects.toMatchObject({ status: 400 });
+    });
+
+    it("rend une panne technique en erreur de passerelle sans message brut", async () => {
+      const mailbox = makeMailbox({ moveMany: jest.fn().mockRejectedValue(new Error("ETIMEDOUT")) });
+      const service = new MailService(makeRepository(), mailbox, KEY);
+      const account = await service.connect("u1", OVH, "token");
+
+      await expect(
+        service.moveMany("u1", account.id, "INBOX", [7], "trash", "token"),
+      ).rejects.toMatchObject({ status: 502 });
+    });
+
+    it("ignore une boîte inconnue", async () => {
+      const service = new MailService(makeRepository(), makeMailbox(), KEY);
+
+      await expect(
+        service.moveMany("u1", "inconnue", "INBOX", [7], "trash", "token"),
       ).rejects.toMatchObject({ status: 404 });
     });
   });
