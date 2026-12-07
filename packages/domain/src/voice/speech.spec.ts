@@ -1,4 +1,9 @@
-import { SPEECH_CHUNK_MAX_CHARS, speechRequestSchema, splitForSpeech } from "./speech";
+import {
+  SPEECH_CHUNK_MAX_CHARS,
+  speakablePrefixLength,
+  speechRequestSchema,
+  splitForSpeech,
+} from "./speech";
 
 describe("splitForSpeech", () => {
   it("ne rend rien pour un texte vide ou fait d'espaces", () => {
@@ -55,5 +60,52 @@ describe("speechRequestSchema", () => {
 
   it("accepte un morceau à la limite", () => {
     expect(speechRequestSchema.safeParse({ text: "a".repeat(500) }).success).toBe(true);
+  });
+});
+
+describe("speakablePrefixLength", () => {
+  it("n'a rien à lire tant qu'aucune phrase n'est finie", () => {
+    expect(speakablePrefixLength("Bonjour Camille, voici ta journée", 0, 10)).toBe(0);
+  });
+
+  it("lit la première phrase dès qu'elle est finie et suivie d'un blanc", () => {
+    const text = "Bonjour Camille, voici ta journée. Tu as";
+    expect(speakablePrefixLength(text, 0, 10)).toBe("Bonjour Camille, voici ta journée.".length);
+  });
+
+  it("ne prend pas un point final qui n'est pas encore suivi de rien : la phrase peut continuer", () => {
+    expect(speakablePrefixLength("Bonjour Camille, voici ta journée.", 0, 10)).toBe(0);
+  });
+
+  it("ne coupe pas un nombre décimal ni une abréviation collée", () => {
+    expect(
+      speakablePrefixLength("Il fait 3.5 degrés ce matin et c'est le Dr.Dupont qui", 0, 10),
+    ).toBe(0);
+  });
+
+  it("coupe à un saut de ligne, comme entre deux éléments d'une liste", () => {
+    expect(speakablePrefixLength("- acheter du pain\n- appeler Martin", 0, 10)).toBe(
+      "- acheter du pain\n".length,
+    );
+  });
+
+  it("attend d'avoir assez à lire avant de rendre un court morceau", () => {
+    expect(speakablePrefixLength("Oui. Bien sûr. Je m'en occupe.  ", 0, 40)).toBe(0);
+  });
+
+  it("prend la dernière fin de phrase atteinte, pas la première", () => {
+    const text = "Une phrase assez longue pour passer. Une autre phrase assez longue. Et la fin";
+    expect(speakablePrefixLength(text, 0, 20)).toBe(
+      "Une phrase assez longue pour passer. Une autre phrase assez longue.".length,
+    );
+  });
+
+  it("compte la longueur depuis ce qui a déjà été lu", () => {
+    const text = "Première phrase terminée. Seconde phrase longue assez. Reste";
+    const spoken = "Première phrase terminée.".length;
+    expect(speakablePrefixLength(text, spoken, 20)).toBe(
+      "Première phrase terminée. Seconde phrase longue assez.".length,
+    );
+    expect(speakablePrefixLength(text, spoken, 80)).toBe(spoken);
   });
 });
