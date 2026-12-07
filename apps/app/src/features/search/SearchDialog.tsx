@@ -23,6 +23,8 @@ export type SearchDialogProps = {
   onClose: () => void;
   /** Ouvre la conversation retenue. */
   onSelect: (conversation: Conversation) => void;
+  /** Texte déjà saisi à l'ouverture : la barre du bandeau l'a recueilli avant de passer la main. */
+  initialQuery?: string;
 };
 
 /**
@@ -64,7 +66,7 @@ const DATE_SHORTCUTS: { value: DateShortcut; label: string }[] = [
  * mois dernier » ne peut pas se calculer sur quatre plateformes différentes
  * sans risquer quatre résultats différents.
  */
-export function SearchDialog({ open, onClose, onSelect }: SearchDialogProps) {
+export function SearchDialog({ open, onClose, onSelect, initialQuery = "" }: SearchDialogProps) {
   const { palette } = useTheme();
   const window = useWindowDimensions();
 
@@ -143,8 +145,8 @@ export function SearchDialog({ open, onClose, onSelect }: SearchDialogProps) {
   // elle rouvrirait sur la recherche précédente.
   useEffect(() => {
     if (open) {
-      setQuery("");
-      setKeyword("");
+      setQuery(initialQuery);
+      setKeyword(initialQuery.trim());
       setShortcut(null);
       setDatesOpen(false);
       setFrom("");
@@ -153,6 +155,8 @@ export function SearchDialog({ open, onClose, onSelect }: SearchDialogProps) {
       setIncludeArchived(false);
       setHighlighted(0);
     }
+    // `initialQuery` n'est lue qu'à l'ouverture : la retaper ensuite ne doit pas tout remettre à zéro.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
   if (!open) return null;
