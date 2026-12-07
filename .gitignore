@@ -16,6 +16,9 @@ web-build/
 .env.*
 !.env.example
 
+# Fichiers audio du banc d'écoute des voix
+apps/api/bench-voices/
+
 # Natif
 apps/app/ios/
 apps/app/android/
