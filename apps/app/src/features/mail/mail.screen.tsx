@@ -803,7 +803,11 @@ function ListPane({
               accessibilityLabel={refreshing ? "Actualisation en cours" : "Actualiser les mails"}
               accessibilityState={{ busy: refreshing }}
             >
-              <Icon as={RefreshCw} className={refreshing ? "size-4 animate-spin" : "size-4"} />
+              {/* La rotation est posée sur un conteneur : sur l'icône elle-même, elle la faisait disparaître
+                pendant toute la synchronisation (Yann, 7 décembre, vidéo). */}
+              <View className={refreshing ? "animate-spin" : undefined}>
+                <Icon as={RefreshCw} className="size-4" />
+              </View>
             </Button>
           ) : null}
         </View>
