@@ -593,6 +593,12 @@ export class JeanClaudeClient {
       }),
   };
 
+  /** Voix du serveur : le mp3 d'un morceau de texte (§12.3). */
+  readonly speech = {
+    synthesize: (text: string, signal?: AbortSignal) =>
+      this.http.blob("/speech", { method: "POST", body: { text }, ...(signal ? { signal } : {}) }),
+  };
+
   /**
    * Pièces jointes (images), uploadées indépendamment de tout message.
    *

@@ -1,0 +1,35 @@
+import { httpError } from "../../core/http.js";
+import { logger } from "../../core/logger.js";
+
+const SCOPE = "speech.service";
+
+/**
+ * Voix choisie par Yann le 7 décembre, à l'écoute du banc d'essai (`npm run bench:voices`), « en
+ * attendant mieux » : changer de voix revient à changer cette ligne.
+ */
+export const SPEECH_MODEL = "microsoft/mai-voice-2.1";
+
+/** Ce que le service attend d'un moteur de synthèse : le fournisseur reste hors d'ici (§5.1). */
+export interface SpeechSynthesizer {
+  synthesize(request: { model: string; text: string }): Promise<Uint8Array>;
+}
+
+export class SpeechService {
+  constructor(private readonly synthesizer: SpeechSynthesizer) {}
+
+  /** Le mp3 d'un texte. Le texte est déjà validé par la route (non vide, un seul morceau). */
+  async speak(text: string): Promise<Uint8Array> {
+    try {
+      return await this.synthesizer.synthesize({ model: SPEECH_MODEL, text });
+    } catch (error) {
+      // Le message brut d'un fournisseur peut citer le texte lu, donc une conversation : il ne
+      // franchit pas la frontière. L'app retombe sur la voix du système.
+      logger.warn(
+        SCOPE,
+        "Synthèse vocale en échec",
+        error instanceof Error ? error.message : error,
+      );
+      throw httpError(502, "La voix est indisponible pour le moment.");
+    }
+  }
+}
