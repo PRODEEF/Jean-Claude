@@ -20,6 +20,7 @@ import { useExtractGroupList, useGroups } from "@/features/group/hooks/use-group
 import {
   contextMenuProps,
   RowMenuButton,
+  rowIcon,
   rowLabel,
   selected,
   UnreadBadge,
@@ -442,7 +443,7 @@ function GroupRow({
         }
         className="min-w-0 flex-1 justify-start gap-2 px-2"
       >
-        <Icon as={MessagesSquare} size={14} className="text-muted-foreground" />
+        <Icon as={MessagesSquare} size={14} className={rowIcon(active)} />
         <Text className={rowLabel(active, unread > 0)} numberOfLines={1}>
           {group.title}
         </Text>
@@ -476,7 +477,7 @@ function ListRow({
       accessibilityLabel={`${list.title}, ${remaining} tâche(s) à faire`}
       className={selected("w-full justify-start gap-2 px-2", active)}
     >
-      <Icon as={ListChecks} size={14} className="text-muted-foreground" />
+      <Icon as={ListChecks} size={14} className={rowIcon(active)} />
       <Text className={rowLabel(active)} numberOfLines={1}>
         {list.title}
       </Text>
