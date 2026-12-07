@@ -2,6 +2,7 @@ import { useCallback, useRef, useState } from "react";
 import { Platform } from "react-native";
 import * as Speech from "expo-speech";
 import {
+  forSpeech,
   SPEECH_FIRST_MIN_CHARS,
   SPEECH_NEXT_MIN_CHARS,
   SPEECH_TOTAL_MAX_CHARS,
@@ -173,6 +174,14 @@ export type LiveSpeech = {
   end: (messageId: string | null, content: string) => void;
 };
 
+/**
+ * Le texte d'une réponse tel que la voix doit le recevoir : sans Markdown, sans signes décoratifs
+ * (flèches, émojis, dièses), et « PRO » dit comme un mot (Yann, 7 décembre).
+ */
+function speechText(markdown: string): string {
+  return forSpeech(markdownToSpeech(markdown));
+}
+
 /** Code de langue du système de synthèse pour chaque langue de l'assistant. */
 const SPEECH_LOCALES: Record<Language, string> = {
   fr: "fr-FR",
@@ -290,7 +299,7 @@ export function useSpeech() {
       speakingIdRef.current = messageId;
       setSpeakingId(messageId);
 
-      const text = markdownToSpeech(content);
+      const text = speechText(content);
 
       // La voix du serveur est la voix de Jean-Claude (choix de Yann, 7 décembre) ; celle du
       // système reste le filet quand le serveur ne répond pas, et la voix du mobile.
@@ -332,7 +341,7 @@ export function useSpeech() {
       onUnavailable: () => {
         unavailable = true;
         // La fin n'est pas encore arrivée : `end` lira tout avec la voix du système.
-        if (ended !== null) speakSystem(label, markdownToSpeech(ended));
+        if (ended !== null) speakSystem(label, speechText(ended));
       },
     });
 
@@ -342,7 +351,7 @@ export function useSpeech() {
         const min = spoken === 0 ? SPEECH_FIRST_MIN_CHARS : SPEECH_NEXT_MIN_CHARS;
         const end = speakablePrefixLength(text, spoken, min);
         if (end <= spoken) return;
-        player.push(markdownToSpeech(text.slice(spoken, end)));
+        player.push(speechText(text.slice(spoken, end)));
         spoken = end;
       },
       end: (messageId, content) => {
@@ -354,13 +363,13 @@ export function useSpeech() {
         }
         ended = content;
         if (unavailable) {
-          speakSystem(label, markdownToSpeech(content));
+          speakSystem(label, speechText(content));
           return;
         }
         // Le texte vu à l'écran fait foi pour ne pas relire ni sauter une phrase ; le texte
         // enregistré ne sert que s'il n'est rien arrivé en flux.
         const source = lastText.length >= spoken && lastText.length > 0 ? lastText : content;
-        player.push(markdownToSpeech(source.slice(spoken)));
+        player.push(speechText(source.slice(spoken)));
         player.close();
       },
     };
