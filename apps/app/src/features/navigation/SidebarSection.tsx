@@ -25,17 +25,20 @@ import { Text } from "@/shared/ui/text";
  */
 
 /**
- * Surligne la rangée de la route courante (demande de Yann).
+ * Surligne la rangée de la route courante : toute la ligne en bleu, celui que l'utilisateur a choisi
+ * dans les réglages, texte et pictogramme en blanc (Yann, 7 décembre, thème sombre comme clair).
  *
- * `bg-accent-soft` et non le `bg-accent` de shadcn : celui-ci est le gris du
- * survol, et la conversation ouverte se confondrait avec celle que le curseur
- * ne fait que traverser — la confusion déjà corrigée dans la bannière. La
- * teinte atténuée de l'assistant est celle de la bulle de l'utilisateur :
- * visible dans les deux thèmes, et qui suit la couleur choisie dans les
- * réglages.
+ * `bg-primary` et non le `bg-accent` de shadcn : celui-ci est le gris du survol, et la rangée
+ * ouverte se confondrait avec celle que le curseur ne fait que traverser. Le texte et l'icône
+ * suivent par `rowLabel` et `rowIcon`.
  */
 export function selected(base: string, active: boolean): string {
-  return active ? `${base} bg-accent-soft` : base;
+  return active ? `${base} bg-primary` : base;
+}
+
+/** Couleur du pictogramme d'une rangée : blanc sur le fond bleu de la rangée sélectionnée. */
+export function rowIcon(active: boolean): string {
+  return active ? "text-primary-foreground" : "text-muted-foreground";
 }
 
 /**
@@ -54,7 +57,7 @@ export function rowLabel(active: boolean, unread = false): string {
   let weight = "font-normal";
   if (active) weight = "font-medium";
   if (unread) weight = "font-bold";
-  return `flex-1 text-sm ${weight} text-foreground`;
+  return `flex-1 text-sm ${weight} ${active ? "text-primary-foreground" : "text-foreground"}`;
 }
 
 export type SectionMenuItem = { label: string; onPress: () => void };
