@@ -56,3 +56,4 @@ export * from "./voice/hud";
 export * from "./voice/greeting";
 export * from "./voice/speech";
 export * from "./voice/speech-text";
+export * from "./layout/pane-width";
