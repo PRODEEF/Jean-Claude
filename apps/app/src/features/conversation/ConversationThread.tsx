@@ -31,6 +31,7 @@ import {
   type TurnSpeech,
   useConversationThread,
 } from "./hooks/use-conversation-thread";
+import { VoiceWindow } from "@/features/voice/VoiceWindow";
 import { useSpeech, type LiveSpeech } from "./hooks/use-speech";
 import { useVoiceReplySetting } from "@/shared/lib/voice-reply-setting";
 import { useSuggestions } from "./hooks/use-suggestions";
@@ -248,6 +249,16 @@ export function ConversationThread({
     if (fresh) openPane({ kind: "suggestion", conversationId, suggestionId: fresh.id });
   }, [pending, suggestionsLoaded, paneAvailable, openPane, conversationId]);
   const { speakingId, toggle: toggleSpeech, startLive } = useSpeech();
+  // Réponse rejouée en mode assistant vocal (bouton du message) : fenêtre animée par-dessus le fil.
+  const [voiceReplay, setVoiceReplay] = useState<{ id: string; content: string } | null>(null);
+  const openVoiceAssistant = useCallback(
+    (messageId: string, content: string) => {
+      // Une lecture en cours du même message se coupe : la fenêtre repart du début.
+      if (speakingId === messageId) toggleSpeech(messageId, content);
+      setVoiceReplay({ id: messageId, content });
+    },
+    [speakingId, toggleSpeech],
+  );
   voice.current = { aloud: replyAloud, startLive, read: toggleSpeech };
 
   const failure = messages.error ?? send.error ?? resolve.error ?? switchAside.error;
@@ -408,6 +419,7 @@ export function ConversationThread({
             busy={send.isPending}
             speaking={speakingId === message.id}
             onToggleSpeech={toggleSpeech}
+            onVoiceAssistant={openVoiceAssistant}
           />
 
           {/* Le canal permanent propose, l'utilisateur valide (§12.1, A.10). La
@@ -436,6 +448,7 @@ export function ConversationThread({
       switchAside.isPending,
       speakingId,
       toggleSpeech,
+      openVoiceAssistant,
     ],
   );
 
@@ -665,6 +678,10 @@ export function ConversationThread({
           Jean-Claude comme tout non-humain peut faire des erreurs. Veuillez vérifier les réponses.
         </Text>
       </View>
+
+      {voiceReplay ? (
+        <VoiceWindow message={voiceReplay} startAlone onClose={() => setVoiceReplay(null)} />
+      ) : null}
     </KeyboardAvoidingView>
   );
 }
