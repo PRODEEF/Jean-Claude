@@ -1,4 +1,4 @@
-import { useState, type ReactNode, type RefObject } from "react";
+import { useMemo, useState, type ReactNode, type RefObject } from "react";
 import {
   Pressable,
   ScrollView,
@@ -13,6 +13,7 @@ import { fontSize, fontWeight, MIN_TOUCH_TARGET, spacing } from "@jc/design";
 import { FONT_FAMILY } from "@/shared/lib/fonts";
 import { APP_VERSION } from "@/shared/lib/version";
 import { useBreakpoint } from "@/shared/hooks/use-breakpoint";
+import { useShortcuts } from "@/shared/providers/shortcuts";
 import { useSidebarCollapsed } from "@/shared/providers/sidebar-chrome";
 import { useTheme } from "@/shared/providers/theme-provider";
 import { HeaderSearchBar, type HeaderSearch } from "@/shared/ui/header-search";
@@ -81,8 +82,25 @@ const SEARCH_BAR_MIN_HEADER_WIDTH = 680;
  * commande ni le même retour, et une hauteur laissée au contenu ferait sauter
  * le bandeau d'un écran à l'autre.
  */
-export function ScreenHeader({ title, search, action, onBack }: ScreenHeaderProps) {
+export function ScreenHeader({ title, search: ownSearch, action, onBack }: ScreenHeaderProps) {
   const { palette } = useTheme();
+  const { openSearch } = useShortcuts();
+  // Tous les écrans ont une barre de recherche, sauf « Nouvelle conversation » qui n'a pas de
+  // bandeau (Yann, 7 décembre). Celui qui n'a pas la sienne (mails, calendrier, listes) reçoit la
+  // recherche de conversations : la première lettre tapée ouvre la fenêtre de recherche, qui la
+  // reprend. Le champ du bandeau reste vide, c'est la fenêtre qui porte la saisie.
+  const search = useMemo<HeaderSearch>(
+    () =>
+      ownSearch ?? {
+        value: "",
+        onChange: (text) => {
+          if (text.length > 0) openSearch(text);
+        },
+        placeholder: "Rechercher une conversation",
+        accessibilityLabel: "Rechercher une conversation",
+      },
+    [ownSearch, openSearch],
+  );
   const collapsed = useSidebarCollapsed();
   // Le bandeau se mesure lui-même : le volet de droite lui retire de la place sans que la
   // fenêtre change, et la barre de recherche venait alors recouvrir les boutons
@@ -95,7 +113,7 @@ export function ScreenHeader({ title, search, action, onBack }: ScreenHeaderProp
   // l'ouvre à la place du titre, et la croix la referme.
   const [searchOpen, setSearchOpen] = useState(false);
 
-  if (search && compact && searchOpen) {
+  if (ownSearch && compact && searchOpen) {
     return (
       <View
         onLayout={measure}
@@ -171,7 +189,7 @@ export function ScreenHeader({ title, search, action, onBack }: ScreenHeaderProp
       ) : null}
       {search && compact ? (
         <Pressable
-          onPress={() => setSearchOpen(true)}
+          onPress={() => (ownSearch ? setSearchOpen(true) : openSearch())}
           accessibilityRole="button"
           accessibilityLabel={search.accessibilityLabel}
           hitSlop={8}

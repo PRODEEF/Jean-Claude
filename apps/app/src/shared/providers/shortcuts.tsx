@@ -32,7 +32,7 @@ export type UndoAction = {
 
 type ShortcutsContextValue = {
   /** Ouvre la recherche de l'app (Cmd/Ctrl + K). */
-  openSearch: () => void;
+  openSearch: (initialQuery?: string) => void;
   /** Dépose un geste annulable : « Annuler » et Cmd/Ctrl + Z le défont. */
   recordUndo: (label: string, action: UndoAction) => void;
   /** Un écran déclare sa barre de recherche : Cmd/Ctrl + F l'atteint. Rend de quoi la retirer. */
@@ -64,6 +64,7 @@ export function ShortcutsProvider({
 }) {
   const router = useRouter();
   const [searching, setSearching] = useState(false);
+  const [searchStart, setSearchStart] = useState("");
   const [notice, setNotice] = useState<Notice | null>(null);
 
   const stack = useRef<UndoState<UndoAction>>(emptyUndo());
@@ -167,7 +168,15 @@ export function ShortcutsProvider({
   );
 
   const value = useMemo<ShortcutsContextValue>(
-    () => ({ openSearch: () => setSearching(true), recordUndo, registerSearchField }),
+    () => ({
+      openSearch: (initialQuery) => {
+        // Un bouton passe son événement d'appui à qui le reçoit : seul un texte est une recherche.
+        setSearchStart(typeof initialQuery === "string" ? initialQuery : "");
+        setSearching(true);
+      },
+      recordUndo,
+      registerSearchField,
+    }),
     [recordUndo, registerSearchField],
   );
 
@@ -176,6 +185,7 @@ export function ShortcutsProvider({
       {children}
       <SearchDialog
         open={searching}
+        initialQuery={searchStart}
         onClose={() => setSearching(false)}
         onSelect={(conversation) => {
           setSearching(false);

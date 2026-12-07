@@ -82,6 +82,7 @@ import {
   NewConversationRow,
   RECENT_PAGE_SIZE,
   RowMenuButton,
+  rowIcon,
   rowLabel,
   SectionLabel,
   selected,
@@ -339,10 +340,13 @@ export function AppSidebar({
           <RailButton
             icon={PanelLeft}
             label={railExpanded ? "Masquer la navigation" : "Afficher la navigation"}
-            active={railExpanded}
             onPress={() => (railExpanded ? onCollapse?.() : onExpand?.())}
           />
-          <RailButton icon={Search} label="Rechercher une conversation" onPress={openSearch} />
+          <RailButton
+            icon={Search}
+            label="Rechercher une conversation"
+            onPress={() => openSearch()}
+          />
           <RailButton
             icon={MessageCircle}
             label={`Ouvrir le fil permanent avec ${assistantName}`}
@@ -363,14 +367,7 @@ export function AppSidebar({
           <RailButton
             label="Nouvel espace collaboratif"
             onPress={() => setCreatingWorkspace(true)}
-            symbol={
-              <View>
-                <Icon as={Users} size={20} className="text-primary" />
-                <View className="absolute -bottom-1 -right-1.5 size-3.5 items-center justify-center rounded-full bg-secondary">
-                  <Icon as={Plus} size={11} className="text-primary" />
-                </View>
-              </View>
-            }
+            symbol={<CollaborationAddIcon size={20} className="text-primary" />}
           />
           {HEADER_SHORTCUTS.map((link) => (
             <RailButton
@@ -463,7 +460,7 @@ export function AppSidebar({
                   <Button
                     variant="ghost"
                     size="icon"
-                    onPress={openSearch}
+                    onPress={() => openSearch()}
                     accessibilityLabel="Rechercher une conversation"
                   >
                     <Icon as={Search} size={18} className="text-muted-foreground" />
@@ -499,7 +496,6 @@ export function AppSidebar({
                   {onCollapse ? (
                     <NavRow
                       icon={PanelLeft}
-                      iconClassName="text-primary"
                       label="Masquer la navigation"
                       active={false}
                       onPress={onCollapse}
@@ -507,11 +503,10 @@ export function AppSidebar({
                   ) : null}
                   <NavRow
                     icon={Search}
-                    iconClassName="text-primary"
                     label="Rechercher"
                     accessibilityLabel="Rechercher une conversation"
                     active={false}
-                    onPress={openSearch}
+                    onPress={() => openSearch()}
                   />
                 </>
               ) : null}
@@ -520,7 +515,6 @@ export function AppSidebar({
                 taille que les icônes des autres rangées, pour garder les libellés alignés. */}
               <NavRow
                 icon={MessageCircle}
-                iconClassName="text-primary"
                 label={
                   <>
                     <Text className="font-semibold text-foreground">{assistantName}</Text>
@@ -555,8 +549,7 @@ export function AppSidebar({
                 </Text>
               </Button>
               <NavRow
-                icon={Users}
-                iconClassName="text-primary"
+                leading={<CollaborationAddIcon size={16} className="text-foreground" />}
                 label="Nouvel espace collaboratif"
                 active={false}
                 onPress={() => setCreatingWorkspace(true)}
@@ -565,7 +558,6 @@ export function AppSidebar({
                 <NavRow
                   key={link.href}
                   icon={link.icon}
-                  iconClassName="text-primary"
                   label={link.label}
                   active={pathname === link.href}
                   onPress={() => go(link.href)}
@@ -776,10 +768,16 @@ export function AppSidebar({
                     </Text>
                   </AvatarFallback>
                 </Avatar>
-                <Text className="flex-1 text-sm font-medium text-foreground" numberOfLines={1}>
+                <Text
+                  className={cn(
+                    "flex-1 text-sm font-medium",
+                    pathname === "/settings" ? "text-primary-foreground" : "text-foreground",
+                  )}
+                  numberOfLines={1}
+                >
                   {displayName}
                 </Text>
-                <Icon as={ChevronsUpDown} size={14} className="text-muted-foreground" />
+                <Icon as={ChevronsUpDown} size={14} className={rowIcon(pathname === "/settings")} />
               </Button>
             </View>
           )}
@@ -974,6 +972,25 @@ function ResizeHandle({ width, onResize }: { width: number; onResize: (width: nu
   );
 }
 
+/**
+ * Les deux silhouettes et leur « + » : « Nouvel espace collaboratif », identique dans la bande
+ * d'icônes et dans le volet (Yann, 7 décembre : « le même picto, il n'y a pas le + » dans le volet).
+ */
+function CollaborationAddIcon({ size, className }: { size: number; className: string }) {
+  const badge = Math.round(size * 0.7);
+  return (
+    <View>
+      <Icon as={Users} size={size} className={className} />
+      <View
+        className="absolute -bottom-1 -right-1.5 items-center justify-center rounded-full bg-secondary"
+        style={{ width: badge, height: badge }}
+      >
+        <Icon as={Plus} size={Math.round(badge * 0.78)} className={className} />
+      </View>
+    </View>
+  );
+}
+
 /** Une icône de la bande repliée, avec sa pastille de non-lus. */
 function RailButton({
   icon,
@@ -1004,7 +1021,14 @@ function RailButton({
         accessibilityState={{ selected: active }}
         className={selected("", active)}
       >
-        {symbol ?? (icon ? <Icon as={icon} size={20} className="text-primary" /> : null)}
+        {symbol ??
+          (icon ? (
+            <Icon
+              as={icon}
+              size={20}
+              className={active ? "text-primary-foreground" : "text-primary"}
+            />
+          ) : null)}
       </Button>
       {(tone !== undefined ? tone !== null : badge > 0) ? (
         <View className="pointer-events-none absolute right-0 top-0">
@@ -1018,15 +1042,18 @@ function RailButton({
 /** Une destination de la barre hors arborescence : raccourci, lien d'espace, action. */
 function NavRow({
   icon,
+  leading,
   label,
   accessibilityLabel,
-  iconClassName = "text-muted-foreground",
+  iconClassName = "text-foreground",
   active,
   onPress,
   trailing,
 }: {
-  /** Absente à côté de la bande d'icônes, qui la montre déjà. */
-  icon: LucideIcon | undefined;
+  /** Pictogramme de la rangée. */
+  icon?: LucideIcon | undefined;
+  /** Pictogramme composé (icône + pastille), quand une icône seule ne suffit pas. */
+  leading?: ReactNode;
   /** Un libellé composé (partie en gras) doit fournir `accessibilityLabel`. */
   label: ReactNode;
   accessibilityLabel?: string;
@@ -1041,11 +1068,22 @@ function NavRow({
       onPress={onPress}
       accessibilityLabel={accessibilityLabel ?? (typeof label === "string" ? label : undefined)}
       accessibilityState={{ selected: active }}
-      className={selected("justify-start gap-3 px-2", active)}
+      // 12 pt pour toutes les rangées : le bouton ne les prend de lui-même que pour une icône nue.
+      className={selected("justify-start gap-3 px-3", active)}
     >
-      {icon ? <Icon as={icon} size={16} className={iconClassName} /> : null}
+      {leading ??
+        (icon ? (
+          <Icon
+            as={icon}
+            size={16}
+            className={active ? "text-primary-foreground" : iconClassName}
+          />
+        ) : null)}
       <Text
-        className={cn("flex-1 text-sm text-foreground", active ? "font-medium" : "font-normal")}
+        className={cn(
+          "flex-1 text-sm",
+          active ? "font-medium text-primary-foreground" : "font-normal text-foreground",
+        )}
         numberOfLines={1}
       >
         {label}
@@ -1435,7 +1473,7 @@ function ConversationRow({
         {...contextMenuProps((x, y) => onMenu({ conversation, x, y }))}
         className="min-w-0 flex-1 justify-start gap-2 px-2"
       >
-        <Icon as={MessageCircle} size={14} className="text-muted-foreground" />
+        <Icon as={MessageCircle} size={14} className={rowIcon(active)} />
         <Text className={rowLabel(active, unread > 0)} numberOfLines={1}>
           {conversation.title}
         </Text>
@@ -1489,7 +1527,7 @@ function RecentGroupRow({
         }
         className="min-w-0 flex-1 justify-start gap-2 px-2"
       >
-        <Icon as={MessagesSquare} size={14} className="text-muted-foreground" />
+        <Icon as={MessagesSquare} size={14} className={rowIcon(active)} />
         <Text className={rowLabel(active, unread > 0)} numberOfLines={1}>
           {group.title}
         </Text>
