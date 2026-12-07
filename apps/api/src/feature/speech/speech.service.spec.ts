@@ -1,4 +1,9 @@
-import { SPEECH_MODEL, SpeechService, type SpeechSynthesizer } from "./speech.service.js";
+import {
+  SPEECH_MODEL,
+  SPEECH_VOICE,
+  SpeechService,
+  type SpeechSynthesizer,
+} from "./speech.service.js";
 
 function makeSynthesizer(overrides: Partial<SpeechSynthesizer> = {}): SpeechSynthesizer {
   return {
@@ -20,6 +25,7 @@ describe("SpeechService", () => {
     expect(audio).toEqual(new Uint8Array([1, 2, 3]));
     expect(synthesizer.synthesize).toHaveBeenCalledWith({
       model: SPEECH_MODEL,
+      voice: SPEECH_VOICE,
       text: "Bonjour Camille.",
     });
   });
