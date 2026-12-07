@@ -63,6 +63,7 @@ import { loadMailDraft, type SavedDraft } from "./use-mail-draft";
 import { useMailPreview, type MailPreview } from "./use-mail-preview";
 import { senderAddress, useTrustedSenders } from "./use-trusted-senders";
 import { CAN_DOWNLOAD, downloadFile } from "./download-file";
+import { useMailDragSource } from "./mail-drag";
 import { MailFolderTree, type MailView } from "./MailFolderTree";
 import {
   useMailUnseen,
@@ -73,6 +74,7 @@ import {
   useMailMessages,
   useMailPreviews,
   useMoveMail,
+  useMoveMails,
   useRestoreMails,
   useSetMailFlag,
   useSetMailSeen,
@@ -297,6 +299,8 @@ function Mailbox({
         setStage("list");
       }}
       onSettings={() => setSettingsOpen(true)}
+      // Fermeture : `dropMails` est défini plus bas, après les actions qu'il réutilise.
+      onDropMails={(folder, batch) => dropMails(folder, batch)}
       onCompose={() => {
         setSettingsOpen(false);
         startCompose(
@@ -382,6 +386,7 @@ function Mailbox({
         openMail(next);
       }}
       onShowFolders={expanded ? undefined : () => setStage("folders")}
+      dragTargetsFor={(entry) => dragTargetsFor(entry)}
     />
   );
 
@@ -396,10 +401,15 @@ function Mailbox({
       : current
         ? [{ accountId: current.accountId, folder: current.folder, uid: current.uid }]
         : [];
+  // Glisser un mail de la sélection emporte toute la sélection ; en glisser un autre n'emporte que lui.
+  const dragTargetsFor = (entry: MailMessageSummary): MailTarget[] =>
+    picked.includes(mailKey(entry))
+      ? targets
+      : [{ accountId: entry.accountId, folder: folderOfView, uid: entry.uid }];
   // Sans confirmation : la corbeille garde tout, et « Annuler » suit chaque geste.
-  const trashTargets = () => {
-    if (targets.length === 0 || inTrashView) return;
-    const batch = targets;
+  const trashTargets = () => trashBatch(targets);
+  const trashBatch = (batch: MailTarget[]) => {
+    if (batch.length === 0 || inTrashView) return;
     if (
       current &&
       batch.some((entry) => entry.uid === current.uid && entry.accountId === current.accountId)
@@ -485,6 +495,25 @@ function Mailbox({
     }
     setPicking(null);
     for (const target of batch) move.mutate({ ...target, destination });
+  };
+  const moveMany = useMoveMails();
+  // Lâcher des mails sur un dossier de l'arbre. La corbeille garde son « Annuler » ; les archives et
+  // la corbeille passent par leur destination propre, comme dans la lecture du mail.
+  const dropMails = (folder: MailFolder, batch: MailTarget[]) => {
+    if (batch.length === 0) return;
+    if (folder.name === "Corbeille") {
+      trashBatch(batch);
+      return;
+    }
+    if (current && batch.some((t) => t.uid === current.uid && t.accountId === current.accountId)) {
+      setOpened(null);
+    }
+    setPicking(null);
+    moveMany.mutate({
+      targets: batch,
+      destination:
+        folder.name === "Archives" ? { to: "archive" } : { to: "folder", folder: folder.path },
+    });
   };
   const flagTargets = () => {
     const flagged = !allFlagged;
@@ -680,6 +709,7 @@ function ListPane({
   refreshing,
   onSelect,
   onShowFolders,
+  dragTargetsFor,
 }: {
   title: string;
   messages: MailMessageSummary[];
@@ -718,6 +748,8 @@ function ListPane({
   /** Une lecture est en cours : le bouton tourne et ne se relance pas. */
   refreshing: boolean;
   onSelect: (message: MailMessageSummary, mode: PickMode) => void;
+  /** Ce qu'emporte un mail qu'on glisse : toute la sélection s'il en fait partie, lui seul sinon. */
+  dragTargetsFor: (message: MailMessageSummary) => MailTarget[];
   /** Absent quand les dossiers sont déjà visibles à côté. */
   onShowFolders: (() => void) | undefined;
 }) {
@@ -876,6 +908,7 @@ function ListPane({
                     }
                     focused={cursor === mailKey(message)}
                     onOpen={(mode) => onSelect(message, mode)}
+                    dragTargets={() => dragTargetsFor(message)}
                   />
                 ))}
               </View>
@@ -937,6 +970,7 @@ function MessageRow({
   active,
   focused,
   onOpen,
+  dragTargets,
 }: {
   message: MailMessageSummary;
   preview: MailPreview;
@@ -946,8 +980,10 @@ function MessageRow({
   /** Le clavier vient d'arriver sur cette ligne : elle se montre si elle était hors de vue. */
   focused: boolean;
   onOpen: (mode: PickMode) => void;
+  dragTargets: () => MailTarget[];
 }) {
   const row = useRef<View>(null);
+  useMailDragSource(row, true, dragTargets);
   useEffect(() => {
     if (!focused || Platform.OS !== "web") return;
     // Sur le web, le ref d'une View est le nœud DOM. `nearest` ne fait défiler que si

@@ -308,6 +308,27 @@ export function useTrashMails() {
   });
 }
 
+/**
+ * Range plusieurs mails dans un dossier d'un geste (glisser-déposer). Ils quittent la liste tout de
+ * suite ; les appels partent l'un après l'autre, comme pour la corbeille, pour ne pas dépasser ce
+ * que tolère un fournisseur.
+ */
+export function useMoveMails() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async (input: { targets: MailTarget[]; destination: MoveMail }) => {
+      for (const target of input.targets) {
+        await api.mail.move(target.accountId, target.uid, input.destination, target.folder);
+      }
+    },
+    onMutate: (input) => {
+      for (const target of input.targets) hideMessage(queryClient, target.accountId, target.uid);
+    },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ["mail"] }),
+  });
+}
+
 /** « Annuler » : remet les mails jetés dans leur dossier d'origine. */
 export function useRestoreMails() {
   const queryClient = useQueryClient();

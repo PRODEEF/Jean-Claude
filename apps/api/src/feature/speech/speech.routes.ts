@@ -6,7 +6,7 @@ import { synthesizeSpeech } from "../../core/llm/providers/gateway-speech.js";
 import { SpeechService } from "./speech.service.js";
 
 const service = new SpeechService({
-  synthesize: ({ model, text }) => synthesizeSpeech({ model, text, language: "fr" }),
+  synthesize: ({ model, voice, text }) => synthesizeSpeech({ model, voice, text, language: "fr" }),
 });
 
 export const speechRoutes = new Hono<AuthEnv>()

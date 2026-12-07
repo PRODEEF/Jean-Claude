@@ -43,6 +43,17 @@ type Turn =
  * premier événement du flux : la version persistée entre alors dans le cache et
  * la provisoire disparaît, dans le même rendu — jamais les deux à la fois.
  */
+/** Ce que le fil dit à la voix pendant un tour (lecture à voix haute des réponses). */
+export type TurnSpeech = {
+  onStart: () => void;
+  /** Le texte reçu jusqu'ici, en entier. */
+  onText: (textSoFar: string) => void;
+  /** La réponse enregistrée : fin normale du tour. */
+  onDone: (message: Message) => void;
+  /** Le tour s'est arrêté sans réponse complète. */
+  onFail: () => void;
+};
+
 export function useConversationThread(
   conversationId: string,
   /**
@@ -60,6 +71,11 @@ export function useConversationThread(
   onLostBeforeSending?: (content: string) => void,
   /** Jean-Claude commence à préparer une proposition : l'écran peut ouvrir la Todo. */
   onProposing?: () => void,
+  /**
+   * Suit le tour pour le dire à voix haute. Appelé depuis la boucle de réception, pas depuis un
+   * effet de l'écran : la voix doit continuer jusqu'au bout quand on quitte le fil pour les mails.
+   */
+  speech?: TurnSpeech,
 ) {
   const queryClient = useQueryClient();
 
@@ -183,6 +199,9 @@ export function useConversationThread(
       const controller = new AbortController();
       abort.current = controller;
 
+      speech?.onStart();
+      /** Texte reçu jusqu'ici, en entier : la voix le suit phrase par phrase. */
+      let accumulated = "";
       /** Le serveur a-t-il confirmé avoir enregistré le message ? */
       let stored = false;
       /** Du texte est-il arrivé ? Le tour s'est-il conclu de lui-même ? */
@@ -213,9 +232,12 @@ export function useConversationThread(
             onProposing?.();
           } else if (event.type === "text") {
             streamed = true;
+            accumulated += event.text;
             setStreamingText((current) => (current ?? "") + event.text);
+            speech?.onText(accumulated);
           } else if (event.type === "done") {
             closed = true;
+            speech?.onDone(event.message);
           } else if (event.type === "error") {
             // L'échec survient après le premier octet : il ne peut plus prendre
             // la forme d'un code HTTP, il arrive donc dans le flux.
@@ -226,9 +248,12 @@ export function useConversationThread(
         // Une génération que l'utilisateur a lui-même coupée n'est pas un
         // échec : le serveur a conservé le texte déjà produit, et
         // l'invalidation de fin de tour le ramènera à l'écran.
+        speech?.onFail();
         if (!controller.signal.aborted) throw error;
         return;
       }
+      // Un flux fini sans `done` (coupé en route) : la voix lit ce qui est arrivé, puis se ferme.
+      if (!closed) speech?.onFail();
 
       // Rien n'a été enregistré : le message n'existe que dans cet appel, et le
       // rendre à l'utilisateur est la seule façon de ne pas le perdre. Après

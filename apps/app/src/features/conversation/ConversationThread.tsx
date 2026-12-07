@@ -26,8 +26,12 @@ import { contentColumn, READING_MAX_WIDTH } from "@/shared/ui/screen-shell";
 import { Composer } from "./Composer";
 import { useAttachmentPicker } from "./hooks/use-attachment-picker";
 import { useComposerAttachments } from "./hooks/use-composer-attachments";
-import { THREAD_PAGE_SIZE, useConversationThread } from "./hooks/use-conversation-thread";
-import { useSpeech } from "./hooks/use-speech";
+import {
+  THREAD_PAGE_SIZE,
+  type TurnSpeech,
+  useConversationThread,
+} from "./hooks/use-conversation-thread";
+import { useSpeech, type LiveSpeech } from "./hooks/use-speech";
 import { useVoiceReplySetting } from "@/shared/lib/voice-reply-setting";
 import { useSuggestions } from "./hooks/use-suggestions";
 import { MessageRow } from "./MessageRow";
@@ -143,6 +147,39 @@ export function ConversationThread({
     setDraft((current) => (current.length > 0 ? current : content));
   }, []);
 
+  // Réponse dite à voix haute, si l'utilisateur l'a demandé (Réglages › Voix). Pilotée par la boucle
+  // de réception du tour, pas par un effet de cet écran : quand on quitte le fil pour ses mails, le
+  // tour continue et la voix aussi, jusqu'à la fin de la réponse. Elle démarre dès la première
+  // phrase finie ; sans voix du serveur (mobile, autre langue), elle lit à la fin.
+  const [replyAloud] = useVoiceReplySetting();
+  const voice = useRef<{
+    aloud: boolean;
+    startLive: () => LiveSpeech | null;
+    read: (messageId: string, content: string) => void;
+  }>({ aloud: false, startLive: () => null, read: () => undefined });
+  const live = useRef<LiveSpeech | null>(null);
+  const armed = useRef(false);
+  const turnSpeech = useRef<TurnSpeech>({
+    onStart: () => {
+      armed.current = voice.current.aloud;
+      live.current = armed.current ? voice.current.startLive() : null;
+    },
+    onText: (text) => live.current?.feed(text),
+    onDone: (message) => {
+      if (!armed.current) return;
+      armed.current = false;
+      const current = live.current;
+      live.current = null;
+      if (current) current.end(message.id, message.content);
+      else voice.current.read(message.id, message.content);
+    },
+    onFail: () => {
+      armed.current = false;
+      live.current?.end(null, "");
+      live.current = null;
+    },
+  }).current;
+
   // Rempli plus bas, une fois le volet connu : le flux l'appelle dès que Jean-Claude
   // commence une proposition (Yann, 1er décembre : « rien n'est instantané »).
   const proposing = useRef<() => void>(() => undefined);
@@ -157,8 +194,12 @@ export function ConversationThread({
     switchAside,
     streamingText,
     pendingUserText,
-  } = useConversationThread(conversationId, goToDedicatedConversation, restoreDraft, () =>
-    proposing.current(),
+  } = useConversationThread(
+    conversationId,
+    goToDedicatedConversation,
+    restoreDraft,
+    () => proposing.current(),
+    turnSpeech,
   );
   const olderCursor = messages.data?.nextCursor ?? null;
   const { pending, resolved, resolve, loaded: suggestionsLoaded } = useSuggestions(conversationId);
@@ -206,7 +247,8 @@ export function ConversationThread({
     const fresh = pending.find((suggestion) => !known.has(suggestion.id));
     if (fresh) openPane({ kind: "suggestion", conversationId, suggestionId: fresh.id });
   }, [pending, suggestionsLoaded, paneAvailable, openPane, conversationId]);
-  const { speakingId, toggle: toggleSpeech } = useSpeech();
+  const { speakingId, toggle: toggleSpeech, startLive } = useSpeech();
+  voice.current = { aloud: replyAloud, startLive, read: toggleSpeech };
 
   const failure = messages.error ?? send.error ?? resolve.error ?? switchAside.error;
 
@@ -299,27 +341,6 @@ export function ConversationThread({
   // Avant la peinture : la carte de question se monte dans le rendu même où
   // le tour se termine, et le défilement qu'elle déclenche doit déjà glisser.
   const turnInFlight = streamingText !== null || pendingUserText !== null;
-  // Réponse dite à voix haute, si l'utilisateur l'a demandé (Réglages › Voix). Armée au
-  // début d'un tour avec le dernier message connu, pour ne pas relire une ancienne réponse ;
-  // lue dès que la réponse persistée apparaît dans le fil.
-  const [replyAloud] = useVoiceReplySetting();
-  const readNext = useRef<{ baseline: string | null } | null>(null);
-  const lastMessages = useRef(messages.data?.items);
-  lastMessages.current = messages.data?.items;
-  useEffect(() => {
-    if (!turnInFlight || !replyAloud) return;
-    const known = lastMessages.current;
-    readNext.current = { baseline: known?.[known.length - 1]?.id ?? null };
-  }, [turnInFlight, replyAloud]);
-  useEffect(() => {
-    const waiting = readNext.current;
-    if (!waiting || turnInFlight) return;
-    const last = messages.data?.items[messages.data.items.length - 1];
-    if (!last || last.role !== "assistant" || last.id === waiting.baseline) return;
-    readNext.current = null;
-    toggleSpeech(last.id, last.content);
-  }, [messages.data, turnInFlight, toggleSpeech]);
-
   useLayoutEffect(() => {
     if (turnInFlight) hadTurn.current = true;
     glide.current = !turnInFlight && hadTurn.current;

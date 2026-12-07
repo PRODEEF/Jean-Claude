@@ -9,13 +9,14 @@ import {
   PenSquare,
   Plus,
 } from "lucide-react-native";
-import type { MailAccount, MailFolder } from "@jc/domain";
+import type { MailAccount, MailFolder, MailMoveTarget } from "@jc/domain";
 import { INBOX_PATH } from "@jc/domain";
 import { MIN_TOUCH_TARGET } from "@jc/design";
 import { cn } from "@/shared/lib/utils";
 import { Button } from "@/shared/ui/button";
 import { Icon } from "@/shared/ui/icon";
 import { Text } from "@/shared/ui/text";
+import { useMailDropZone } from "./mail-drag";
 import { useCollapsed } from "./use-collapsed";
 import { useMailFolders } from "./use-mail";
 
@@ -39,6 +40,7 @@ export function MailFolderTree({
   onSelect,
   onSettings,
   onCompose,
+  onDropMails,
 }: {
   accounts: MailAccount[];
   view: MailView;
@@ -47,6 +49,8 @@ export function MailFolderTree({
   onSelect: (view: MailView) => void;
   onSettings: () => void;
   onCompose: () => void;
+  /** Des mails ont été lâchés sur un dossier : seuls ceux que ce dossier peut recevoir arrivent ici. */
+  onDropMails: (folder: MailFolder, targets: MailMoveTarget[]) => void;
 }) {
   const [collapsed, toggle] = useCollapsed();
 
@@ -87,6 +91,7 @@ export function MailFolderTree({
             collapsed={collapsed}
             onToggle={toggle}
             onSelect={onSelect}
+            onDropMails={onDropMails}
           />
         ))}
 
@@ -111,12 +116,14 @@ function AccountNode({
   collapsed,
   onToggle,
   onSelect,
+  onDropMails,
 }: {
   account: MailAccount;
   view: MailView;
   collapsed: Set<string>;
   onToggle: (id: string) => void;
   onSelect: (view: MailView) => void;
+  onDropMails: (folder: MailFolder, targets: MailMoveTarget[]) => void;
 }) {
   const folders = useMailFolders(account.id);
   const open = !collapsed.has(accountKey(account.id));
@@ -141,9 +148,14 @@ function AccountNode({
     if (collapsed.has(folderKey(account.id, folder.path))) hiddenBelow = folder.depth;
   }
 
+  const inbox = list.find((folder) => folder.path === INBOX_PATH);
+  const inboxZone = useMailDropZone(inbox !== undefined, account.id, INBOX_PATH, (targets) => {
+    if (inbox) onDropMails(inbox, targets);
+  });
+
   return (
     <View>
-      <View className="flex-row items-center">
+      <View ref={inboxZone} className="flex-row items-center">
         <Pressable
           onPress={() => onToggle(accountKey(account.id))}
           accessibilityRole="button"
@@ -219,6 +231,9 @@ function AccountNode({
                 onPress={() =>
                   onSelect({ kind: "folder", accountId: account.id, folder: folder.path })
                 }
+                onDropMails={(targets) => onDropMails(folder, targets)}
+                accountId={account.id}
+                path={folder.path}
               />
             );
           })
@@ -237,6 +252,9 @@ function TreeRow({
   chevron,
   onChevron,
   onPress,
+  onDropMails,
+  accountId,
+  path,
 }: {
   label: string;
   icon: typeof Folder;
@@ -246,9 +264,18 @@ function TreeRow({
   chevron?: "open" | "closed" | undefined;
   onChevron?: (() => void) | undefined;
   onPress: () => void;
+  /** Absent pour « Tous les comptes » : ce n'est pas un dossier où ranger. */
+  onDropMails?: ((targets: MailMoveTarget[]) => void) | undefined;
+  accountId?: string;
+  path?: string;
 }) {
+  const zone = useMailDropZone(onDropMails !== undefined, accountId ?? "", path ?? "", (targets) =>
+    onDropMails?.(targets),
+  );
+
   return (
     <View
+      ref={zone}
       style={{ minHeight: MIN_TOUCH_TARGET - 8, paddingLeft: 4 + depth * 14 }}
       className={cn("flex-row items-center rounded-md pr-2", active ? "bg-muted" : "")}
     >
