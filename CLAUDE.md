@@ -71,6 +71,8 @@ elles ont été prises. À lire avant toute modification structurelle.
 `docs/SUIVI-BACKLOG.md` donne l'état d'avancement point par point — c'est un
 livrable de fin de stage (§10), à tenir à jour.
 
+`docs/CERVEAU.md` est la référence du comportement de l'IA (rôle de l'assistant, rangement par dossiers, écarts avec les invariants) : à lire avant de toucher `buildSystemPrompt` ou un outil `suggest_*`.
+
 `ROADMAP.md` (racine) porte la vision du produit, les priorités et les gros
 chantiers ; `TODOLIST.md` (racine) porte la todo de Yann, avec le statut de
 chaque point. À lire pour savoir quoi faire ensuite ; à tenir à jour quand une
