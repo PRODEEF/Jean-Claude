@@ -79,7 +79,7 @@ D'après le code et la `TODOLIST`, rien n'a été rejoué dans une vraie app pou
 
 ## Décidé et ouvert
 
-**Décidé** (cahier des charges et séances précédentes) : l'assistant propose, n'exécute pas (§12.1) ; le canal permanent a quatre sujets (A.10) ; une conversation appartient à plusieurs dossiers (§5.2) ; le rangement est à l'état « Sans dossier » en attendant la nouvelle logique ; les documents sont compilés, pas collés.
+**Décidé** (cahier des charges et séances précédentes) : l'assistant propose, n'exécute pas (§12.1) ; le canal permanent a quatre sujets (A.10) ; une conversation appartient à plusieurs dossiers (§5.2) ; le rangement est à l'état « Sans dossier » en attendant la nouvelle logique ; les documents sont compilés, pas collés. **Mails (7 décembre)** : lecture limitée à l'expéditeur, l'objet et un aperçu ; corps lu seulement sur un mail précis, à la demande ; accès activé boîte par boîte ; propositions seulement, jamais d'envoi ni de suppression sans geste (`mail-rgpd`). Reste à vérifier l'hébergement UE du fournisseur du modèle avant d'ouvrir la lecture.
 
 **Ouvert**, à trancher avec Yann :
 1. Les sept écarts ci-dessus, surtout 1 (que reste-t-il de N1/N2 ?) et 2 (portée du canal).
