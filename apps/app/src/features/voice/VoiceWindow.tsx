@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Modal, Pressable, useWindowDimensions, View } from "react-native";
 import { X } from "lucide-react-native";
 import { buildPalette } from "@jc/design";
-import { speakingDurationMs, subtitleAt } from "@jc/domain";
+import { speakingDurationMs, stripSpeechSymbols, subtitleAt } from "@jc/domain";
 import { useSpeech } from "@/features/conversation/hooks/use-speech";
 import { useProfile } from "@/shared/hooks/use-profile";
 import { useTheme } from "@/shared/providers/theme-provider";
@@ -44,7 +44,8 @@ export function VoiceWindow({
   const { width } = useWindowDimensions();
   const { speakingId, toggle } = useSpeech();
 
-  const text = markdownToSpeech(message.content);
+  // Sous-titres sans signes décoratifs ; les capitales restent comme écrites (seule la voix les change).
+  const text = stripSpeechSymbols(markdownToSpeech(message.content));
   const [phase, setPhase] = useState<Phase>("waiting");
   const [progress, setProgress] = useState(0);
   const startedAt = useRef(0);

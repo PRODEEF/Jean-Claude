@@ -55,3 +55,4 @@ export * from "./user/remembered-theme";
 export * from "./voice/hud";
 export * from "./voice/greeting";
 export * from "./voice/speech";
+export * from "./voice/speech-text";
