@@ -1,0 +1,21 @@
+import { Hono } from "hono";
+import { speechRequestSchema } from "@jc/domain";
+import { auth, type AuthEnv } from "../../core/auth/auth.middleware.js";
+import { validate } from "../../core/http.js";
+import { synthesizeSpeech } from "../../core/llm/providers/gateway-speech.js";
+import { SpeechService } from "./speech.service.js";
+
+const service = new SpeechService({
+  synthesize: ({ model, text }) => synthesizeSpeech({ model, text, language: "fr" }),
+});
+
+export const speechRoutes = new Hono<AuthEnv>()
+  .use(auth)
+
+  .post("/", validate("json", speechRequestSchema), async (c) => {
+    const audio = await service.speak(c.req.valid("json").text);
+    return c.body(new Uint8Array(audio), 200, {
+      "Content-Type": "audio/mpeg",
+      "Cache-Control": "no-store",
+    });
+  });
