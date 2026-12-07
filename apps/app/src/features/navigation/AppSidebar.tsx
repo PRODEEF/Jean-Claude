@@ -342,7 +342,11 @@ export function AppSidebar({
             active={railExpanded}
             onPress={() => (railExpanded ? onCollapse?.() : onExpand?.())}
           />
-          <RailButton icon={Search} label="Rechercher une conversation" onPress={openSearch} />
+          <RailButton
+            icon={Search}
+            label="Rechercher une conversation"
+            onPress={() => openSearch()}
+          />
           <RailButton
             icon={MessageCircle}
             label={`Ouvrir le fil permanent avec ${assistantName}`}
@@ -463,7 +467,7 @@ export function AppSidebar({
                   <Button
                     variant="ghost"
                     size="icon"
-                    onPress={openSearch}
+                    onPress={() => openSearch()}
                     accessibilityLabel="Rechercher une conversation"
                   >
                     <Icon as={Search} size={18} className="text-muted-foreground" />
@@ -511,7 +515,7 @@ export function AppSidebar({
                     label="Rechercher"
                     accessibilityLabel="Rechercher une conversation"
                     active={false}
-                    onPress={openSearch}
+                    onPress={() => openSearch()}
                   />
                 </>
               ) : null}
