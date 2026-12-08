@@ -3,6 +3,7 @@ import {
   buildPalette,
   contrastRatio,
   darkenUntilReadable,
+  readableAccent,
   lightenAccent,
   MIN_TEXT_CONTRAST,
   softenAccent,
@@ -49,6 +50,33 @@ describe("buildPalette", () => {
 describe("darkenUntilReadable", () => {
   it("renvoie la couleur telle quelle si elle est malformée", () => {
     expect(darkenUntilReadable("rouge", "#FFFFFF")).toBe("rouge");
+  });
+});
+
+describe("readableAccent", () => {
+  it("garde la teinte d'un rose pâle au lieu d'en faire un gris", () => {
+    const accent = readableAccent("#F1C6D9", "#FFFFFF");
+    const [r, g, b] = [1, 3, 5].map((i) => parseInt(accent.slice(i, i + 2), 16)) as [
+      number,
+      number,
+      number,
+    ];
+    expect(contrastRatio(accent, "#FFFFFF")).toBeGreaterThanOrEqual(MIN_TEXT_CONTRAST);
+    // Un rose reste nettement plus rouge que vert ; un gris aurait des canaux voisins.
+    expect(r - g).toBeGreaterThan(40);
+    expect(r).toBeGreaterThan(b);
+  });
+
+  it("traite comme avant une couleur déjà soutenue", () => {
+    expect(readableAccent("#DB2777", "#FFFFFF")).toBe(darkenUntilReadable("#DB2777", "#FFFFFF"));
+  });
+
+  it("traite comme avant un gris", () => {
+    expect(readableAccent("#DDDDDD", "#FFFFFF")).toBe(darkenUntilReadable("#DDDDDD", "#FFFFFF"));
+  });
+
+  it("renvoie la couleur telle quelle si elle est malformée", () => {
+    expect(readableAccent("rouge", "#FFFFFF")).toBe("rouge");
   });
 });
 

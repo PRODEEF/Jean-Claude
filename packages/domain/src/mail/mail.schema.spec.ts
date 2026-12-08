@@ -5,6 +5,9 @@ import {
   mailFoldersQuerySchema,
   mailHostSchema,
   mailPreviewsQuerySchema,
+  MAIL_MAX_ATTACHMENTS,
+  MAIL_MAX_ATTACHMENTS_BYTES,
+  sendMailSchema,
 } from "./mail.schema";
 
 describe("mailHostSchema", () => {
@@ -90,5 +93,38 @@ describe("mailFoldersQuerySchema", () => {
 
   it("les retire quand on le demande", () => {
     expect(mailFoldersQuerySchema.parse({ counts: "false" }).counts).toBe(false);
+  });
+});
+
+describe("sendMailSchema — pièces jointes", () => {
+  const base = { to: ["a@b.fr"], subject: "Salut", text: "Bonjour" };
+  const file = (content: string) => ({ filename: "a.txt", contentType: "text/plain", content });
+
+  it("n'en demande aucune par défaut", () => {
+    expect(sendMailSchema.parse(base).attachments).toEqual([]);
+  });
+
+  it("accepte un fichier en base64", () => {
+    expect(sendMailSchema.safeParse({ ...base, attachments: [file("SGVsbG8=")] }).success).toBe(
+      true,
+    );
+  });
+
+  it("refuse un contenu qui n'est pas du base64", () => {
+    expect(
+      sendMailSchema.safeParse({ ...base, attachments: [file("pas du base64!")] }).success,
+    ).toBe(false);
+  });
+
+  it("refuse plus de 3 Mo en tout", () => {
+    const half = "A".repeat(Math.ceil((MAIL_MAX_ATTACHMENTS_BYTES * 4) / 3 / 2) + 10);
+    expect(
+      sendMailSchema.safeParse({ ...base, attachments: [file(half), file(half)] }).success,
+    ).toBe(false);
+  });
+
+  it("refuse plus de fichiers que le maximum", () => {
+    const many = Array.from({ length: MAIL_MAX_ATTACHMENTS + 1 }, () => file("SGk="));
+    expect(sendMailSchema.safeParse({ ...base, attachments: many }).success).toBe(false);
   });
 });

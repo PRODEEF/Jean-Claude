@@ -517,7 +517,17 @@ export function AppSidebar({
                 icon={MessageCircle}
                 label={
                   <>
-                    <Text className="font-semibold text-foreground">{assistantName}</Text>
+                    {/* Sélectionnée, la rangée est pleine : le nom y prend le blanc de la rangée, pas
+                        le noir du semi-gras (il restait sombre sur le fond de la couleur). */}
+                    <Text
+                      className={
+                        pathname === "/assistant"
+                          ? "font-semibold text-primary-foreground"
+                          : "font-semibold text-foreground"
+                      }
+                    >
+                      {assistantName}
+                    </Text>
                     {" - Canal permanent"}
                   </>
                 }
@@ -1011,6 +1021,7 @@ function RailButton({
   /** Symbole composé (icône + pastille), quand une icône seule ne suffit pas. */
   symbol?: ReactNode;
 }) {
+  const { palette } = useTheme();
   return (
     <View className="relative">
       <Button
@@ -1019,15 +1030,17 @@ function RailButton({
         onPress={onPress}
         accessibilityLabel={label}
         accessibilityState={{ selected: active }}
-        className={selected("", active)}
       >
         {symbol ??
           (icon ? (
-            <Icon
-              as={icon}
-              size={20}
-              className={active ? "text-primary-foreground" : "text-primary"}
-            />
+            // La rangée ouverte n'a plus de carré : son pictogramme se remplit de la couleur du
+            // thème (Yann, 8 décembre), le trait reprenant le fond de la bande pour garder les
+            // détails visibles.
+            active ? (
+              <Icon as={icon} size={20} color={palette.rail} fill={palette.accent} />
+            ) : (
+              <Icon as={icon} size={20} className="text-primary" />
+            )
           ) : null)}
       </Button>
       {(tone !== undefined ? tone !== null : badge > 0) ? (

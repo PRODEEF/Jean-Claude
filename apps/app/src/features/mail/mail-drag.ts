@@ -24,6 +24,35 @@ export function activeMailDrag(): MailMoveTarget[] | null {
 }
 
 /**
+ * L'image qui suit la souris : un bloc de la couleur du thème, translucide, avec l'expéditeur et
+ * l'objet (ou le nombre de mails), comme dans Thunderbird (Yann, 8 décembre). Sans cela, le
+ * navigateur photographiait la ligne entière, à moitié transparente.
+ */
+function dragImage(event: DragEvent, text: string): void {
+  if (!event.dataTransfer) return;
+  const ghost = document.createElement("div");
+  ghost.textContent = text;
+  Object.assign(ghost.style, {
+    position: "fixed",
+    top: "-1000px",
+    left: "-1000px",
+    maxWidth: "260px",
+    padding: "8px 12px",
+    borderRadius: "8px",
+    background: "var(--primary)",
+    color: "var(--primary-foreground)",
+    opacity: "0.85",
+    font: "14px/1.3 system-ui, sans-serif",
+    whiteSpace: "pre-line",
+    overflow: "hidden",
+  });
+  document.body.appendChild(ghost);
+  event.dataTransfer.setDragImage(ghost, 12, 12);
+  // Le navigateur a pris sa photo : le nœud n'a plus de raison de rester.
+  setTimeout(() => ghost.remove(), 0);
+}
+
+/**
  * Rend une ligne de la liste saisissable. `getTargets` est relu au départ du geste : tenir un mail
  * de la sélection emporte toute la sélection, tenir un autre mail emporte celui-là seul.
  */
@@ -31,9 +60,12 @@ export function useMailDragSource(
   rowRef: RefObject<View | null>,
   enabled: boolean,
   getTargets: () => MailMoveTarget[],
+  getLabel: (count: number) => string,
 ): void {
   const latest = useRef(getTargets);
   latest.current = getTargets;
+  const label = useRef(getLabel);
+  label.current = getLabel;
 
   useEffect(() => {
     if (Platform.OS !== "web" || !enabled) return;
@@ -46,6 +78,7 @@ export function useMailDragSource(
       event.dataTransfer.setData(MAIL_MIME, String(targets.length));
       event.dataTransfer.effectAllowed = "move";
       activeTargets = targets;
+      dragImage(event, label.current(targets.length));
       // Opacité posée sur le nœud, pas via un état : un rendu au milieu du geste remplacerait le
       // nœud et le navigateur annulerait le dépôt.
       row.style.opacity = "0.5";
@@ -91,8 +124,7 @@ export function useMailDropZone(
       return movableTo(activeTargets, latest.current.accountId, latest.current.folder);
     };
     const clear = () => {
-      zone.style.outline = "";
-      zone.style.outlineOffset = "";
+      zone.style.backgroundColor = "";
     };
     const over = (event: DragEvent) => {
       if (accepted(event).length === 0 || !event.dataTransfer) {
@@ -101,8 +133,8 @@ export function useMailDropZone(
       }
       event.preventDefault();
       event.dataTransfer.dropEffect = "move";
-      zone.style.outline = "2px dashed currentColor";
-      zone.style.outlineOffset = "-2px";
+      // Aplat plein, sans pointillés (Yann, 8 décembre) : la même couleur que la ligne ouverte.
+      zone.style.backgroundColor = "var(--accent-soft)";
     };
     const drop = (event: DragEvent) => {
       const targets = accepted(event);
