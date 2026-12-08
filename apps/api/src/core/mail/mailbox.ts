@@ -123,6 +123,8 @@ export interface IMailbox {
    * que dire ce qui serait effacé (première semaine : on regarde avant de supprimer pour de bon).
    */
   purgeBin(credentials: MailboxCredentials, now: Date, live: boolean): Promise<PurgeOutcome>;
+  /** Les non lus de la boîte de réception, en une seule commande. */
+  inboxUnseen(credentials: MailboxCredentials): Promise<number>;
   /** Les correspondants des derniers mails envoyés et reçus, les plus fréquents d'abord. */
   contacts(credentials: MailboxCredentials): Promise<MailContact[]>;
   /** Déplace plusieurs messages d'un même dossier sur une seule connexion. */
@@ -499,6 +501,19 @@ export const mailbox: IMailbox = {
     const outcome = await moveUids(credentials, folder, [uid], destination);
     if (typeof outcome === "string") return outcome;
     return { folder: outcome.folder, uid: outcome.moved[0]?.newUid ?? null };
+  },
+
+  async inboxUnseen(credentials) {
+    const client = connect(credentials);
+    await client.connect();
+    try {
+      const status = await client.status(INBOX_PATH, { unseen: true });
+      return status ? (status.unseen ?? 0) : 0;
+    } finally {
+      await client.logout().catch((error: unknown) => {
+        logger.warn(SCOPE, "Fermeture de la connexion en échec.", error);
+      });
+    }
   },
 
   async purgeBin(credentials, now, live) {
