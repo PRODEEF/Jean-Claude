@@ -6,6 +6,7 @@ import {
   FolderInput,
   Mail,
   MailOpen,
+  PenSquare,
   RefreshCw,
   Trash2,
   type LucideIcon,
@@ -14,9 +15,18 @@ import type { MailFolder } from "@jc/domain";
 import { Button } from "@/shared/ui/button";
 import { ContextMenu } from "@/shared/ui/context-menu";
 import { Icon } from "@/shared/ui/icon";
+import { SegmentedControl } from "@/shared/ui/segmented-control";
 import { Text } from "@/shared/ui/text";
 
 export type MailCommandBarProps = {
+  /** « Nouveau message » : en tête de la barre, comme dans Outlook. */
+  onCompose: () => void;
+  /** « Tous / Non lus » filtre la liste : absent quand la liste n'est pas à l'écran (réglages). */
+  showFilter: boolean;
+  unseenOnly: boolean;
+  onUnseenOnly: (value: boolean) => void;
+  /** Les gestes sur un mail : cachés pendant la rédaction et dans les réglages. */
+  showCommands: boolean;
   /** Rien n'est ouvert ni sélectionné : les gestes sur un mail n'ont pas de cible. */
   noTarget: boolean;
   /** On est dans la corbeille : jeter n'y a plus de sens. */
@@ -46,6 +56,11 @@ export type MailCommandBarProps = {
  * de place pour une barre.
  */
 export function MailCommandBar({
+  onCompose,
+  showFilter,
+  unseenOnly,
+  onUnseenOnly,
+  showCommands,
   noTarget,
   inTrash,
   folders,
@@ -65,48 +80,73 @@ export function MailCommandBar({
     <View className="border-border border-b">
       <ScrollView horizontal showsHorizontalScrollIndicator={false}>
         <View className="flex-row items-center gap-1 px-3 py-1">
-          <Command
-            icon={Trash2}
-            label="Supprimer"
-            disabled={noTarget || inTrash}
-            onPress={onDelete}
-          />
-          <Command icon={Archive} label="Archiver" disabled={noTarget} onPress={onArchive} />
-          <Command
-            icon={FolderInput}
-            label="Déplacer"
-            disabled={noTarget || folders.length === 0}
-            onPress={(x, y) => setMenu({ x, y })}
-          />
-          <Command
-            icon={Flag}
-            label={flagged ? "Retirer l'indicateur" : "Indicateur"}
-            disabled={noTarget}
-            onPress={onToggleFlag}
-          />
-          <Command
-            icon={anyUnseen ? MailOpen : Mail}
-            label={anyUnseen ? "Marquer comme lu" : "Marquer comme non lu"}
-            disabled={noTarget}
-            onPress={onToggleSeen}
-          />
-          {/* Synchroniser, comme Outlook : il tourne tant que la lecture dure. */}
           <Button
-            variant="ghost"
             size="sm"
-            onPress={onRefresh}
-            disabled={refreshing}
+            onPress={onCompose}
             accessibilityRole="button"
-            accessibilityLabel={refreshing ? "Synchronisation en cours" : "Synchroniser"}
-            accessibilityState={{ busy: refreshing }}
+            accessibilityLabel="Nouveau message"
           >
-            {/* La rotation est posée sur un conteneur : sur l'icône elle-même, elle la faisait disparaître
-                pendant toute la synchronisation (Yann, 7 décembre, vidéo). */}
-            <View className={refreshing ? "animate-spin" : undefined}>
-              <Icon as={RefreshCw} className="size-4" />
-            </View>
-            <Text>Synchroniser</Text>
+            <Icon as={PenSquare} className="size-4" />
+            <Text>Nouveau message</Text>
           </Button>
+          {showFilter ? (
+            <View className="ml-2 shrink-0">
+              <SegmentedControl
+                options={[
+                  { value: "all", label: "Tous" },
+                  { value: "unseen", label: "Non lus" },
+                ]}
+                value={unseenOnly ? "unseen" : "all"}
+                onChange={(value) => onUnseenOnly(value === "unseen")}
+              />
+            </View>
+          ) : null}
+          {showCommands ? (
+            <>
+              <Command
+                icon={Trash2}
+                label="Supprimer"
+                disabled={noTarget || inTrash}
+                onPress={onDelete}
+              />
+              <Command icon={Archive} label="Archiver" disabled={noTarget} onPress={onArchive} />
+              <Command
+                icon={FolderInput}
+                label="Déplacer"
+                disabled={noTarget || folders.length === 0}
+                onPress={(x, y) => setMenu({ x, y })}
+              />
+              <Command
+                icon={Flag}
+                label={flagged ? "Retirer l'indicateur" : "Indicateur"}
+                disabled={noTarget}
+                onPress={onToggleFlag}
+              />
+              <Command
+                icon={anyUnseen ? MailOpen : Mail}
+                label={anyUnseen ? "Marquer comme lu" : "Marquer comme non lu"}
+                disabled={noTarget}
+                onPress={onToggleSeen}
+              />
+              {/* Synchroniser, comme Outlook : il tourne tant que la lecture dure. */}
+              <Button
+                variant="ghost"
+                size="sm"
+                onPress={onRefresh}
+                disabled={refreshing}
+                accessibilityRole="button"
+                accessibilityLabel={refreshing ? "Synchronisation en cours" : "Synchroniser"}
+                accessibilityState={{ busy: refreshing }}
+              >
+                {/* La rotation est posée sur un conteneur : sur l'icône elle-même, elle la faisait disparaître
+                pendant toute la synchronisation (Yann, 7 décembre, vidéo). */}
+                <View className={refreshing ? "animate-spin" : undefined}>
+                  <Icon as={RefreshCw} className="size-4" />
+                </View>
+                <Text>Synchroniser</Text>
+              </Button>
+            </>
+          ) : null}
         </View>
       </ScrollView>
 

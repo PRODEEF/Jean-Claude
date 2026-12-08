@@ -299,6 +299,11 @@ function Mailbox({
     if (!expanded) setStage("list");
   };
 
+  const composeNew = () => {
+    setSettingsOpen(false);
+    startCompose(EMPTY_DRAFT, view.kind === "folder" ? view.accountId : (first?.id ?? ""), "new");
+  };
+
   const foldersPane = (
     <MailFolderTree
       accounts={accounts}
@@ -312,14 +317,7 @@ function Mailbox({
       onSettings={() => setSettingsOpen(true)}
       // Fermeture : `dropMails` est défini plus bas, après les actions qu'il réutilise.
       onDropMails={(folder, batch) => dropMails(folder, batch)}
-      onCompose={() => {
-        setSettingsOpen(false);
-        startCompose(
-          EMPTY_DRAFT,
-          view.kind === "folder" ? view.accountId : (first?.id ?? ""),
-          "new",
-        );
-      }}
+      onCompose={expanded ? undefined : composeNew}
     />
   );
 
@@ -399,6 +397,7 @@ function Mailbox({
       }}
       onShowFolders={expanded ? undefined : () => setStage("folders")}
       dragTargetsFor={(entry) => dragTargetsFor(entry)}
+      desktop={expanded}
       onRowSeen={(message) => rowSeen(message)}
       onRowFlag={(message) => rowFlag(message)}
       onRowTrash={inTrashView ? undefined : (message) => rowTrash(message)}
@@ -681,8 +680,13 @@ function Mailbox({
   const { widths, setWidths, persist } = columns;
   return (
     <View className="flex-1">
-      {settingsOpen || composing ? null : (
+      {
         <MailCommandBar
+          onCompose={composeNew}
+          showFilter={!settingsOpen}
+          unseenOnly={unseenOnly}
+          onUnseenOnly={setUnseenOnly}
+          showCommands={!settingsOpen && composing === null}
           noTarget={targets.length === 0}
           inTrash={inTrashView}
           folders={(targetFolders.data ?? []).filter((entry) => entry.path !== targets[0]?.folder)}
@@ -696,7 +700,7 @@ function Mailbox({
           onToggleSeen={seenTargets}
           onRefresh={refresh}
         />
-      )}
+      }
       <View className="flex-1 flex-row">
         <View style={{ width: widths.folders }}>{foldersPane}</View>
         <ColumnResizer
@@ -760,6 +764,7 @@ function ListPane({
   onSelect,
   onShowFolders,
   dragTargetsFor,
+  desktop,
   onRowSeen,
   onRowFlag,
   onRowTrash,
@@ -803,6 +808,8 @@ function ListPane({
   onSelect: (message: MailMessageSummary, mode: PickMode) => void;
   /** Ce qu'emporte un mail qu'on glisse : toute la sélection s'il en fait partie, lui seul sinon. */
   dragTargetsFor: (message: MailMessageSummary) => MailTarget[];
+  /** Ordinateur : le titre, la loupe et « Tous / Non lus » sont dans le bandeau et la barre d'actions. */
+  desktop: boolean;
   /** Boutons d'une ligne au survol (ordinateur) : lu / non lu, drapeau, corbeille. */
   onRowSeen: (message: MailMessageSummary) => void;
   onRowFlag: (message: MailMessageSummary) => void;
@@ -816,120 +823,126 @@ function ListPane({
 
   return (
     <View className="flex-1">
-      <View className="border-border flex-row items-center justify-between gap-2 border-b px-3 py-2">
-        <View className="min-w-0 shrink flex-row items-center gap-1">
-          {onShowFolders ? (
-            <Button
-              variant="ghost"
-              size="sm"
-              onPress={onShowFolders}
-              accessibilityRole="button"
-              accessibilityLabel="Voir les dossiers"
-            >
-              <Icon as={Folder} className="size-4" />
-            </Button>
-          ) : null}
-          <Text className="min-w-0 shrink font-semibold" numberOfLines={1}>
-            {title}
-          </Text>
-        </View>
-        <View className="flex-row items-center">
-          <Button
-            variant="ghost"
-            size="sm"
-            onPress={() => {
-              if (searching) onSearch("");
-              setSearching(!searching);
-            }}
-            accessibilityRole="button"
-            accessibilityLabel={
-              searching ? "Fermer la recherche dans la liste" : "Chercher dans la liste"
-            }
-            accessibilityState={{ expanded: searching }}
-          >
-            <Icon as={searching ? X : Search} className="size-4" />
-          </Button>
-          {/* Le bouton tourne tant que la lecture dure : immobile, on ne savait pas s'il
-              travaillait (Yann, 30 novembre : « ne tourne pas, dark pattern »). */}
-          {onRefresh ? (
-            <Button
-              variant="ghost"
-              size="sm"
-              onPress={onRefresh}
-              disabled={refreshing}
-              accessibilityRole="button"
-              accessibilityLabel={refreshing ? "Actualisation en cours" : "Actualiser les mails"}
-              accessibilityState={{ busy: refreshing }}
-            >
-              {/* La rotation est posée sur un conteneur : sur l'icône elle-même, elle la faisait disparaître
-                pendant toute la synchronisation (Yann, 7 décembre, vidéo). */}
-              <View className={refreshing ? "animate-spin" : undefined}>
-                <Icon as={RefreshCw} className="size-4" />
-              </View>
-            </Button>
-          ) : null}
-        </View>
-      </View>
-
-      <View className="border-border gap-2 border-b px-3 py-2">
-        {searching ? (
-          <Input
-            value={search}
-            onChangeText={onSearch}
-            placeholder="Expéditeur, objet ou texte"
-            autoFocus
-            autoCapitalize="none"
-            autoCorrect={false}
-            returnKeyType="search"
-            accessibilityLabel="Chercher dans la liste"
-          />
-        ) : null}
-        {/* La sélection se range sur la même ligne que « Tous / Non lus » : une ligne de
-            plus décalait la liste d'un cran à chaque sélection (Yann, 4 décembre). */}
-        <View className="flex-row items-center justify-between gap-2">
-          <View className="shrink-0">
-            <SegmentedControl
-              options={[
-                { value: "all", label: "Tous" },
-                { value: "unseen", label: "Non lus" },
-              ]}
-              value={unseenOnly ? "unseen" : "all"}
-              onChange={(value) => onUnseenOnly(value === "unseen")}
-            />
-          </View>
-          {picked.length > 1 ? (
-            <View className="min-w-0 shrink flex-row items-center gap-1">
-              <Text
-                className="text-muted-foreground min-w-0 shrink text-sm"
-                numberOfLines={1}
-                accessibilityLiveRegion="polite"
+      {desktop ? null : (
+        <View className="border-border flex-row items-center justify-between gap-2 border-b px-3 py-2">
+          <View className="min-w-0 shrink flex-row items-center gap-1">
+            {onShowFolders ? (
+              <Button
+                variant="ghost"
+                size="sm"
+                onPress={onShowFolders}
+                accessibilityRole="button"
+                accessibilityLabel="Voir les dossiers"
               >
-                {`${picked.length} sélectionnés`}
-              </Text>
-              {onDeletePicked ? (
+                <Icon as={Folder} className="size-4" />
+              </Button>
+            ) : null}
+            <Text className="min-w-0 shrink font-semibold" numberOfLines={1}>
+              {title}
+            </Text>
+          </View>
+          <View className="flex-row items-center">
+            <Button
+              variant="ghost"
+              size="sm"
+              onPress={() => {
+                if (searching) onSearch("");
+                setSearching(!searching);
+              }}
+              accessibilityRole="button"
+              accessibilityLabel={
+                searching ? "Fermer la recherche dans la liste" : "Chercher dans la liste"
+              }
+              accessibilityState={{ expanded: searching }}
+            >
+              <Icon as={searching ? X : Search} className="size-4" />
+            </Button>
+            {/* Le bouton tourne tant que la lecture dure : immobile, on ne savait pas s'il
+              travaillait (Yann, 30 novembre : « ne tourne pas, dark pattern »). */}
+            {onRefresh ? (
+              <Button
+                variant="ghost"
+                size="sm"
+                onPress={onRefresh}
+                disabled={refreshing}
+                accessibilityRole="button"
+                accessibilityLabel={refreshing ? "Actualisation en cours" : "Actualiser les mails"}
+                accessibilityState={{ busy: refreshing }}
+              >
+                {/* La rotation est posée sur un conteneur : sur l'icône elle-même, elle la faisait disparaître
+                pendant toute la synchronisation (Yann, 7 décembre, vidéo). */}
+                <View className={refreshing ? "animate-spin" : undefined}>
+                  <Icon as={RefreshCw} className="size-4" />
+                </View>
+              </Button>
+            ) : null}
+          </View>
+        </View>
+      )}
+
+      {desktop && picked.length <= 1 ? null : (
+        <View className="border-border gap-2 border-b px-3 py-2">
+          {searching && !desktop ? (
+            <Input
+              value={search}
+              onChangeText={onSearch}
+              placeholder="Expéditeur, objet ou texte"
+              autoFocus
+              autoCapitalize="none"
+              autoCorrect={false}
+              returnKeyType="search"
+              accessibilityLabel="Chercher dans la liste"
+            />
+          ) : null}
+          {/* La sélection se range sur la même ligne que « Tous / Non lus » : une ligne de
+            plus décalait la liste d'un cran à chaque sélection (Yann, 4 décembre). */}
+          <View className="flex-row items-center justify-between gap-2">
+            {desktop ? null : (
+              <View className="shrink-0">
+                <SegmentedControl
+                  options={[
+                    { value: "all", label: "Tous" },
+                    { value: "unseen", label: "Non lus" },
+                  ]}
+                  value={unseenOnly ? "unseen" : "all"}
+                  onChange={(value) => onUnseenOnly(value === "unseen")}
+                />
+              </View>
+            )}
+            {picked.length > 1 ? (
+              <View className="min-w-0 shrink flex-row items-center gap-1">
+                <Text
+                  className="text-muted-foreground min-w-0 shrink text-sm"
+                  numberOfLines={1}
+                  accessibilityLiveRegion="polite"
+                >
+                  {`${picked.length} sélectionnés`}
+                </Text>
+                {onDeletePicked ? (
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    onPress={onDeletePicked}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Supprimer les ${picked.length} mails sélectionnés`}
+                  >
+                    <Icon as={Trash2} className="size-4" />
+                  </Button>
+                ) : null}
                 <Button
                   variant="ghost"
                   size="icon"
-                  onPress={onDeletePicked}
+                  onPress={onClearPicked}
                   accessibilityRole="button"
-                  accessibilityLabel={`Supprimer les ${picked.length} mails sélectionnés`}
+                  accessibilityLabel="Tout désélectionner"
                 >
-                  <Icon as={Trash2} className="size-4" />
+                  <Icon as={X} className="size-4" />
                 </Button>
-              ) : null}
-              <Button
-                variant="ghost"
-                size="icon"
-                onPress={onClearPicked}
-                accessibilityRole="button"
-                accessibilityLabel="Tout désélectionner"
-              >
-                <Icon as={X} className="size-4" />
-              </Button>
-            </View>
-          ) : null}
+              </View>
+            ) : null}
+          </View>
         </View>
-      </View>
+      )}
 
       {unreachable.length > 0 ? (
         <Text className="text-destructive px-3 py-2 text-xs">
