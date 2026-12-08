@@ -1,7 +1,22 @@
 import { ImapFlow } from "imapflow";
 import { simpleParser, type AddressObject } from "mailparser";
 import nodemailer from "nodemailer";
-import type { MailFolder, MailMessage, MailMessageSummary, MovedMail, MovedMails, SendMail } from "@jc/domain";
+import type {
+  MailFolder,
+  MailMessage,
+  MailMessageSummary,
+  MovedMail,
+  MovedMails,
+  MailContact,
+  SendMail,
+} from "@jc/domain";
+import {
+  binDayPath,
+  binFolderDay,
+  binParentPath,
+  INBOX_PATH,
+  isExpiredBinFolder,
+} from "@jc/domain";
 import { logger } from "../logger.js";
 import {
   ARCHIVE_NAMES,
@@ -23,7 +38,7 @@ export type MailboxSummary = Omit<MailMessageSummary, "accountId">;
 export type MailboxMessage = Omit<MailMessage, "accountId">;
 
 /** Où va un mail déplacé : la corbeille, les archives, ou un dossier au choix. */
-export type MailboxDestination = "trash" | "archive" | { folder: string };
+export type MailboxDestination = "trash" | "bin" | "archive" | { folder: string };
 
 /**
  * Ce qu'il est advenu d'un déplacement : fait, sans destination dans cette
@@ -31,8 +46,14 @@ export type MailboxDestination = "trash" | "archive" | { folder: string };
  */
 export type MoveOutcome = MovedMail | "no-destination" | "already-there";
 
+/** Ce que la purge a trouvé : les dossiers expirés, et s'ils ont vraiment été effacés. */
+export type PurgeOutcome = { expired: number; deleted: number };
+
 /** Comme `MoveOutcome`, pour un lot : où est arrivé chaque mail. */
 export type MoveManyOutcome = MovedMails | "no-destination" | "already-there";
+
+/** Le mail tel qu'il part : le texte tapé, sa version HTML (mise en forme simple) et son texte brut. */
+export type OutgoingMail = SendMail & { html: string };
 
 /** Une pièce jointe, avec son contenu, prête à être renvoyée. */
 export type MailboxAttachment = { filename: string; contentType: string; content: Buffer };
@@ -97,6 +118,13 @@ export interface IMailbox {
     uid: number,
     destination: MailboxDestination,
   ): Promise<MoveOutcome>;
+  /**
+   * Efface les sous-dossiers de la seconde Corbeille qui ont atteint 30 jours. Sans `live`, ne fait
+   * que dire ce qui serait effacé (première semaine : on regarde avant de supprimer pour de bon).
+   */
+  purgeBin(credentials: MailboxCredentials, now: Date, live: boolean): Promise<PurgeOutcome>;
+  /** Les correspondants des derniers mails envoyés et reçus, les plus fréquents d'abord. */
+  contacts(credentials: MailboxCredentials): Promise<MailContact[]>;
   /** Déplace plusieurs messages d'un même dossier sur une seule connexion. */
   moveMany(
     credentials: MailboxCredentials,
@@ -122,7 +150,7 @@ export interface IMailbox {
    * Envoie le mail par le serveur sortant de la boîte, puis en garde une copie
    * dans « Envoyés ». Lève si l'envoi est refusé ; la copie, elle, est au mieux.
    */
-  send(credentials: MailboxCredentials, mail: SendMail): Promise<void>;
+  send(credentials: MailboxCredentials, mail: OutgoingMail): Promise<void>;
 }
 
 /**
@@ -130,6 +158,14 @@ export interface IMailbox {
  * pas assez pour télécharger une pièce jointe par message de la liste.
  */
 const PREVIEW_BYTES = 4096;
+
+/** Au plus ce nombre de sous-dossiers effacés par boîte et par passage : une erreur ne vide pas tout. */
+const PURGE_MAX_FOLDERS = 40;
+
+/** Combien de mails récents de chaque dossier sont lus pour trouver les correspondants. */
+const CONTACTS_SCANNED = 150;
+/** Combien d'adresses sont rendues à l'écran de rédaction. */
+const CONTACTS_RETURNED = 300;
 
 /** Au-delà, une boîte qui ne répond pas ferait attendre l'écran sans fin. */
 const TIMEOUT_MS = 15_000;
@@ -173,6 +209,30 @@ async function withFolder<T>(
 }
 
 /**
+ * Crée à la demande le dossier parent puis le sous-dossier du jour, et rend le chemin de ce dernier.
+ * Un dossier déjà là n'est pas une erreur ; une création refusée qui laisse le dossier absent l'est.
+ */
+async function ensureBinFolder(
+  client: ImapFlow,
+  trashPath: string,
+  delimiter: string,
+  now: Date,
+): Promise<string> {
+  const parent = binParentPath(trashPath, delimiter);
+  const day = binDayPath(parent, delimiter, now);
+  for (const path of [parent, day]) {
+    try {
+      await client.mailboxCreate(path);
+    } catch (error) {
+      // « Existe déjà » se dit de façons diverses selon les serveurs : on regarde plutôt la liste.
+      const known = (await client.list()).some((entry) => entry.path === path);
+      if (!known) throw error;
+    }
+  }
+  return day;
+}
+
+/**
  * Déplace des mails sur UNE connexion : la corbeille ou les archives ne sont
  * cherchées qu'une fois (liste des dossiers), puis une seule commande déplace
  * tout le lot — c'était, mail par mail, une connexion et une liste de dossiers
@@ -191,17 +251,25 @@ async function moveUids(
     if (typeof destination === "object") {
       target = destination.folder;
     } else {
-      const raw: RawFolder[] = (await client.list()).map((entry) => ({
+      const entries = await client.list();
+      const raw: RawFolder[] = entries.map((entry) => ({
         path: entry.path,
         name: entry.name,
         specialUse: entry.specialUse,
         unseen: 0,
         selectable: !entry.flags.has("\\Noselect"),
       }));
-      target =
-        destination === "trash"
-          ? pickFolder(raw, "\\Trash", TRASH_NAMES)
-          : pickFolder(raw, "\\Archive", ARCHIVE_NAMES);
+      if (destination === "bin") {
+        // Le sous-dossier du jour, sous « Corbeille 30 jours », à côté de la Corbeille du fournisseur.
+        const trash = pickFolder(raw, "\\Trash", TRASH_NAMES);
+        const delimiter = entries.find((entry) => entry.path === trash)?.delimiter ?? "/";
+        target = trash ? await ensureBinFolder(client, trash, delimiter, new Date()) : null;
+      } else {
+        target =
+          destination === "trash"
+            ? pickFolder(raw, "\\Trash", TRASH_NAMES)
+            : pickFolder(raw, "\\Archive", ARCHIVE_NAMES);
+      }
     }
     if (!target) return "no-destination";
     if (target === folder) return "already-there";
@@ -433,6 +501,105 @@ export const mailbox: IMailbox = {
     return { folder: outcome.folder, uid: outcome.moved[0]?.newUid ?? null };
   },
 
+  async purgeBin(credentials, now, live) {
+    const client = connect(credentials);
+    await client.connect();
+    try {
+      const entries = await client.list();
+      // Strict : seuls les sous-dossiers datés de « Corbeille 30 jours » arrivés à terme, jamais
+      // un dossier de l'utilisateur. Les plus profonds d'abord, au cas où des sous-dossiers existent.
+      const expired = entries
+        .filter(
+          (entry) =>
+            entry.delimiter !== undefined &&
+            binFolderDay(entry.path, entry.delimiter) !== null &&
+            isExpiredBinFolder(entry.path, entry.delimiter, now),
+        )
+        .slice(0, PURGE_MAX_FOLDERS);
+      let deleted = 0;
+      if (live) {
+        for (const entry of expired) {
+          try {
+            await client.mailboxDelete(entry.path);
+            deleted += 1;
+          } catch (error) {
+            logger.warn(
+              SCOPE,
+              "Sous-dossier de la seconde Corbeille non effacé.",
+              error instanceof Error ? error.message : error,
+            );
+          }
+        }
+      }
+      return { expired: expired.length, deleted };
+    } finally {
+      await client.logout().catch((error: unknown) => {
+        logger.warn(SCOPE, "Fermeture de la connexion en échec.", error);
+      });
+    }
+  },
+
+  async contacts(credentials) {
+    const client = connect(credentials);
+    await client.connect();
+    try {
+      const folders: RawFolder[] = (await client.list()).map((entry) => ({
+        path: entry.path,
+        name: entry.name,
+        specialUse: entry.specialUse,
+        unseen: 0,
+        selectable: !entry.flags.has("\\Noselect"),
+      }));
+      const sent = pickFolder(folders, "\\Sent", SENT_NAMES);
+      const own = credentials.address.toLowerCase();
+      const tally = new Map<string, { name: string; score: number }>();
+      const add = (
+        entry: { name?: string | undefined; address?: string | undefined },
+        weight: number,
+      ) => {
+        const address = entry.address?.trim().toLowerCase();
+        if (!address || address === own) return;
+        const known = tally.get(address);
+        tally.set(address, {
+          name: known?.name || entry.name?.trim() || "",
+          score: (known?.score ?? 0) + weight,
+        });
+      };
+
+      // Ceux à qui on écrit pèsent plus que ceux qui écrivent : ils reviennent en premier.
+      const sources: { path: string; weight: number; read: "to" | "from" }[] = [
+        ...(sent ? [{ path: sent, weight: 3, read: "to" as const }] : []),
+        { path: INBOX_PATH, weight: 1, read: "from" as const },
+      ];
+      for (const source of sources) {
+        const lock = await client.getMailboxLock(source.path, { readOnly: true });
+        try {
+          const total = client.mailbox && client.mailbox.exists ? client.mailbox.exists : 0;
+          if (total === 0) continue;
+          const range = `${Math.max(1, total - CONTACTS_SCANNED + 1)}:*`;
+          for await (const message of client.fetch(range, { envelope: true })) {
+            const people =
+              source.read === "to"
+                ? [...(message.envelope?.to ?? []), ...(message.envelope?.cc ?? [])]
+                : (message.envelope?.from ?? []);
+            for (const person of people) add(person, source.weight);
+          }
+        } finally {
+          lock.release();
+        }
+      }
+
+      return [...tally.entries()]
+        .sort((a, b) => b[1].score - a[1].score)
+        .slice(0, CONTACTS_RETURNED)
+        .map(([address, { name }]) => ({ address, name }));
+    } finally {
+      await client.logout().catch((error: unknown) => {
+        logger.warn(SCOPE, "Fermeture de la connexion en échec.", error);
+      });
+    }
+  },
+
   moveMany(credentials, folder, uids, destination) {
     return moveUids(credentials, folder, uids, destination);
   },
@@ -472,6 +639,12 @@ export const mailbox: IMailbox = {
         cc: mail.cc,
         subject: mail.subject,
         text: mail.text,
+        html: mail.html,
+        attachments: mail.attachments.map((file) => ({
+          filename: file.filename,
+          contentType: file.contentType,
+          content: Buffer.from(file.content, "base64"),
+        })),
         ...(mail.inReplyTo ? { inReplyTo: mail.inReplyTo, references: mail.inReplyTo } : {}),
       });
     if (!Buffer.isBuffer(composed.message)) throw new Error("Message non composé.");

@@ -204,6 +204,12 @@ export const mailRoutes = new Hono<AuthEnv>()
     },
   )
 
+  .get("/accounts/:accountId/contacts", validate("param", accountParamSchema), async (c) => {
+    const user = c.get("user");
+    const { accountId } = c.req.valid("param");
+    return c.json(await service.contacts(user.id, accountId, user.accessToken));
+  })
+
   .post(
     "/accounts/:accountId/send",
     validate("param", z.object({ accountId: uuidSchema })),

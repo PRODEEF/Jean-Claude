@@ -1,6 +1,7 @@
 import type {
   ConnectMailAccount,
   MailAccount,
+  MailContact,
   MailFolder,
   MailInbox,
   MailMessage,
@@ -14,6 +15,7 @@ import {
   isMyKSuiteAddress,
   MAIL_ATTACHMENT_MAX_BYTES,
   MAX_MAIL_ACCOUNTS,
+  renderOutgoing,
 } from "@jc/domain";
 import { httpError } from "../../core/http.js";
 import { logger } from "../../core/logger.js";
@@ -307,6 +309,16 @@ export class MailService {
     return outcome;
   }
 
+  /** Les correspondants d'une boîte, pour proposer des adresses pendant la rédaction. */
+  async contacts(userId: string, accountId: string, accessToken: string): Promise<MailContact[]> {
+    const credentials = this.credentialsOf(await this.accountOf(userId, accountId, accessToken));
+    try {
+      return await this.mailbox.contacts(credentials);
+    } catch (error) {
+      throw this.unreachable(error);
+    }
+  }
+
   /** Pose ou retire le drapeau d'un mail. */
   async setFlagged(
     userId: string,
@@ -353,7 +365,9 @@ export class MailService {
   ): Promise<void> {
     const credentials = this.credentialsOf(await this.accountOf(userId, accountId, accessToken));
     try {
-      await this.mailbox.send(credentials, mail);
+      // Le texte tapé reste la source : l'HTML et le texte brut en sortent ici, une seule fois.
+      const { text, html } = renderOutgoing(mail.text);
+      await this.mailbox.send(credentials, { ...mail, text, html });
     } catch (error) {
       logger.warn(SCOPE, "Envoi en échec.", error instanceof Error ? error.message : error);
       throw httpError(502, "Le mail n'a pas pu être envoyé. Il n'est pas parti : réessayez.");

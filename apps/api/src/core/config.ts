@@ -63,6 +63,9 @@ export const config = {
   // Clé de 32 octets en base 64 qui chiffre le mot de passe des boîtes mail
   // reliées. Vide : la messagerie refuse de relier une boîte, rien n'est écrit.
   mailEncryptionKey: process.env["MAIL_ENCRYPTION_KEY"]?.trim() ?? "",
+  // Seconde Corbeille des mails : tant que cette variable n'est pas « true », la passe quotidienne
+  // se contente de compter ce qu'elle effacerait, sans rien supprimer (première semaine).
+  mailBinPurgeLive: process.env["MAIL_BIN_PURGE_LIVE"]?.trim() === "true",
   /** Adresse publique de l'app, pour le lien dans l'e-mail d'invitation. */
   appUrl: (process.env["APP_URL"]?.trim() ?? "").replace(/\/$/, ""),
 } as const;

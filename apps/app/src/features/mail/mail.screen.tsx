@@ -32,6 +32,7 @@ import {
   nextAfterRemoval,
   draftFor,
   EMPTY_DRAFT,
+  withSignature,
   groupByDay,
   INBOX_PATH,
   MAIL_MAX_LIMIT,
@@ -66,6 +67,7 @@ import { useMailPreview, type MailPreview } from "./use-mail-preview";
 import { senderAddress, useTrustedSenders } from "./use-trusted-senders";
 import { CAN_DOWNLOAD, downloadFile } from "./download-file";
 import { useMailDragSource } from "./mail-drag";
+import { useMailSignatures } from "./use-mail-signature";
 import { MailFolderTree, type MailView } from "./MailFolderTree";
 import {
   useMailUnseen,
@@ -224,6 +226,8 @@ function Mailbox({
   const [undo, setUndo] = useState<{
     id: number;
     count: number;
+    /** Ce que dit le bandeau : « 3 mails mis à la corbeille », « Mail déplacé vers « Factures »… */
+    label: string;
     trashed: TrashedMail[] | null;
   } | null>(null);
   // « Annuler » demandé avant la réponse du serveur : on rétablit dès qu'elle arrive.
@@ -288,15 +292,23 @@ function Mailbox({
 
   // Le brouillon d'un même message (nouveau, ou réponse à tel mail) est retrouvé
   // à la réouverture : on le charge avant d'afficher le formulaire.
+  const { signatureOf } = useMailSignatures();
   const startCompose = (draft: MailDraft, accountId: string, draftKey: string) => {
     void loadMailDraft(draftKey).then((saved) => {
-      setComposing({ key: Date.now(), accountId, draft, draftKey, saved });
+      // La signature se glisse sous le curseur, avant le texte cité ; un brouillon retrouvé a déjà la sienne.
+      const withSig = { ...draft, text: withSignature(draft.text, signatureOf(accountId)) };
+      setComposing({ key: Date.now(), accountId, draft: withSig, draftKey, saved });
       setStage("compose");
     });
   };
   const closeCompose = () => {
     setComposing(null);
     if (!expanded) setStage("list");
+  };
+
+  const composeNew = () => {
+    setSettingsOpen(false);
+    startCompose(EMPTY_DRAFT, view.kind === "folder" ? view.accountId : (first?.id ?? ""), "new");
   };
 
   const foldersPane = (
@@ -312,14 +324,7 @@ function Mailbox({
       onSettings={() => setSettingsOpen(true)}
       // Fermeture : `dropMails` est défini plus bas, après les actions qu'il réutilise.
       onDropMails={(folder, batch) => dropMails(folder, batch)}
-      onCompose={() => {
-        setSettingsOpen(false);
-        startCompose(
-          EMPTY_DRAFT,
-          view.kind === "folder" ? view.accountId : (first?.id ?? ""),
-          "new",
-        );
-      }}
+      onCompose={expanded ? undefined : composeNew}
     />
   );
 
@@ -353,8 +358,16 @@ function Mailbox({
       selected={current ? { accountId: current.accountId, uid: current.uid } : null}
       picked={picked}
       onClearPicked={() => setPicking(null)}
-      onDeletePicked={inTrashView ? undefined : () => trashTargets()}
-      undo={undo ? { count: undo.count, lost: undo.trashed ? lostCount(undo.trashed) : 0 } : null}
+      onDeletePicked={() => trashTargets()}
+      undo={
+        undo
+          ? {
+              count: undo.count,
+              label: undo.label,
+              lost: undo.trashed ? lostCount(undo.trashed) : 0,
+            }
+          : null
+      }
       onUndo={() => {
         if (!undo) return;
         if (undo.trashed) restore.mutate(undo.trashed);
@@ -399,9 +412,10 @@ function Mailbox({
       }}
       onShowFolders={expanded ? undefined : () => setStage("folders")}
       dragTargetsFor={(entry) => dragTargetsFor(entry)}
+      desktop={expanded}
       onRowSeen={(message) => rowSeen(message)}
       onRowFlag={(message) => rowFlag(message)}
-      onRowTrash={inTrashView ? undefined : (message) => rowTrash(message)}
+      onRowTrash={(message) => rowTrash(message)}
     />
   );
 
@@ -426,7 +440,7 @@ function Mailbox({
   // `fromRow` : le bouton d'une ligne vise ce mail seul. Un autre mail est alors jeté sans toucher à
   // la lecture en cours ; seul le mail ouvert fait ouvrir son voisin.
   const trashBatch = (batch: MailTarget[], fromRow = false) => {
-    if (batch.length === 0 || inTrashView) return;
+    if (batch.length === 0) return;
     if (
       current &&
       batch.some((entry) => entry.uid === current.uid && entry.accountId === current.accountId)
@@ -451,19 +465,40 @@ function Mailbox({
     const next =
       nextKey === null ? undefined : messages.find((entry) => mailKey(entry) === nextKey);
     if (next) openMail(next);
-    const id = Date.now();
-    setUndo({ id, count: batch.length, trashed: null });
-    trash.mutate(batch, {
-      onSuccess: (trashed) => {
-        if (cancelledRef.current === id) {
-          restore.mutate(trashed);
-          return;
-        }
-        setUndo((current) => (current?.id === id ? { ...current, trashed } : current));
-      },
-      onError: () => setUndo((current) => (current?.id === id ? null : current)),
-    });
+    offerUndo(
+      batch.length,
+      inTrashView
+        ? batch.length > 1
+          ? `${batch.length} mails supprimés, gardés 30 jours`
+          : "Mail supprimé, gardé 30 jours"
+        : batch.length > 1
+          ? `${batch.length} mails mis à la corbeille`
+          : "Mail mis à la corbeille",
+      (id) =>
+        trash.mutate(
+          { targets: batch, to: inTrashView ? "bin" : "trash" },
+          {
+            onSuccess: (done) => settleUndo(id, done),
+            onError: () => dropUndo(id),
+          },
+        ),
+    );
   };
+
+  // Le bandeau « Annuler » paraît dès le geste ; il se remplit à la réponse du serveur.
+  const offerUndo = (count: number, label: string, run: (id: number) => void) => {
+    const id = Date.now();
+    setUndo({ id, count, label, trashed: null });
+    run(id);
+  };
+  const settleUndo = (id: number, done: TrashedMail[]) => {
+    if (cancelledRef.current === id) {
+      restore.mutate(done);
+      return;
+    }
+    setUndo((current) => (current?.id === id ? { ...current, trashed: done } : current));
+  };
+  const dropUndo = (id: number) => setUndo((current) => (current?.id === id ? null : current));
 
   // Clavier de la liste, comme Outlook et Hotmail : Retour arrière ou Suppr jette
   // la sélection ; ↑ et ↓ changent de mail, Maj + flèche étend la plage, Ctrl ou
@@ -541,11 +576,20 @@ function Mailbox({
       setOpened(null);
     }
     setPicking(null);
-    moveMany.mutate({
-      targets: batch,
-      destination:
-        folder.name === "Archives" ? { to: "archive" } : { to: "folder", folder: folder.path },
-    });
+    const label =
+      batch.length > 1
+        ? `${batch.length} mails déplacés vers « ${folder.name} »`
+        : `Mail déplacé vers « ${folder.name} »`;
+    offerUndo(batch.length, label, (id) =>
+      moveMany.mutate(
+        {
+          targets: batch,
+          destination:
+            folder.name === "Archives" ? { to: "archive" } : { to: "folder", folder: folder.path },
+        },
+        { onSuccess: (done) => settleUndo(id, done), onError: () => dropUndo(id) },
+      ),
+    );
   };
   const flagTargets = () => {
     const flagged = !allFlagged;
@@ -681,10 +725,14 @@ function Mailbox({
   const { widths, setWidths, persist } = columns;
   return (
     <View className="flex-1">
-      {settingsOpen || composing ? null : (
+      {
         <MailCommandBar
+          onCompose={composeNew}
+          showFilter={!settingsOpen}
+          unseenOnly={unseenOnly}
+          onUnseenOnly={setUnseenOnly}
+          showCommands={!settingsOpen && composing === null}
           noTarget={targets.length === 0}
-          inTrash={inTrashView}
           folders={(targetFolders.data ?? []).filter((entry) => entry.path !== targets[0]?.folder)}
           flagged={allFlagged}
           anyUnseen={anyUnseen}
@@ -696,7 +744,7 @@ function Mailbox({
           onToggleSeen={seenTargets}
           onRefresh={refresh}
         />
-      )}
+      }
       <View className="flex-1 flex-row">
         <View style={{ width: widths.folders }}>{foldersPane}</View>
         <ColumnResizer
@@ -760,6 +808,7 @@ function ListPane({
   onSelect,
   onShowFolders,
   dragTargetsFor,
+  desktop,
   onRowSeen,
   onRowFlag,
   onRowTrash,
@@ -779,7 +828,7 @@ function ListPane({
   /** Absent là où l'on ne supprime pas (la corbeille). */
   onDeletePicked: (() => void) | undefined;
   /** Le dernier lot jeté, et combien ne pourront pas revenir. */
-  undo: { count: number; lost: number } | null;
+  undo: { count: number; label: string; lost: number } | null;
   onUndo: () => void;
   /** Même texte que la barre du bandeau : la loupe d'ici et la barre cherchent la même chose. */
   search: string;
@@ -803,6 +852,8 @@ function ListPane({
   onSelect: (message: MailMessageSummary, mode: PickMode) => void;
   /** Ce qu'emporte un mail qu'on glisse : toute la sélection s'il en fait partie, lui seul sinon. */
   dragTargetsFor: (message: MailMessageSummary) => MailTarget[];
+  /** Ordinateur : le titre, la loupe et « Tous / Non lus » sont dans le bandeau et la barre d'actions. */
+  desktop: boolean;
   /** Boutons d'une ligne au survol (ordinateur) : lu / non lu, drapeau, corbeille. */
   onRowSeen: (message: MailMessageSummary) => void;
   onRowFlag: (message: MailMessageSummary) => void;
@@ -816,120 +867,126 @@ function ListPane({
 
   return (
     <View className="flex-1">
-      <View className="border-border flex-row items-center justify-between gap-2 border-b px-3 py-2">
-        <View className="min-w-0 shrink flex-row items-center gap-1">
-          {onShowFolders ? (
-            <Button
-              variant="ghost"
-              size="sm"
-              onPress={onShowFolders}
-              accessibilityRole="button"
-              accessibilityLabel="Voir les dossiers"
-            >
-              <Icon as={Folder} className="size-4" />
-            </Button>
-          ) : null}
-          <Text className="min-w-0 shrink font-semibold" numberOfLines={1}>
-            {title}
-          </Text>
-        </View>
-        <View className="flex-row items-center">
-          <Button
-            variant="ghost"
-            size="sm"
-            onPress={() => {
-              if (searching) onSearch("");
-              setSearching(!searching);
-            }}
-            accessibilityRole="button"
-            accessibilityLabel={
-              searching ? "Fermer la recherche dans la liste" : "Chercher dans la liste"
-            }
-            accessibilityState={{ expanded: searching }}
-          >
-            <Icon as={searching ? X : Search} className="size-4" />
-          </Button>
-          {/* Le bouton tourne tant que la lecture dure : immobile, on ne savait pas s'il
-              travaillait (Yann, 30 novembre : « ne tourne pas, dark pattern »). */}
-          {onRefresh ? (
-            <Button
-              variant="ghost"
-              size="sm"
-              onPress={onRefresh}
-              disabled={refreshing}
-              accessibilityRole="button"
-              accessibilityLabel={refreshing ? "Actualisation en cours" : "Actualiser les mails"}
-              accessibilityState={{ busy: refreshing }}
-            >
-              {/* La rotation est posée sur un conteneur : sur l'icône elle-même, elle la faisait disparaître
-                pendant toute la synchronisation (Yann, 7 décembre, vidéo). */}
-              <View className={refreshing ? "animate-spin" : undefined}>
-                <Icon as={RefreshCw} className="size-4" />
-              </View>
-            </Button>
-          ) : null}
-        </View>
-      </View>
-
-      <View className="border-border gap-2 border-b px-3 py-2">
-        {searching ? (
-          <Input
-            value={search}
-            onChangeText={onSearch}
-            placeholder="Expéditeur, objet ou texte"
-            autoFocus
-            autoCapitalize="none"
-            autoCorrect={false}
-            returnKeyType="search"
-            accessibilityLabel="Chercher dans la liste"
-          />
-        ) : null}
-        {/* La sélection se range sur la même ligne que « Tous / Non lus » : une ligne de
-            plus décalait la liste d'un cran à chaque sélection (Yann, 4 décembre). */}
-        <View className="flex-row items-center justify-between gap-2">
-          <View className="shrink-0">
-            <SegmentedControl
-              options={[
-                { value: "all", label: "Tous" },
-                { value: "unseen", label: "Non lus" },
-              ]}
-              value={unseenOnly ? "unseen" : "all"}
-              onChange={(value) => onUnseenOnly(value === "unseen")}
-            />
-          </View>
-          {picked.length > 1 ? (
-            <View className="min-w-0 shrink flex-row items-center gap-1">
-              <Text
-                className="text-muted-foreground min-w-0 shrink text-sm"
-                numberOfLines={1}
-                accessibilityLiveRegion="polite"
+      {desktop ? null : (
+        <View className="border-border flex-row items-center justify-between gap-2 border-b px-3 py-2">
+          <View className="min-w-0 shrink flex-row items-center gap-1">
+            {onShowFolders ? (
+              <Button
+                variant="ghost"
+                size="sm"
+                onPress={onShowFolders}
+                accessibilityRole="button"
+                accessibilityLabel="Voir les dossiers"
               >
-                {`${picked.length} sélectionnés`}
-              </Text>
-              {onDeletePicked ? (
+                <Icon as={Folder} className="size-4" />
+              </Button>
+            ) : null}
+            <Text className="min-w-0 shrink font-semibold" numberOfLines={1}>
+              {title}
+            </Text>
+          </View>
+          <View className="flex-row items-center">
+            <Button
+              variant="ghost"
+              size="sm"
+              onPress={() => {
+                if (searching) onSearch("");
+                setSearching(!searching);
+              }}
+              accessibilityRole="button"
+              accessibilityLabel={
+                searching ? "Fermer la recherche dans la liste" : "Chercher dans la liste"
+              }
+              accessibilityState={{ expanded: searching }}
+            >
+              <Icon as={searching ? X : Search} className="size-4" />
+            </Button>
+            {/* Le bouton tourne tant que la lecture dure : immobile, on ne savait pas s'il
+              travaillait (Yann, 30 novembre : « ne tourne pas, dark pattern »). */}
+            {onRefresh ? (
+              <Button
+                variant="ghost"
+                size="sm"
+                onPress={onRefresh}
+                disabled={refreshing}
+                accessibilityRole="button"
+                accessibilityLabel={refreshing ? "Actualisation en cours" : "Actualiser les mails"}
+                accessibilityState={{ busy: refreshing }}
+              >
+                {/* La rotation est posée sur un conteneur : sur l'icône elle-même, elle la faisait disparaître
+                pendant toute la synchronisation (Yann, 7 décembre, vidéo). */}
+                <View className={refreshing ? "animate-spin" : undefined}>
+                  <Icon as={RefreshCw} className="size-4" />
+                </View>
+              </Button>
+            ) : null}
+          </View>
+        </View>
+      )}
+
+      {desktop && picked.length <= 1 ? null : (
+        <View className="border-border gap-2 border-b px-3 py-2">
+          {searching && !desktop ? (
+            <Input
+              value={search}
+              onChangeText={onSearch}
+              placeholder="Expéditeur, objet ou texte"
+              autoFocus
+              autoCapitalize="none"
+              autoCorrect={false}
+              returnKeyType="search"
+              accessibilityLabel="Chercher dans la liste"
+            />
+          ) : null}
+          {/* La sélection se range sur la même ligne que « Tous / Non lus » : une ligne de
+            plus décalait la liste d'un cran à chaque sélection (Yann, 4 décembre). */}
+          <View className="flex-row items-center justify-between gap-2">
+            {desktop ? null : (
+              <View className="shrink-0">
+                <SegmentedControl
+                  options={[
+                    { value: "all", label: "Tous" },
+                    { value: "unseen", label: "Non lus" },
+                  ]}
+                  value={unseenOnly ? "unseen" : "all"}
+                  onChange={(value) => onUnseenOnly(value === "unseen")}
+                />
+              </View>
+            )}
+            {picked.length > 1 ? (
+              <View className="min-w-0 shrink flex-row items-center gap-1">
+                <Text
+                  className="text-muted-foreground min-w-0 shrink text-sm"
+                  numberOfLines={1}
+                  accessibilityLiveRegion="polite"
+                >
+                  {`${picked.length} sélectionnés`}
+                </Text>
+                {onDeletePicked ? (
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    onPress={onDeletePicked}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Supprimer les ${picked.length} mails sélectionnés`}
+                  >
+                    <Icon as={Trash2} className="size-4" />
+                  </Button>
+                ) : null}
                 <Button
                   variant="ghost"
                   size="icon"
-                  onPress={onDeletePicked}
+                  onPress={onClearPicked}
                   accessibilityRole="button"
-                  accessibilityLabel={`Supprimer les ${picked.length} mails sélectionnés`}
+                  accessibilityLabel="Tout désélectionner"
                 >
-                  <Icon as={Trash2} className="size-4" />
+                  <Icon as={X} className="size-4" />
                 </Button>
-              ) : null}
-              <Button
-                variant="ghost"
-                size="icon"
-                onPress={onClearPicked}
-                accessibilityRole="button"
-                accessibilityLabel="Tout désélectionner"
-              >
-                <Icon as={X} className="size-4" />
-              </Button>
-            </View>
-          ) : null}
+              </View>
+            ) : null}
+          </View>
         </View>
-      </View>
+      )}
 
       {unreachable.length > 0 ? (
         <Text className="text-destructive px-3 py-2 text-xs">
@@ -1001,7 +1058,7 @@ function ListPane({
           accessibilityLiveRegion="polite"
         >
           <Text className="flex-1 text-sm">
-            {undo.count > 1 ? `${undo.count} mails mis à la corbeille` : "Mail mis à la corbeille"}
+            {undo.label}
             {undo.lost > 0 ? ` (${undo.lost} ne pourra pas revenir d'ici)` : ""}
           </Text>
           {undo.lost < undo.count ? (
@@ -1056,7 +1113,11 @@ function MessageRow({
   const row = useRef<View>(null);
   // `onHoverIn` ne part jamais au doigt : sur téléphone, les boutons ne s'affichent pas.
   const [hovered, setHovered] = useState(false);
-  useMailDragSource(row, true, dragTargets);
+  useMailDragSource(row, true, dragTargets, (count) =>
+    count > 1
+      ? `${count} mails`
+      : `${message.from || "(expéditeur inconnu)"}\n${message.subject || "(sans objet)"}`,
+  );
   useEffect(() => {
     if (!focused || Platform.OS !== "web") return;
     // Sur le web, le ref d'une View est le nœud DOM. `nearest` ne fait défiler que si
@@ -1272,7 +1333,10 @@ function ReadPane({
           summary ? (
             // Ce que la liste a déjà : le mail s'ouvre tout de suite, le corps arrive par-dessus.
             <>
-              <Text className="text-lg font-semibold">{summary.subject || "(sans objet)"}</Text>
+              {/* Une seule ligne, « … » au bout si l'objet déborde de la largeur du volet (Yann, 8 décembre). */}
+              <Text className="text-lg font-semibold" numberOfLines={1}>
+                {summary.subject || "(sans objet)"}
+              </Text>
               <View className="flex-row items-center gap-3">
                 <MailAvatar sender={summary.from} size={48} />
                 <View className="min-w-0 flex-1 gap-0.5">
@@ -1304,7 +1368,10 @@ function ReadPane({
           <Text className="text-muted-foreground text-sm">Sélectionnez un mail pour le lire.</Text>
         ) : (
           <>
-            <Text className="text-lg font-semibold">{message.subject || "(sans objet)"}</Text>
+            {/* Une seule ligne, « … » au bout si l'objet déborde de la largeur du volet (Yann, 8 décembre). */}
+            <Text className="text-lg font-semibold" numberOfLines={1}>
+              {message.subject || "(sans objet)"}
+            </Text>
             <View className="flex-row items-center gap-3">
               <MailAvatar sender={message.from} size={48} />
               <View className="min-w-0 flex-1 gap-0.5">

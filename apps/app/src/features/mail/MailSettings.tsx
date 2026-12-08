@@ -4,10 +4,12 @@ import { Check, ChevronLeft } from "lucide-react-native";
 import type { MailAccount } from "@jc/domain";
 import { Button } from "@/shared/ui/button";
 import { Icon } from "@/shared/ui/icon";
+import { Input } from "@/shared/ui/input";
 import { Text } from "@/shared/ui/text";
 import { ConnectForm } from "./ConnectForm";
 import { useDisconnectMail } from "./use-mail";
 import type { MailPreview } from "./use-mail-preview";
+import { useMailSignatures } from "./use-mail-signature";
 
 /**
  * Paramètres de la messagerie : les boîtes reliées (avec « Retirer ») et l'ajout
@@ -31,6 +33,7 @@ export function MailSettings({
   onPreviewChange: (next: MailPreview) => void;
   onClose: () => void;
 }) {
+  const { signatureOf, setSignature } = useMailSignatures();
   const shown = PREVIEW_CHOICES.filter((choice) => preview[choice.key]).length;
 
   return (
@@ -57,7 +60,14 @@ export function MailSettings({
             {accounts.length === 0 ? (
               <Text className="text-muted-foreground text-sm">Aucune boîte reliée.</Text>
             ) : (
-              accounts.map((account) => <AccountRow key={account.id} account={account} />)
+              accounts.map((account) => (
+                <AccountRow
+                  key={account.id}
+                  account={account}
+                  signature={signatureOf(account.id)}
+                  onSignature={(text) => setSignature(account.id, text)}
+                />
+              ))
             )}
           </View>
 
@@ -127,7 +137,15 @@ function CheckRow({
   );
 }
 
-function AccountRow({ account }: { account: MailAccount }) {
+function AccountRow({
+  account,
+  signature,
+  onSignature,
+}: {
+  account: MailAccount;
+  signature: string;
+  onSignature: (text: string) => void;
+}) {
   const disconnect = useDisconnectMail();
   const [confirming, setConfirming] = useState(false);
 
@@ -164,6 +182,18 @@ function AccountRow({ account }: { account: MailAccount }) {
         >
           <Text>{confirming ? "Retirer ?" : "Retirer"}</Text>
         </Button>
+      </View>
+      <View className="gap-1 pt-1">
+        <Text className="text-muted-foreground text-xs">Signature</Text>
+        <Input
+          value={signature}
+          onChangeText={onSignature}
+          multiline
+          textAlignVertical="top"
+          placeholder="Ajoutée sous votre texte dans chaque nouveau message"
+          className="h-auto min-h-[64px] py-2"
+          accessibilityLabel={`Signature de la boîte ${account.address}`}
+        />
       </View>
       {confirming ? (
         <Text className="text-muted-foreground text-xs">

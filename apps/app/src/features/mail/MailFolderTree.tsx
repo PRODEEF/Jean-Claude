@@ -48,7 +48,8 @@ export function MailFolderTree({
   allUnseen: number;
   onSelect: (view: MailView) => void;
   onSettings: () => void;
-  onCompose: () => void;
+  /** Absent sur ordinateur : « Nouveau message » est alors dans la barre d'actions. */
+  onCompose: (() => void) | undefined;
   /** Des mails ont été lâchés sur un dossier : seuls ceux que ce dossier peut recevoir arrivent ici. */
   onDropMails: (folder: MailFolder, targets: MailMoveTarget[]) => void;
 }) {
@@ -60,15 +61,17 @@ export function MailFolderTree({
           doit pas rétrécir ni décaler « Nouveau message » et « Tous les
           comptes » (retour de Yann, 25 novembre). */}
       <View className="gap-0.5 px-2 pt-2">
-        <Button
-          className="mb-2"
-          onPress={onCompose}
-          accessibilityRole="button"
-          accessibilityLabel="Nouveau message"
-        >
-          <Icon as={PenSquare} className="size-4" />
-          <Text>Nouveau message</Text>
-        </Button>
+        {onCompose ? (
+          <Button
+            className="mb-2"
+            onPress={onCompose}
+            accessibilityRole="button"
+            accessibilityLabel="Nouveau message"
+          >
+            <Icon as={PenSquare} className="size-4" />
+            <Text>Nouveau message</Text>
+          </Button>
+        ) : null}
 
         {accounts.length > 1 ? (
           <TreeRow

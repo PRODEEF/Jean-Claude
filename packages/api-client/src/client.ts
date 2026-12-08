@@ -30,6 +30,7 @@ import {
   type MailPreviews,
   type MailMessage,
   type MailMessageSummary,
+  type MailContact,
   type MoveMail,
   type MoveMails,
   type MovedMail,
@@ -272,6 +273,10 @@ export class JeanClaudeClient {
         query: { folder },
         body: { seen },
       }),
+
+    /** Les correspondants d'une boîte, pour proposer des adresses pendant la rédaction. */
+    contacts: (accountId: string) =>
+      this.http.request<MailContact[]>(`/mail/accounts/${accountId}/contacts`),
 
     /** Envoie un mail depuis une boîte reliée. */
     send: (accountId: string, mail: SendMailInput) =>
