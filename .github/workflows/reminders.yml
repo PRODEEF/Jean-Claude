@@ -1,12 +1,13 @@
 # Déclencheur des rappels : Vercel Hobby ne sait lancer une tâche planifiée
-# qu'une fois par jour, GitHub Actions peut le faire toutes les 5 minutes.
+# qu'une fois par jour, GitHub Actions peut le faire toutes les 10 minutes
+# (toutes les 5 minutes avant le 8 décembre : quota de calcul de Vercel).
 # Le planificateur GitHub n'est pas à la seconde près : l'API regarde une
-# fenêtre de 15 minutes pour ne rien rater, et ne rappelle jamais deux fois.
+# fenêtre de 25 minutes pour ne rien rater, et ne rappelle jamais deux fois.
 name: Rappels
 
 on:
   schedule:
-    - cron: "*/5 * * * *"
+    - cron: "*/10 * * * *"
   workflow_dispatch:
 
 jobs:

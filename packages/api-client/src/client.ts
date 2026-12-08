@@ -31,6 +31,7 @@ import {
   type MailMessage,
   type MailMessageSummary,
   type MailContact,
+  type MailUnseen,
   type MoveMail,
   type MoveMails,
   type MovedMail,
@@ -273,6 +274,10 @@ export class JeanClaudeClient {
         query: { folder },
         body: { seen },
       }),
+
+    /** Les non lus de la boîte de réception, en une seule commande. */
+    unseen: (accountId: string) =>
+      this.http.request<MailUnseen>(`/mail/accounts/${accountId}/unseen`),
 
     /** Les correspondants d'une boîte, pour proposer des adresses pendant la rédaction. */
     contacts: (accountId: string) =>

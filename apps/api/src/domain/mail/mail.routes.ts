@@ -75,6 +75,13 @@ export const mailRoutes = new Hono<AuthEnv>()
     },
   )
 
+  .get("/accounts/:accountId/unseen", validate("param", accountParamSchema), async (c) => {
+    const user = c.get("user");
+    const { accountId } = c.req.valid("param");
+    const unseen = await service.inboxUnseen(user.id, accountId, user.accessToken);
+    return c.json({ unseen });
+  })
+
   // Avant `/messages/:uid` : « previews » serait lu comme un numéro de mail.
   .get(
     "/accounts/:accountId/previews",

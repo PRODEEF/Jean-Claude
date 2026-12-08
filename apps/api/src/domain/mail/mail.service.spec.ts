@@ -55,6 +55,7 @@ function makeMailbox(overrides: Partial<IMailbox> = {}): IMailbox {
     setSeen: jest.fn().mockResolvedValue(undefined),
     getAttachment: jest.fn().mockResolvedValue(null),
     move: jest.fn().mockResolvedValue({ folder: "Trash", uid: 41 }),
+    inboxUnseen: jest.fn().mockResolvedValue(3),
     purgeBin: jest.fn().mockResolvedValue({ expired: 0, deleted: 0 }),
     contacts: jest.fn().mockResolvedValue([{ address: "lea@exemple.fr", name: "Léa" }]),
     moveMany: jest.fn().mockResolvedValue({
@@ -418,6 +419,41 @@ describe("MailService", () => {
       await expect(
         service.getAttachment("u1", "inconnue", "INBOX", 7, 0, "token"),
       ).rejects.toMatchObject({ status: 404 });
+    });
+  });
+
+  describe("inboxUnseen", () => {
+    it("rend les non lus de la boîte de réception de la boîte choisie", async () => {
+      const mailbox = makeMailbox();
+      const service = new MailService(makeRepository(), mailbox, KEY);
+      const account = await service.connect("u1", OVH, "token");
+
+      expect(await service.inboxUnseen("u1", account.id, "token")).toBe(3);
+      expect(mailbox.inboxUnseen).toHaveBeenCalledWith(
+        expect.objectContaining({ address: "yann@exemple.fr" }),
+      );
+    });
+
+    it("refuse une boîte qui n'est pas la sienne", async () => {
+      const mailbox = makeMailbox();
+      const service = new MailService(makeRepository(), mailbox, KEY);
+
+      await expect(service.inboxUnseen("u1", "inconnue", "token")).rejects.toMatchObject({
+        status: 404,
+      });
+      expect(mailbox.inboxUnseen).not.toHaveBeenCalled();
+    });
+
+    it("rend une boîte injoignable en erreur de passerelle", async () => {
+      const mailbox = makeMailbox({
+        inboxUnseen: jest.fn().mockRejectedValue(new Error("ETIMEDOUT")),
+      });
+      const service = new MailService(makeRepository(), mailbox, KEY);
+      const account = await service.connect("u1", OVH, "token");
+
+      await expect(service.inboxUnseen("u1", account.id, "token")).rejects.toMatchObject({
+        status: 502,
+      });
     });
   });
 

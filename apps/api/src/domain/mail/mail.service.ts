@@ -309,6 +309,16 @@ export class MailService {
     return outcome;
   }
 
+  /** Les non lus de la boîte de réception : la pastille de la barre latérale, une commande par boîte. */
+  async inboxUnseen(userId: string, accountId: string, accessToken: string): Promise<number> {
+    const credentials = this.credentialsOf(await this.accountOf(userId, accountId, accessToken));
+    try {
+      return await this.mailbox.inboxUnseen(credentials);
+    } catch (error) {
+      throw this.unreachable(error);
+    }
+  }
+
   /** Les correspondants d'une boîte, pour proposer des adresses pendant la rédaction. */
   async contacts(userId: string, accountId: string, accessToken: string): Promise<MailContact[]> {
     const credentials = this.credentialsOf(await this.accountOf(userId, accountId, accessToken));
