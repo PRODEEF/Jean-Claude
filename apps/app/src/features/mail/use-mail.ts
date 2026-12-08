@@ -23,8 +23,15 @@ import { api } from "@/shared/lib/api";
 
 const ACCOUNTS_KEY = ["mail", "accounts"] as const;
 
-/** Les nouveaux mails arrivent seuls : la liste et les dossiers se rechargent chaque minute. */
-const REFRESH_MS = 60_000;
+/**
+ * Les nouveaux mails arrivent seuls, mais chaque relecture coûte une connexion à la boîte, donc du
+ * temps de calcul sur l'API (alerte Vercel, 8 décembre : 75 % du quota gratuit). La pastille se
+ * relit toutes les 3 minutes, la liste ouverte aussi, les compteurs de dossiers toutes les 5. En
+ * revenant sur l'onglet, tout est relu aussitôt : seul un onglet laissé de côté attend.
+ */
+const UNSEEN_REFRESH_MS = 3 * 60_000;
+const LIST_REFRESH_MS = 3 * 60_000;
+const COUNTS_REFRESH_MS = 5 * 60_000;
 
 /** Ce qu'on demande d'une liste : combien, quoi chercher, et les non lus seulement. */
 export type MailListParams = { limit: number; q: string; unseen: boolean };
@@ -57,7 +64,7 @@ function folderCountsQuery(accountId: string) {
   return {
     queryKey: ["mail", "folders", accountId, "counts"],
     queryFn: () => api.mail.folders(accountId),
-    refetchInterval: REFRESH_MS,
+    refetchInterval: COUNTS_REFRESH_MS,
   };
 }
 
@@ -83,23 +90,23 @@ export function useMailFolders(accountId: string, enabled = true) {
   return { data, isPending: structure.isPending, isError: structure.isError };
 }
 
-/** Les compteurs de toutes les boîtes, pour compter les non lus de « Tous les comptes ». */
-export function useAllMailFolders(accounts: MailAccount[]) {
-  return useQueries({ queries: accounts.map((account) => folderCountsQuery(account.id)) });
-}
-
 /**
  * Non lus des boîtes de réception, toutes boîtes comprises : la pastille de
  * « Tous les comptes » et celle de l'entrée « Mails » de la barre latérale
- * (Yann, 30 novembre). Même cache que l'écran Mails : aucun appel de plus quand
- * il est ouvert.
+ * (Yann, 30 novembre). Une seule commande par boîte (la boîte de réception), et non les compteurs
+ * de tous ses dossiers : c'est ce qui tournait en continu pour une dizaine de boîtes.
  */
 export function useMailUnseen(): number {
   const queryClient = useQueryClient();
   const accounts = useMailAccounts().data ?? [];
-  const counts = useAllMailFolders(accounts);
-  const unseenOf = (index: number) =>
-    counts[index]?.data?.find((folder) => folder.path === INBOX_PATH)?.unseen;
+  const counts = useQueries({
+    queries: accounts.map((account) => ({
+      queryKey: ["mail", "unseen", account.id],
+      queryFn: () => api.mail.unseen(account.id),
+      refetchInterval: UNSEEN_REFRESH_MS,
+    })),
+  });
+  const unseenOf = (index: number) => counts[index]?.data?.unseen;
 
   // La pastille se met à jour partout, la liste seulement tant que son écran est ouvert : au clic,
   // elle montrait l'ancienne liste puis relisait la boîte une seconde plus tard (Yann, 8 décembre :
@@ -120,11 +127,7 @@ export function useMailUnseen(): number {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [signature]);
 
-  return counts.reduce(
-    (total, query) =>
-      total + (query.data?.find((folder) => folder.path === INBOX_PATH)?.unseen ?? 0),
-    0,
-  );
+  return counts.reduce((total, query) => total + (query.data?.unseen ?? 0), 0);
 }
 
 /** Dernier compte de non lus vu par boîte, partagé : plusieurs écrans lisent `useMailUnseen`, un seul doit relire la liste. */
@@ -148,7 +151,7 @@ function messagesQuery(accountId: string, folder: string, params: MailListParams
   return {
     queryKey: ["mail", "messages", accountId, folder, params],
     queryFn: () => api.mail.messages(accountId, folder, params),
-    refetchInterval: REFRESH_MS,
+    refetchInterval: LIST_REFRESH_MS,
     // Garde la liste à l'écran pendant qu'on en charge davantage ou qu'on affine
     // la recherche : elle ne se vide pas à chaque frappe.
     placeholderData: keepPreviousData,

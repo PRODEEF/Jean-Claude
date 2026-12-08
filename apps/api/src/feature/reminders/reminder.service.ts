@@ -16,10 +16,11 @@ import {
 const SCOPE = "reminders";
 
 /**
- * Fenêtre rattrapée à chaque passage. Plus longue que la cadence (5 minutes) :
- * un passage retardé ne fait rien perdre.
+ * Fenêtre rattrapée à chaque passage. Plus longue que la cadence (10 minutes, plus le retard
+ * fréquent du planificateur GitHub) : un passage retardé ne fait rien perdre. Cadence passée de 5 à
+ * 10 minutes le 8 décembre pour économiser le quota de calcul de Vercel.
  */
-const WINDOW_MS = 15 * 60_000;
+const WINDOW_MS = 25 * 60_000;
 
 export type ReminderRun = { sent: number; failed: number };
 

@@ -281,6 +281,13 @@ export const outgoingAttachmentSchema = z.object({
 export type OutgoingAttachment = z.infer<typeof outgoingAttachmentSchema>;
 
 /**
+ * Les non lus de la seule boîte de réception d'une boîte : une commande, là où les compteurs de tous
+ * les dossiers en demandent une par dossier. C'est ce que relit la pastille de la barre latérale.
+ */
+export const mailUnseenSchema = z.object({ unseen: z.number().int().nonnegative() });
+export type MailUnseen = z.infer<typeof mailUnseenSchema>;
+
+/**
  * Un correspondant déjà rencontré : adresse et nom, lus dans les mails envoyés et reçus. Pas de
  * carnet d'adresses à tenir : il se remplit tout seul (Yann, 8 décembre).
  */
