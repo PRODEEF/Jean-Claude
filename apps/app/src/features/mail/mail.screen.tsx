@@ -224,6 +224,8 @@ function Mailbox({
   const [undo, setUndo] = useState<{
     id: number;
     count: number;
+    /** Ce que dit le bandeau : « 3 mails mis à la corbeille », « Mail déplacé vers « Factures »… */
+    label: string;
     trashed: TrashedMail[] | null;
   } | null>(null);
   // « Annuler » demandé avant la réponse du serveur : on rétablit dès qu'elle arrive.
@@ -352,7 +354,15 @@ function Mailbox({
       picked={picked}
       onClearPicked={() => setPicking(null)}
       onDeletePicked={inTrashView ? undefined : () => trashTargets()}
-      undo={undo ? { count: undo.count, lost: undo.trashed ? lostCount(undo.trashed) : 0 } : null}
+      undo={
+        undo
+          ? {
+              count: undo.count,
+              label: undo.label,
+              lost: undo.trashed ? lostCount(undo.trashed) : 0,
+            }
+          : null
+      }
       onUndo={() => {
         if (!undo) return;
         if (undo.trashed) restore.mutate(undo.trashed);
@@ -450,19 +460,31 @@ function Mailbox({
     const next =
       nextKey === null ? undefined : messages.find((entry) => mailKey(entry) === nextKey);
     if (next) openMail(next);
-    const id = Date.now();
-    setUndo({ id, count: batch.length, trashed: null });
-    trash.mutate(batch, {
-      onSuccess: (trashed) => {
-        if (cancelledRef.current === id) {
-          restore.mutate(trashed);
-          return;
-        }
-        setUndo((current) => (current?.id === id ? { ...current, trashed } : current));
-      },
-      onError: () => setUndo((current) => (current?.id === id ? null : current)),
-    });
+    offerUndo(
+      batch.length,
+      batch.length > 1 ? `${batch.length} mails mis à la corbeille` : "Mail mis à la corbeille",
+      (id) =>
+        trash.mutate(batch, {
+          onSuccess: (done) => settleUndo(id, done),
+          onError: () => dropUndo(id),
+        }),
+    );
   };
+
+  // Le bandeau « Annuler » paraît dès le geste ; il se remplit à la réponse du serveur.
+  const offerUndo = (count: number, label: string, run: (id: number) => void) => {
+    const id = Date.now();
+    setUndo({ id, count, label, trashed: null });
+    run(id);
+  };
+  const settleUndo = (id: number, done: TrashedMail[]) => {
+    if (cancelledRef.current === id) {
+      restore.mutate(done);
+      return;
+    }
+    setUndo((current) => (current?.id === id ? { ...current, trashed: done } : current));
+  };
+  const dropUndo = (id: number) => setUndo((current) => (current?.id === id ? null : current));
 
   // Clavier de la liste, comme Outlook et Hotmail : Retour arrière ou Suppr jette
   // la sélection ; ↑ et ↓ changent de mail, Maj + flèche étend la plage, Ctrl ou
@@ -540,11 +562,20 @@ function Mailbox({
       setOpened(null);
     }
     setPicking(null);
-    moveMany.mutate({
-      targets: batch,
-      destination:
-        folder.name === "Archives" ? { to: "archive" } : { to: "folder", folder: folder.path },
-    });
+    const label =
+      batch.length > 1
+        ? `${batch.length} mails déplacés vers « ${folder.name} »`
+        : `Mail déplacé vers « ${folder.name} »`;
+    offerUndo(batch.length, label, (id) =>
+      moveMany.mutate(
+        {
+          targets: batch,
+          destination:
+            folder.name === "Archives" ? { to: "archive" } : { to: "folder", folder: folder.path },
+        },
+        { onSuccess: (done) => settleUndo(id, done), onError: () => dropUndo(id) },
+      ),
+    );
   };
   const flagTargets = () => {
     const flagged = !allFlagged;
@@ -784,7 +815,7 @@ function ListPane({
   /** Absent là où l'on ne supprime pas (la corbeille). */
   onDeletePicked: (() => void) | undefined;
   /** Le dernier lot jeté, et combien ne pourront pas revenir. */
-  undo: { count: number; lost: number } | null;
+  undo: { count: number; label: string; lost: number } | null;
   onUndo: () => void;
   /** Même texte que la barre du bandeau : la loupe d'ici et la barre cherchent la même chose. */
   search: string;
@@ -1014,7 +1045,7 @@ function ListPane({
           accessibilityLiveRegion="polite"
         >
           <Text className="flex-1 text-sm">
-            {undo.count > 1 ? `${undo.count} mails mis à la corbeille` : "Mail mis à la corbeille"}
+            {undo.label}
             {undo.lost > 0 ? ` (${undo.lost} ne pourra pas revenir d'ici)` : ""}
           </Text>
           {undo.lost < undo.count ? (
@@ -1069,7 +1100,11 @@ function MessageRow({
   const row = useRef<View>(null);
   // `onHoverIn` ne part jamais au doigt : sur téléphone, les boutons ne s'affichent pas.
   const [hovered, setHovered] = useState(false);
-  useMailDragSource(row, true, dragTargets);
+  useMailDragSource(row, true, dragTargets, (count) =>
+    count > 1
+      ? `${count} mails`
+      : `${message.from || "(expéditeur inconnu)"}\n${message.subject || "(sans objet)"}`,
+  );
   useEffect(() => {
     if (!focused || Platform.OS !== "web") return;
     // Sur le web, le ref d'une View est le nœud DOM. `nearest` ne fait défiler que si

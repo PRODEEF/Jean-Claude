@@ -1,4 +1,4 @@
-import { useCallback } from "react";
+import { useCallback, useEffect } from "react";
 import {
   keepPreviousData,
   useMutation,
@@ -95,13 +95,40 @@ export function useAllMailFolders(accounts: MailAccount[]) {
  * il est ouvert.
  */
 export function useMailUnseen(): number {
+  const queryClient = useQueryClient();
   const accounts = useMailAccounts().data ?? [];
-  return useAllMailFolders(accounts).reduce(
+  const counts = useAllMailFolders(accounts);
+  const unseenOf = (index: number) =>
+    counts[index]?.data?.find((folder) => folder.path === INBOX_PATH)?.unseen;
+
+  // La pastille se met à jour partout, la liste seulement tant que son écran est ouvert : au clic,
+  // elle montrait l'ancienne liste puis relisait la boîte une seconde plus tard (Yann, 8 décembre :
+  // « la pastille dit 1 mais le mail n'est pas là »). Quand le compte d'une boîte monte, on relit sa
+  // liste tout de suite, en arrière-plan.
+  const signature = accounts.map((_account, index) => unseenOf(index) ?? "").join(",");
+  useEffect(() => {
+    accounts.forEach((account, index) => {
+      const now = unseenOf(index);
+      if (now === undefined) return;
+      const before = lastUnseen.get(account.id);
+      lastUnseen.set(account.id, now);
+      if (before !== undefined && now > before) {
+        void queryClient.refetchQueries({ queryKey: ["mail", "messages", account.id] });
+      }
+    });
+    // `signature` résume les compteurs : relancer à chaque rendu relirait pour rien.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [signature]);
+
+  return counts.reduce(
     (total, query) =>
       total + (query.data?.find((folder) => folder.path === INBOX_PATH)?.unseen ?? 0),
     0,
   );
 }
+
+/** Dernier compte de non lus vu par boîte, partagé : plusieurs écrans lisent `useMailUnseen`, un seul doit relire la liste. */
+const lastUnseen = new Map<string, number>();
 
 /** Une page de mails d'un dossier : la clé et l'appel que partagent la vue d'une boîte et « Tous les comptes ». */
 function messagesQuery(accountId: string, folder: string, params: MailListParams) {
@@ -332,7 +359,12 @@ export function useMoveMails() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: async (input: { targets: MailTarget[]; destination: MoveMail }) => {
+    // Rend où chaque mail est arrivé, comme la corbeille : de quoi proposer « Annuler ».
+    mutationFn: async (input: {
+      targets: MailTarget[];
+      destination: MoveMail;
+    }): Promise<TrashedMail[]> => {
+      const moved: TrashedMail[] = [];
       for (const group of groupByFolder(input.targets)) {
         const first = group[0];
         if (!first) continue;
@@ -341,8 +373,13 @@ export function useMoveMails() {
           input.destination.to === "folder"
             ? { to: "folder", folder: input.destination.folder, uids }
             : { to: input.destination.to, uids };
-        await api.mail.moveMany(first.accountId, destination, first.folder);
+        const result = await api.mail.moveMany(first.accountId, destination, first.folder);
+        for (const target of group) {
+          const newUid = result.moved.find((entry) => entry.uid === target.uid)?.newUid ?? null;
+          moved.push({ target, moved: { folder: result.folder, uid: newUid } });
+        }
       }
+      return moved;
     },
     onMutate: (input) => {
       for (const target of input.targets) hideMessage(queryClient, target.accountId, target.uid);
@@ -371,7 +408,11 @@ export function useRestoreMails() {
         if (!first) continue;
         await api.mail.moveMany(
           first.target.accountId,
-          { to: "folder", folder: first.target.folder, uids: group.map((entry) => entry.moved.uid) },
+          {
+            to: "folder",
+            folder: first.target.folder,
+            uids: group.map((entry) => entry.moved.uid),
+          },
           first.moved.folder,
         );
       }
