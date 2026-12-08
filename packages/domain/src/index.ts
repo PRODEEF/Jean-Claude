@@ -34,6 +34,7 @@ export * from "./assistant/consent";
 export * from "./user/preferences.schema";
 export * from "./feedback/feedback.schema";
 export * from "./mail/compose";
+export * from "./mail/format";
 export * from "./mail/mail";
 export * from "./mail/mail-selection";
 export * from "./mail/mail.schema";

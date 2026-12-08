@@ -233,7 +233,9 @@ export type MoveMails = z.infer<typeof moveMailsSchema>;
 /** Où chaque mail d'un lot est arrivé (`newUid` : `null` si le fournisseur ne le dit pas). */
 export const movedMailsSchema = z.object({
   folder: z.string(),
-  moved: z.array(z.object({ uid: z.number().int().positive(), newUid: z.number().int().positive().nullable() })),
+  moved: z.array(
+    z.object({ uid: z.number().int().positive(), newUid: z.number().int().positive().nullable() }),
+  ),
 });
 export type MovedMails = z.infer<typeof movedMailsSchema>;
 
@@ -256,6 +258,32 @@ const recipientSchema = z.string().trim().toLowerCase().email("Adresse invalide.
  * Mail à envoyer, rédigé par l'utilisateur lui-même : jamais par l'assistant
  * (§12.1). Texte seul pour l'instant ; pas de pièce jointe à l'envoi.
  */
+/**
+ * Pièces jointes à l'envoi : au plus 3 Mo en tout. Le corps de la requête voyage en base64 (un tiers
+ * de plus) et l'hébergeur de l'API refuse au-delà de 4,5 Mo.
+ */
+export const MAIL_MAX_ATTACHMENTS = 10;
+export const MAIL_MAX_ATTACHMENTS_BYTES = 3 * 1024 * 1024;
+const MAIL_MAX_ATTACHMENTS_BASE64 = Math.ceil((MAIL_MAX_ATTACHMENTS_BYTES * 4) / 3) + 4;
+
+export const outgoingAttachmentSchema = z.object({
+  filename: z.string().trim().min(1).max(255),
+  contentType: z.string().trim().max(200).default("application/octet-stream"),
+  /** Le contenu du fichier, en base64. */
+  content: z
+    .string()
+    .max(MAIL_MAX_ATTACHMENTS_BASE64)
+    .regex(/^[A-Za-z0-9+/]*={0,2}$/),
+});
+export type OutgoingAttachment = z.infer<typeof outgoingAttachmentSchema>;
+
+/**
+ * Un correspondant déjà rencontré : adresse et nom, lus dans les mails envoyés et reçus. Pas de
+ * carnet d'adresses à tenir : il se remplit tout seul (Yann, 8 décembre).
+ */
+export const mailContactSchema = z.object({ address: z.string(), name: z.string() });
+export type MailContact = z.infer<typeof mailContactSchema>;
+
 export const sendMailSchema = z
   .object({
     to: z.array(recipientSchema).max(MAIL_MAX_RECIPIENTS).default([]),
@@ -265,7 +293,14 @@ export const sendMailSchema = z
     text: z.string().max(200_000),
     /** Réponse : identifiant du mail auquel on répond. */
     inReplyTo: z.string().max(998).optional(),
+    attachments: z.array(outgoingAttachmentSchema).max(MAIL_MAX_ATTACHMENTS).default([]),
   })
+  .refine(
+    (mail) =>
+      mail.attachments.reduce((total, file) => total + file.content.length, 0) <=
+      MAIL_MAX_ATTACHMENTS_BASE64,
+    { message: "Les pièces jointes dépassent 3 Mo en tout.", path: ["attachments"] },
+  )
   .refine((mail) => mail.to.length + mail.cc.length + mail.bcc.length > 0, {
     message: "Ajoutez au moins un destinataire.",
     path: ["to"],

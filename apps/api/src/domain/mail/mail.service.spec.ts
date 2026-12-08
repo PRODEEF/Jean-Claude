@@ -55,6 +55,7 @@ function makeMailbox(overrides: Partial<IMailbox> = {}): IMailbox {
     setSeen: jest.fn().mockResolvedValue(undefined),
     getAttachment: jest.fn().mockResolvedValue(null),
     move: jest.fn().mockResolvedValue({ folder: "Trash", uid: 41 }),
+    contacts: jest.fn().mockResolvedValue([{ address: "lea@exemple.fr", name: "Léa" }]),
     moveMany: jest.fn().mockResolvedValue({
       folder: "Trash",
       moved: [
@@ -419,6 +420,43 @@ describe("MailService", () => {
     });
   });
 
+  describe("contacts", () => {
+    it("rend les correspondants de la boîte choisie", async () => {
+      const mailbox = makeMailbox();
+      const service = new MailService(makeRepository(), mailbox, KEY);
+      const account = await service.connect("u1", OVH, "token");
+
+      const contacts = await service.contacts("u1", account.id, "token");
+
+      expect(contacts).toEqual([{ address: "lea@exemple.fr", name: "Léa" }]);
+      expect(mailbox.contacts).toHaveBeenCalledWith(
+        expect.objectContaining({ address: "yann@exemple.fr" }),
+      );
+    });
+
+    it("refuse une boîte qui n'est pas la sienne", async () => {
+      const mailbox = makeMailbox();
+      const service = new MailService(makeRepository(), mailbox, KEY);
+
+      await expect(service.contacts("u1", "inconnue", "token")).rejects.toMatchObject({
+        status: 404,
+      });
+      expect(mailbox.contacts).not.toHaveBeenCalled();
+    });
+
+    it("rend une boîte injoignable en erreur de passerelle", async () => {
+      const mailbox = makeMailbox({
+        contacts: jest.fn().mockRejectedValue(new Error("ETIMEDOUT")),
+      });
+      const service = new MailService(makeRepository(), mailbox, KEY);
+      const account = await service.connect("u1", OVH, "token");
+
+      await expect(service.contacts("u1", account.id, "token")).rejects.toMatchObject({
+        status: 502,
+      });
+    });
+  });
+
   describe("moveMany", () => {
     it("envoie tout un lot à la corbeille en un seul appel à la boîte", async () => {
       const mailbox = makeMailbox();
@@ -462,7 +500,9 @@ describe("MailService", () => {
     });
 
     it("rend une panne technique en erreur de passerelle sans message brut", async () => {
-      const mailbox = makeMailbox({ moveMany: jest.fn().mockRejectedValue(new Error("ETIMEDOUT")) });
+      const mailbox = makeMailbox({
+        moveMany: jest.fn().mockRejectedValue(new Error("ETIMEDOUT")),
+      });
       const service = new MailService(makeRepository(), mailbox, KEY);
       const account = await service.connect("u1", OVH, "token");
 
@@ -720,7 +760,14 @@ describe("MailService", () => {
   });
 
   describe("send", () => {
-    const MAIL = { to: ["a@b.fr"], cc: [], bcc: [], subject: "Salut", text: "Bonjour" };
+    const MAIL = {
+      to: ["a@b.fr"],
+      cc: [],
+      bcc: [],
+      subject: "Salut",
+      text: "Bonjour",
+      attachments: [],
+    };
 
     it("envoie depuis la boîte choisie", async () => {
       const mailbox = makeMailbox();
@@ -731,7 +778,42 @@ describe("MailService", () => {
 
       expect(mailbox.send).toHaveBeenCalledWith(
         expect.objectContaining({ address: "yann@exemple.fr" }),
-        MAIL,
+        { ...MAIL, html: "<div>Bonjour</div>" },
+      );
+    });
+
+    it("envoie la mise en forme en HTML et en texte brut", async () => {
+      const mailbox = makeMailbox();
+      const service = new MailService(makeRepository(), mailbox, KEY);
+      const account = await service.connect("u1", OVH, "token");
+
+      await service.send(
+        "u1",
+        account.id,
+        { ...MAIL, text: "un **gras** et [site](https://a.fr)" },
+        "token",
+      );
+
+      expect(mailbox.send).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          text: "un gras et site (https://a.fr)",
+          html: expect.stringContaining("<strong>gras</strong>"),
+        }),
+      );
+    });
+
+    it("transmet les pièces jointes au fournisseur", async () => {
+      const mailbox = makeMailbox();
+      const service = new MailService(makeRepository(), mailbox, KEY);
+      const account = await service.connect("u1", OVH, "token");
+      const attachments = [{ filename: "a.txt", contentType: "text/plain", content: "SGVsbG8=" }];
+
+      await service.send("u1", account.id, { ...MAIL, attachments }, "token");
+
+      expect(mailbox.send).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ attachments }),
       );
     });
 

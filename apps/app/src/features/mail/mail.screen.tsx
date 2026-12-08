@@ -32,6 +32,7 @@ import {
   nextAfterRemoval,
   draftFor,
   EMPTY_DRAFT,
+  withSignature,
   groupByDay,
   INBOX_PATH,
   MAIL_MAX_LIMIT,
@@ -66,6 +67,7 @@ import { useMailPreview, type MailPreview } from "./use-mail-preview";
 import { senderAddress, useTrustedSenders } from "./use-trusted-senders";
 import { CAN_DOWNLOAD, downloadFile } from "./download-file";
 import { useMailDragSource } from "./mail-drag";
+import { useMailSignatures } from "./use-mail-signature";
 import { MailFolderTree, type MailView } from "./MailFolderTree";
 import {
   useMailUnseen,
@@ -290,9 +292,12 @@ function Mailbox({
 
   // Le brouillon d'un même message (nouveau, ou réponse à tel mail) est retrouvé
   // à la réouverture : on le charge avant d'afficher le formulaire.
+  const { signatureOf } = useMailSignatures();
   const startCompose = (draft: MailDraft, accountId: string, draftKey: string) => {
     void loadMailDraft(draftKey).then((saved) => {
-      setComposing({ key: Date.now(), accountId, draft, draftKey, saved });
+      // La signature se glisse sous le curseur, avant le texte cité ; un brouillon retrouvé a déjà la sienne.
+      const withSig = { ...draft, text: withSignature(draft.text, signatureOf(accountId)) };
+      setComposing({ key: Date.now(), accountId, draft: withSig, draftKey, saved });
       setStage("compose");
     });
   };

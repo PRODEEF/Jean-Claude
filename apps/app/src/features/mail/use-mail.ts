@@ -130,6 +130,19 @@ export function useMailUnseen(): number {
 /** Dernier compte de non lus vu par boîte, partagé : plusieurs écrans lisent `useMailUnseen`, un seul doit relire la liste. */
 const lastUnseen = new Map<string, number>();
 
+/**
+ * Les correspondants d'une boîte (envoyés et reçus récents), pour proposer des adresses pendant la
+ * rédaction. Lus une fois et gardés dix minutes : le carnet se remplit tout seul, sans écran de gestion.
+ */
+export function useMailContacts(accountId: string) {
+  return useQuery({
+    queryKey: ["mail", "contacts", accountId],
+    queryFn: () => api.mail.contacts(accountId),
+    enabled: accountId !== "",
+    staleTime: 10 * 60_000,
+  });
+}
+
 /** Une page de mails d'un dossier : la clé et l'appel que partagent la vue d'une boîte et « Tous les comptes ». */
 function messagesQuery(accountId: string, folder: string, params: MailListParams) {
   return {

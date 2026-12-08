@@ -1,7 +1,16 @@
+import { INBOX_PATH } from "@jc/domain";
 import { ImapFlow } from "imapflow";
 import { simpleParser, type AddressObject } from "mailparser";
 import nodemailer from "nodemailer";
-import type { MailFolder, MailMessage, MailMessageSummary, MovedMail, MovedMails, SendMail } from "@jc/domain";
+import type {
+  MailFolder,
+  MailMessage,
+  MailMessageSummary,
+  MovedMail,
+  MovedMails,
+  MailContact,
+  SendMail,
+} from "@jc/domain";
 import { logger } from "../logger.js";
 import {
   ARCHIVE_NAMES,
@@ -33,6 +42,9 @@ export type MoveOutcome = MovedMail | "no-destination" | "already-there";
 
 /** Comme `MoveOutcome`, pour un lot : où est arrivé chaque mail. */
 export type MoveManyOutcome = MovedMails | "no-destination" | "already-there";
+
+/** Le mail tel qu'il part : le texte tapé, sa version HTML (mise en forme simple) et son texte brut. */
+export type OutgoingMail = SendMail & { html: string };
 
 /** Une pièce jointe, avec son contenu, prête à être renvoyée. */
 export type MailboxAttachment = { filename: string; contentType: string; content: Buffer };
@@ -97,6 +109,8 @@ export interface IMailbox {
     uid: number,
     destination: MailboxDestination,
   ): Promise<MoveOutcome>;
+  /** Les correspondants des derniers mails envoyés et reçus, les plus fréquents d'abord. */
+  contacts(credentials: MailboxCredentials): Promise<MailContact[]>;
   /** Déplace plusieurs messages d'un même dossier sur une seule connexion. */
   moveMany(
     credentials: MailboxCredentials,
@@ -122,7 +136,7 @@ export interface IMailbox {
    * Envoie le mail par le serveur sortant de la boîte, puis en garde une copie
    * dans « Envoyés ». Lève si l'envoi est refusé ; la copie, elle, est au mieux.
    */
-  send(credentials: MailboxCredentials, mail: SendMail): Promise<void>;
+  send(credentials: MailboxCredentials, mail: OutgoingMail): Promise<void>;
 }
 
 /**
@@ -130,6 +144,11 @@ export interface IMailbox {
  * pas assez pour télécharger une pièce jointe par message de la liste.
  */
 const PREVIEW_BYTES = 4096;
+
+/** Combien de mails récents de chaque dossier sont lus pour trouver les correspondants. */
+const CONTACTS_SCANNED = 150;
+/** Combien d'adresses sont rendues à l'écran de rédaction. */
+const CONTACTS_RETURNED = 300;
 
 /** Au-delà, une boîte qui ne répond pas ferait attendre l'écran sans fin. */
 const TIMEOUT_MS = 15_000;
@@ -433,6 +452,67 @@ export const mailbox: IMailbox = {
     return { folder: outcome.folder, uid: outcome.moved[0]?.newUid ?? null };
   },
 
+  async contacts(credentials) {
+    const client = connect(credentials);
+    await client.connect();
+    try {
+      const folders: RawFolder[] = (await client.list()).map((entry) => ({
+        path: entry.path,
+        name: entry.name,
+        specialUse: entry.specialUse,
+        unseen: 0,
+        selectable: !entry.flags.has("\\Noselect"),
+      }));
+      const sent = pickFolder(folders, "\\Sent", SENT_NAMES);
+      const own = credentials.address.toLowerCase();
+      const tally = new Map<string, { name: string; score: number }>();
+      const add = (
+        entry: { name?: string | undefined; address?: string | undefined },
+        weight: number,
+      ) => {
+        const address = entry.address?.trim().toLowerCase();
+        if (!address || address === own) return;
+        const known = tally.get(address);
+        tally.set(address, {
+          name: known?.name || entry.name?.trim() || "",
+          score: (known?.score ?? 0) + weight,
+        });
+      };
+
+      // Ceux à qui on écrit pèsent plus que ceux qui écrivent : ils reviennent en premier.
+      const sources: { path: string; weight: number; read: "to" | "from" }[] = [
+        ...(sent ? [{ path: sent, weight: 3, read: "to" as const }] : []),
+        { path: INBOX_PATH, weight: 1, read: "from" as const },
+      ];
+      for (const source of sources) {
+        const lock = await client.getMailboxLock(source.path, { readOnly: true });
+        try {
+          const total = client.mailbox && client.mailbox.exists ? client.mailbox.exists : 0;
+          if (total === 0) continue;
+          const range = `${Math.max(1, total - CONTACTS_SCANNED + 1)}:*`;
+          for await (const message of client.fetch(range, { envelope: true })) {
+            const people =
+              source.read === "to"
+                ? [...(message.envelope?.to ?? []), ...(message.envelope?.cc ?? [])]
+                : (message.envelope?.from ?? []);
+            for (const person of people) add(person, source.weight);
+          }
+        } finally {
+          lock.release();
+        }
+      }
+
+      return [...tally.entries()]
+        .sort((a, b) => b[1].score - a[1].score)
+        .slice(0, CONTACTS_RETURNED)
+        .map(([address, { name }]) => ({ address, name }));
+    } finally {
+      await client.logout().catch((error: unknown) => {
+        logger.warn(SCOPE, "Fermeture de la connexion en échec.", error);
+      });
+    }
+  },
+
   moveMany(credentials, folder, uids, destination) {
     return moveUids(credentials, folder, uids, destination);
   },
@@ -472,6 +552,12 @@ export const mailbox: IMailbox = {
         cc: mail.cc,
         subject: mail.subject,
         text: mail.text,
+        html: mail.html,
+        attachments: mail.attachments.map((file) => ({
+          filename: file.filename,
+          contentType: file.contentType,
+          content: Buffer.from(file.content, "base64"),
+        })),
         ...(mail.inReplyTo ? { inReplyTo: mail.inReplyTo, references: mail.inReplyTo } : {}),
       });
     if (!Buffer.isBuffer(composed.message)) throw new Error("Message non composé.");
