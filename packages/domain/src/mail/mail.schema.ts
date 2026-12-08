@@ -198,6 +198,8 @@ export type SetMailFlag = z.infer<typeof setMailFlagSchema>;
  */
 export const moveMailSchema = z.discriminatedUnion("to", [
   z.object({ to: z.literal("trash") }),
+  // Seconde Corbeille : supprimer depuis la Corbeille, mails gardés 30 jours (`bin.ts`).
+  z.object({ to: z.literal("bin") }),
   z.object({ to: z.literal("archive") }),
   z.object({ to: z.literal("folder"), folder: z.string().trim().min(1).max(200) }),
 ]);
@@ -221,6 +223,7 @@ const MOVE_MANY_MAX = 200;
 const uidsSchema = z.array(z.number().int().positive()).min(1).max(MOVE_MANY_MAX);
 export const moveMailsSchema = z.discriminatedUnion("to", [
   z.object({ to: z.literal("trash"), uids: uidsSchema }),
+  z.object({ to: z.literal("bin"), uids: uidsSchema }),
   z.object({ to: z.literal("archive"), uids: uidsSchema }),
   z.object({
     to: z.literal("folder"),

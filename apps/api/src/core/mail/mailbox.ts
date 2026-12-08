@@ -1,4 +1,3 @@
-import { INBOX_PATH } from "@jc/domain";
 import { ImapFlow } from "imapflow";
 import { simpleParser, type AddressObject } from "mailparser";
 import nodemailer from "nodemailer";
@@ -10,6 +9,13 @@ import type {
   MovedMails,
   MailContact,
   SendMail,
+} from "@jc/domain";
+import {
+  binDayPath,
+  binFolderDay,
+  binParentPath,
+  INBOX_PATH,
+  isExpiredBinFolder,
 } from "@jc/domain";
 import { logger } from "../logger.js";
 import {
@@ -32,13 +38,16 @@ export type MailboxSummary = Omit<MailMessageSummary, "accountId">;
 export type MailboxMessage = Omit<MailMessage, "accountId">;
 
 /** Où va un mail déplacé : la corbeille, les archives, ou un dossier au choix. */
-export type MailboxDestination = "trash" | "archive" | { folder: string };
+export type MailboxDestination = "trash" | "bin" | "archive" | { folder: string };
 
 /**
  * Ce qu'il est advenu d'un déplacement : fait, sans destination dans cette
  * boîte (« aucune corbeille »), ou le mail est déjà là où on l'envoie.
  */
 export type MoveOutcome = MovedMail | "no-destination" | "already-there";
+
+/** Ce que la purge a trouvé : les dossiers expirés, et s'ils ont vraiment été effacés. */
+export type PurgeOutcome = { expired: number; deleted: number };
 
 /** Comme `MoveOutcome`, pour un lot : où est arrivé chaque mail. */
 export type MoveManyOutcome = MovedMails | "no-destination" | "already-there";
@@ -109,6 +118,11 @@ export interface IMailbox {
     uid: number,
     destination: MailboxDestination,
   ): Promise<MoveOutcome>;
+  /**
+   * Efface les sous-dossiers de la seconde Corbeille qui ont atteint 30 jours. Sans `live`, ne fait
+   * que dire ce qui serait effacé (première semaine : on regarde avant de supprimer pour de bon).
+   */
+  purgeBin(credentials: MailboxCredentials, now: Date, live: boolean): Promise<PurgeOutcome>;
   /** Les correspondants des derniers mails envoyés et reçus, les plus fréquents d'abord. */
   contacts(credentials: MailboxCredentials): Promise<MailContact[]>;
   /** Déplace plusieurs messages d'un même dossier sur une seule connexion. */
@@ -144,6 +158,9 @@ export interface IMailbox {
  * pas assez pour télécharger une pièce jointe par message de la liste.
  */
 const PREVIEW_BYTES = 4096;
+
+/** Au plus ce nombre de sous-dossiers effacés par boîte et par passage : une erreur ne vide pas tout. */
+const PURGE_MAX_FOLDERS = 40;
 
 /** Combien de mails récents de chaque dossier sont lus pour trouver les correspondants. */
 const CONTACTS_SCANNED = 150;
@@ -192,6 +209,30 @@ async function withFolder<T>(
 }
 
 /**
+ * Crée à la demande le dossier parent puis le sous-dossier du jour, et rend le chemin de ce dernier.
+ * Un dossier déjà là n'est pas une erreur ; une création refusée qui laisse le dossier absent l'est.
+ */
+async function ensureBinFolder(
+  client: ImapFlow,
+  trashPath: string,
+  delimiter: string,
+  now: Date,
+): Promise<string> {
+  const parent = binParentPath(trashPath, delimiter);
+  const day = binDayPath(parent, delimiter, now);
+  for (const path of [parent, day]) {
+    try {
+      await client.mailboxCreate(path);
+    } catch (error) {
+      // « Existe déjà » se dit de façons diverses selon les serveurs : on regarde plutôt la liste.
+      const known = (await client.list()).some((entry) => entry.path === path);
+      if (!known) throw error;
+    }
+  }
+  return day;
+}
+
+/**
  * Déplace des mails sur UNE connexion : la corbeille ou les archives ne sont
  * cherchées qu'une fois (liste des dossiers), puis une seule commande déplace
  * tout le lot — c'était, mail par mail, une connexion et une liste de dossiers
@@ -210,17 +251,25 @@ async function moveUids(
     if (typeof destination === "object") {
       target = destination.folder;
     } else {
-      const raw: RawFolder[] = (await client.list()).map((entry) => ({
+      const entries = await client.list();
+      const raw: RawFolder[] = entries.map((entry) => ({
         path: entry.path,
         name: entry.name,
         specialUse: entry.specialUse,
         unseen: 0,
         selectable: !entry.flags.has("\\Noselect"),
       }));
-      target =
-        destination === "trash"
-          ? pickFolder(raw, "\\Trash", TRASH_NAMES)
-          : pickFolder(raw, "\\Archive", ARCHIVE_NAMES);
+      if (destination === "bin") {
+        // Le sous-dossier du jour, sous « Corbeille 30 jours », à côté de la Corbeille du fournisseur.
+        const trash = pickFolder(raw, "\\Trash", TRASH_NAMES);
+        const delimiter = entries.find((entry) => entry.path === trash)?.delimiter ?? "/";
+        target = trash ? await ensureBinFolder(client, trash, delimiter, new Date()) : null;
+      } else {
+        target =
+          destination === "trash"
+            ? pickFolder(raw, "\\Trash", TRASH_NAMES)
+            : pickFolder(raw, "\\Archive", ARCHIVE_NAMES);
+      }
     }
     if (!target) return "no-destination";
     if (target === folder) return "already-there";
@@ -450,6 +499,44 @@ export const mailbox: IMailbox = {
     const outcome = await moveUids(credentials, folder, [uid], destination);
     if (typeof outcome === "string") return outcome;
     return { folder: outcome.folder, uid: outcome.moved[0]?.newUid ?? null };
+  },
+
+  async purgeBin(credentials, now, live) {
+    const client = connect(credentials);
+    await client.connect();
+    try {
+      const entries = await client.list();
+      // Strict : seuls les sous-dossiers datés de « Corbeille 30 jours » arrivés à terme, jamais
+      // un dossier de l'utilisateur. Les plus profonds d'abord, au cas où des sous-dossiers existent.
+      const expired = entries
+        .filter(
+          (entry) =>
+            entry.delimiter !== undefined &&
+            binFolderDay(entry.path, entry.delimiter) !== null &&
+            isExpiredBinFolder(entry.path, entry.delimiter, now),
+        )
+        .slice(0, PURGE_MAX_FOLDERS);
+      let deleted = 0;
+      if (live) {
+        for (const entry of expired) {
+          try {
+            await client.mailboxDelete(entry.path);
+            deleted += 1;
+          } catch (error) {
+            logger.warn(
+              SCOPE,
+              "Sous-dossier de la seconde Corbeille non effacé.",
+              error instanceof Error ? error.message : error,
+            );
+          }
+        }
+      }
+      return { expired: expired.length, deleted };
+    } finally {
+      await client.logout().catch((error: unknown) => {
+        logger.warn(SCOPE, "Fermeture de la connexion en échec.", error);
+      });
+    }
   },
 
   async contacts(credentials) {

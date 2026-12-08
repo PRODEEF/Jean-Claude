@@ -1,0 +1,26 @@
+# Seconde Corbeille des mails : une fois par jour, l'API efface les sous-dossiers
+# « Corbeille 30 jours / AAAA-MM-JJ » arrivés à 30 jours.
+# Tant que MAIL_BIN_PURGE_LIVE n'est pas « true » côté API, la passe ne fait que compter.
+name: Corbeille mail 30 jours
+
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+jobs:
+  purge:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Appeler l'API de production
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          if [ -z "$CRON_SECRET" ]; then
+            echo "::notice::Secret CRON_SECRET absent : aucune purge."
+            exit 0
+          fi
+          curl --fail --silent --show-error --max-time 240 -X POST \
+            -H "Authorization: Bearer $CRON_SECRET" \
+            https://jean-claude-rust.vercel.app/api/cron/mail-bin

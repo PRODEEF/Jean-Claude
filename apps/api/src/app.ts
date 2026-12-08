@@ -18,6 +18,7 @@ import { workspaceListRoutes } from "./domain/workspace-list/workspace-list.rout
 import { assistantRoutes } from "./feature/assistant/assistant.routes.js";
 import { userRoutes } from "./domain/user/user.routes.js";
 import { healthRoutes } from "./feature/health/health.routes.js";
+import { mailBinRoutes } from "./feature/mail-bin/mail-bin.routes.js";
 import { reminderRoutes } from "./feature/reminders/reminder.routes.js";
 import { searchRoutes } from "./feature/search/search.routes.js";
 import { speechRoutes } from "./feature/speech/speech.routes.js";
@@ -49,5 +50,6 @@ export const app = new Hono()
   .route("/api/search", searchRoutes)
   .route("/api/speech", speechRoutes)
   .route("/api/cron/reminders", reminderRoutes)
+  .route("/api/cron/mail-bin", mailBinRoutes)
   .route("/api/health", healthRoutes)
   .onError(onError);

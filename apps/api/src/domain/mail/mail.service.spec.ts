@@ -55,6 +55,7 @@ function makeMailbox(overrides: Partial<IMailbox> = {}): IMailbox {
     setSeen: jest.fn().mockResolvedValue(undefined),
     getAttachment: jest.fn().mockResolvedValue(null),
     move: jest.fn().mockResolvedValue({ folder: "Trash", uid: 41 }),
+    purgeBin: jest.fn().mockResolvedValue({ expired: 0, deleted: 0 }),
     contacts: jest.fn().mockResolvedValue([{ address: "lea@exemple.fr", name: "Léa" }]),
     moveMany: jest.fn().mockResolvedValue({
       folder: "Trash",
@@ -477,6 +478,16 @@ describe("MailService", () => {
         { uid: 7, newUid: 41 },
         { uid: 8, newUid: 42 },
       ]);
+    });
+
+    it("range un lot dans la seconde Corbeille", async () => {
+      const mailbox = makeMailbox();
+      const service = new MailService(makeRepository(), mailbox, KEY);
+      const account = await service.connect("u1", OVH, "token");
+
+      await service.moveMany("u1", account.id, "Trash", [7, 8], "bin", "token");
+
+      expect(mailbox.moveMany).toHaveBeenCalledWith(expect.anything(), "Trash", [7, 8], "bin");
     });
 
     it("dit qu'une boîte sans corbeille ne peut pas recevoir le lot", async () => {

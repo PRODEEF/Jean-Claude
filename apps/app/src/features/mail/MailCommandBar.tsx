@@ -29,8 +29,6 @@ export type MailCommandBarProps = {
   showCommands: boolean;
   /** Rien n'est ouvert ni sélectionné : les gestes sur un mail n'ont pas de cible. */
   noTarget: boolean;
-  /** On est dans la corbeille : jeter n'y a plus de sens. */
-  inTrash: boolean;
   /** Les autres dossiers de la boîte du mail visé, pour « Déplacer ». */
   folders: MailFolder[];
   /** Tous les mails visés portent l'indicateur : le bouton propose de le retirer. */
@@ -62,7 +60,6 @@ export function MailCommandBar({
   onUnseenOnly,
   showCommands,
   noTarget,
-  inTrash,
   folders,
   flagged,
   anyUnseen,
@@ -103,12 +100,7 @@ export function MailCommandBar({
           ) : null}
           {showCommands ? (
             <>
-              <Command
-                icon={Trash2}
-                label="Supprimer"
-                disabled={noTarget || inTrash}
-                onPress={onDelete}
-              />
+              <Command icon={Trash2} label="Supprimer" disabled={noTarget} onPress={onDelete} />
               <Command icon={Archive} label="Archiver" disabled={noTarget} onPress={onArchive} />
               <Command
                 icon={FolderInput}

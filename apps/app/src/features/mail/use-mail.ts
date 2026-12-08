@@ -340,14 +340,19 @@ export function useTrashMails() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: async (targets: MailTarget[]): Promise<TrashedMail[]> => {
+    // `to: "bin"` : supprimer depuis la Corbeille range les mails dans la seconde Corbeille, gardés
+    // 30 jours chez le fournisseur ; sinon ils vont à la Corbeille.
+    mutationFn: async (input: {
+      targets: MailTarget[];
+      to: "trash" | "bin";
+    }): Promise<TrashedMail[]> => {
       const trashed: TrashedMail[] = [];
-      for (const group of groupByFolder(targets)) {
+      for (const group of groupByFolder(input.targets)) {
         const first = group[0];
         if (!first) continue;
         const result = await api.mail.moveMany(
           first.accountId,
-          { to: "trash", uids: group.map((target) => target.uid) },
+          { to: input.to, uids: group.map((target) => target.uid) },
           first.folder,
         );
         for (const target of group) {
@@ -357,8 +362,8 @@ export function useTrashMails() {
       }
       return trashed;
     },
-    onMutate: (targets) => {
-      for (const target of targets) hideMessage(queryClient, target.accountId, target.uid);
+    onMutate: (input) => {
+      for (const target of input.targets) hideMessage(queryClient, target.accountId, target.uid);
     },
     onSettled: () => queryClient.invalidateQueries({ queryKey: ["mail"] }),
   });

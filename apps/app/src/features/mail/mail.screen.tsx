@@ -358,7 +358,7 @@ function Mailbox({
       selected={current ? { accountId: current.accountId, uid: current.uid } : null}
       picked={picked}
       onClearPicked={() => setPicking(null)}
-      onDeletePicked={inTrashView ? undefined : () => trashTargets()}
+      onDeletePicked={() => trashTargets()}
       undo={
         undo
           ? {
@@ -415,7 +415,7 @@ function Mailbox({
       desktop={expanded}
       onRowSeen={(message) => rowSeen(message)}
       onRowFlag={(message) => rowFlag(message)}
-      onRowTrash={inTrashView ? undefined : (message) => rowTrash(message)}
+      onRowTrash={(message) => rowTrash(message)}
     />
   );
 
@@ -440,7 +440,7 @@ function Mailbox({
   // `fromRow` : le bouton d'une ligne vise ce mail seul. Un autre mail est alors jeté sans toucher à
   // la lecture en cours ; seul le mail ouvert fait ouvrir son voisin.
   const trashBatch = (batch: MailTarget[], fromRow = false) => {
-    if (batch.length === 0 || inTrashView) return;
+    if (batch.length === 0) return;
     if (
       current &&
       batch.some((entry) => entry.uid === current.uid && entry.accountId === current.accountId)
@@ -467,12 +467,21 @@ function Mailbox({
     if (next) openMail(next);
     offerUndo(
       batch.length,
-      batch.length > 1 ? `${batch.length} mails mis à la corbeille` : "Mail mis à la corbeille",
+      inTrashView
+        ? batch.length > 1
+          ? `${batch.length} mails supprimés, gardés 30 jours`
+          : "Mail supprimé, gardé 30 jours"
+        : batch.length > 1
+          ? `${batch.length} mails mis à la corbeille`
+          : "Mail mis à la corbeille",
       (id) =>
-        trash.mutate(batch, {
-          onSuccess: (done) => settleUndo(id, done),
-          onError: () => dropUndo(id),
-        }),
+        trash.mutate(
+          { targets: batch, to: inTrashView ? "bin" : "trash" },
+          {
+            onSuccess: (done) => settleUndo(id, done),
+            onError: () => dropUndo(id),
+          },
+        ),
     );
   };
 
@@ -724,7 +733,6 @@ function Mailbox({
           onUnseenOnly={setUnseenOnly}
           showCommands={!settingsOpen && composing === null}
           noTarget={targets.length === 0}
-          inTrash={inTrashView}
           folders={(targetFolders.data ?? []).filter((entry) => entry.path !== targets[0]?.folder)}
           flagged={allFlagged}
           anyUnseen={anyUnseen}

@@ -33,6 +33,7 @@ export * from "./assistant/assistant.schema";
 export * from "./assistant/consent";
 export * from "./user/preferences.schema";
 export * from "./feedback/feedback.schema";
+export * from "./mail/bin";
 export * from "./mail/compose";
 export * from "./mail/format";
 export * from "./mail/mail";
