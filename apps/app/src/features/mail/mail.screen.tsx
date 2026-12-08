@@ -8,6 +8,8 @@ import {
   Flag,
   Folder,
   Forward,
+  Mail,
+  MailOpen,
   FolderInput,
   Paperclip,
   Reply,
@@ -352,9 +354,7 @@ function Mailbox({
       picked={picked}
       onClearPicked={() => setPicking(null)}
       onDeletePicked={inTrashView ? undefined : () => trashTargets()}
-      undo={
-        undo ? { count: undo.count, lost: undo.trashed ? lostCount(undo.trashed) : 0 } : null
-      }
+      undo={undo ? { count: undo.count, lost: undo.trashed ? lostCount(undo.trashed) : 0 } : null}
       onUndo={() => {
         if (!undo) return;
         if (undo.trashed) restore.mutate(undo.trashed);
@@ -399,6 +399,9 @@ function Mailbox({
       }}
       onShowFolders={expanded ? undefined : () => setStage("folders")}
       dragTargetsFor={(entry) => dragTargetsFor(entry)}
+      onRowSeen={(message) => rowSeen(message)}
+      onRowFlag={(message) => rowFlag(message)}
+      onRowTrash={inTrashView ? undefined : (message) => rowTrash(message)}
     />
   );
 
@@ -420,7 +423,9 @@ function Mailbox({
       : [{ accountId: entry.accountId, folder: folderOfView, uid: entry.uid }];
   // Sans confirmation : la corbeille garde tout, et « Annuler » suit chaque geste.
   const trashTargets = () => trashBatch(targets);
-  const trashBatch = (batch: MailTarget[]) => {
+  // `fromRow` : le bouton d'une ligne vise ce mail seul. Un autre mail est alors jeté sans toucher à
+  // la lecture en cours ; seul le mail ouvert fait ouvrir son voisin.
+  const trashBatch = (batch: MailTarget[], fromRow = false) => {
     if (batch.length === 0 || inTrashView) return;
     if (
       current &&
@@ -433,12 +438,16 @@ function Mailbox({
     // Le mail qui prend la place du mail jeté s'ouvre aussitôt, comme dans Outlook : on enchaîne
     // les suppressions sans retoucher la souris (Yann, 6 décembre). Sur téléphone, la lecture
     // se referme sur la liste : il n'y a pas de mail voisin déjà à l'écran.
-    const nextKey = expanded
-      ? nextAfterRemoval(
-          messages.map(mailKey),
-          batch.map((entry) => `${entry.accountId}:${entry.uid}`),
-        )
-      : null;
+    const removesOpened =
+      current !== null &&
+      batch.some((entry) => entry.uid === current.uid && entry.accountId === current.accountId);
+    const nextKey =
+      expanded && (!fromRow || removesOpened)
+        ? nextAfterRemoval(
+            messages.map(mailKey),
+            batch.map((entry) => `${entry.accountId}:${entry.uid}`),
+          )
+        : null;
     const next =
       nextKey === null ? undefined : messages.find((entry) => mailKey(entry) === nextKey);
     if (next) openMail(next);
@@ -547,6 +556,17 @@ function Mailbox({
     const seen = anyUnseen;
     for (const target of targets) setSeen.mutate({ ...target, seen });
   };
+  // Boutons d'une ligne au survol : chacun agit sur ce mail seul, sans l'ouvrir ni le sélectionner.
+  const rowTarget = (message: MailMessageSummary): MailTarget => ({
+    accountId: message.accountId,
+    folder: folderOfView,
+    uid: message.uid,
+  });
+  const rowSeen = (message: MailMessageSummary) =>
+    setSeen.mutate({ ...rowTarget(message), seen: !message.seen });
+  const rowFlag = (message: MailMessageSummary) =>
+    setFlag.mutate({ ...rowTarget(message), flagged: !message.flagged });
+  const rowTrash = (message: MailMessageSummary) => trashBatch([rowTarget(message)], true);
   const openedFolders = useMailFolders(current?.accountId ?? "", current !== null);
   const openedFolderName =
     openedFolders.data?.find((entry) => entry.path === current?.folder)?.name ?? "";
@@ -555,7 +575,9 @@ function Mailbox({
       message={message.data}
       summary={
         current
-          ? messages.find((entry) => entry.accountId === current.accountId && entry.uid === current.uid)
+          ? messages.find(
+              (entry) => entry.accountId === current.accountId && entry.uid === current.uid,
+            )
           : undefined
       }
       folders={(openedFolders.data ?? []).filter((entry) => entry.path !== current?.folder)}
@@ -738,6 +760,9 @@ function ListPane({
   onSelect,
   onShowFolders,
   dragTargetsFor,
+  onRowSeen,
+  onRowFlag,
+  onRowTrash,
 }: {
   title: string;
   messages: MailMessageSummary[];
@@ -778,6 +803,11 @@ function ListPane({
   onSelect: (message: MailMessageSummary, mode: PickMode) => void;
   /** Ce qu'emporte un mail qu'on glisse : toute la sélection s'il en fait partie, lui seul sinon. */
   dragTargetsFor: (message: MailMessageSummary) => MailTarget[];
+  /** Boutons d'une ligne au survol (ordinateur) : lu / non lu, drapeau, corbeille. */
+  onRowSeen: (message: MailMessageSummary) => void;
+  onRowFlag: (message: MailMessageSummary) => void;
+  /** Absent là où l'on ne supprime pas (la corbeille). */
+  onRowTrash: ((message: MailMessageSummary) => void) | undefined;
   /** Absent quand les dossiers sont déjà visibles à côté. */
   onShowFolders: (() => void) | undefined;
 }) {
@@ -941,6 +971,9 @@ function ListPane({
                     focused={cursor === mailKey(message)}
                     onOpen={(mode) => onSelect(message, mode)}
                     dragTargets={() => dragTargetsFor(message)}
+                    onSeen={() => onRowSeen(message)}
+                    onFlag={() => onRowFlag(message)}
+                    onTrash={onRowTrash ? () => onRowTrash(message) : undefined}
                   />
                 ))}
               </View>
@@ -1003,6 +1036,9 @@ function MessageRow({
   focused,
   onOpen,
   dragTargets,
+  onSeen,
+  onFlag,
+  onTrash,
 }: {
   message: MailMessageSummary;
   preview: MailPreview;
@@ -1013,8 +1049,13 @@ function MessageRow({
   focused: boolean;
   onOpen: (mode: PickMode) => void;
   dragTargets: () => MailTarget[];
+  onSeen: () => void;
+  onFlag: () => void;
+  onTrash: (() => void) | undefined;
 }) {
   const row = useRef<View>(null);
+  // `onHoverIn` ne part jamais au doigt : sur téléphone, les boutons ne s'affichent pas.
+  const [hovered, setHovered] = useState(false);
   useMailDragSource(row, true, dragTargets);
   useEffect(() => {
     if (!focused || Platform.OS !== "web") return;
@@ -1035,6 +1076,8 @@ function MessageRow({
   return (
     <Pressable
       ref={row}
+      onHoverIn={() => setHovered(true)}
+      onHoverOut={() => setHovered(false)}
       onPress={(event) => {
         const mode = pickMode(event);
         if (mode !== "open") globalThis.getSelection?.()?.removeAllRanges();
@@ -1061,17 +1104,27 @@ function MessageRow({
           >
             {top}
           </Text>
-          <View className="shrink-0 flex-row items-center gap-1">
-            {message.flagged ? <Icon as={Flag} size={12} className="text-destructive" /> : null}
-            {message.hasAttachments ? (
-              <Icon as={Paperclip} size={12} className="text-muted-foreground" />
-            ) : null}
-            {message.date ? (
-              <Text className="text-muted-foreground select-none text-xs">
-                {formatMailDate(message.date)}
-              </Text>
-            ) : null}
-          </View>
+          {hovered ? (
+            <RowActions
+              message={message}
+              onSeen={onSeen}
+              onFlag={onFlag}
+              onTrash={onTrash}
+              onHover={() => setHovered(true)}
+            />
+          ) : (
+            <View className="shrink-0 flex-row items-center gap-1">
+              {message.flagged ? <Icon as={Flag} size={12} className="text-destructive" /> : null}
+              {message.hasAttachments ? (
+                <Icon as={Paperclip} size={12} className="text-muted-foreground" />
+              ) : null}
+              {message.date ? (
+                <Text className="text-muted-foreground select-none text-xs">
+                  {formatMailDate(message.date)}
+                </Text>
+              ) : null}
+            </View>
+          )}
         </View>
         {showSubject ? (
           <Text
@@ -1096,6 +1149,65 @@ function MessageRow({
         ) : null}
       </View>
     </Pressable>
+  );
+}
+
+/**
+ * Les gestes d'une ligne, à la place de l'heure quand la souris est dessus (Outlook, Gmail,
+ * Apple Mail : §4.2). Chacun agit sur ce mail seul. « Épingler » n'y est pas : le protocole des
+ * boîtes n'a pas d'épingle, c'est à arbitrer avec Yann.
+ */
+function RowActions({
+  message,
+  onSeen,
+  onFlag,
+  onTrash,
+  onHover,
+}: {
+  message: MailMessageSummary;
+  onSeen: () => void;
+  onFlag: () => void;
+  onTrash: (() => void) | undefined;
+  /** Un bouton qui reçoit la souris ferait croire à la ligne qu'elle est quittée : on le lui redit. */
+  onHover: () => void;
+}) {
+  const buttons = [
+    {
+      icon: message.seen ? Mail : MailOpen,
+      label: message.seen ? "Marquer comme non lu" : "Marquer comme lu",
+      onPress: onSeen,
+    },
+    {
+      icon: Flag,
+      label: message.flagged ? "Retirer l'indicateur" : "Poser un indicateur",
+      onPress: onFlag,
+    },
+    ...(onTrash ? [{ icon: Trash2, label: "Supprimer", onPress: onTrash }] : []),
+  ];
+
+  return (
+    // Marges négatives : les boutons font 24 pt, la ligne de l'heure 20 — la ligne ne doit pas grandir au survol.
+    <View className="-my-0.5 shrink-0 flex-row items-center">
+      {buttons.map((button) => (
+        <Pressable
+          key={button.label}
+          onPress={button.onPress}
+          onHoverIn={onHover}
+          accessibilityRole="button"
+          accessibilityLabel={button.label}
+          // Au pointeur seulement : la cible tactile de 44 pt ne vaut que pour le doigt.
+          style={{ width: 28, height: 24, alignItems: "center", justifyContent: "center" }}
+        >
+          <Icon
+            as={button.icon}
+            size={16}
+            className={
+              button.icon === Flag && message.flagged ? "text-destructive" : "text-muted-foreground"
+            }
+          />
+        </Pressable>
+      ))}
+    </View>
   );
 }
 
