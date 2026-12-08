@@ -1034,10 +1034,22 @@ function RailButton({
         {symbol ??
           (icon ? (
             // La rangée ouverte n'a plus de carré : son pictogramme se remplit de la couleur du
-            // thème (Yann, 8 décembre), le trait reprenant le fond de la bande pour garder les
-            // détails visibles.
+            // thème (Yann, 8 décembre). Trait de la couleur du thème, aplat de sa teinte claire :
+            // un trait de la couleur du fond de la bande faisait disparaître les pictogrammes
+            // faits de lignes (liste, calendrier), le trait étant leur seule matière.
             active ? (
-              <Icon as={icon} size={20} color={palette.rail} fill={palette.accent} />
+              // Aplat translucide : opaque, le fond de l'enveloppe (dessiné après son rabat) recouvrait
+              // le rabat, et les pictogrammes de simples traits n'avaient plus rien pour se lire.
+              // Aucune classe « size-… » ici : elle se recopie sur chaque trait du pictogramme et en
+              // déforme les formes (le rectangle de l'enveloppe). Le bouton impose déjà 16 pt.
+              <Icon
+                as={icon}
+                size={16}
+                color={palette.accent}
+                fill={palette.accent}
+                fillOpacity={0.3}
+                strokeWidth={2.4}
+              />
             ) : (
               <Icon as={icon} size={20} className="text-primary" />
             )
