@@ -1333,7 +1333,10 @@ function ReadPane({
           summary ? (
             // Ce que la liste a déjà : le mail s'ouvre tout de suite, le corps arrive par-dessus.
             <>
-              <Text className="text-lg font-semibold">{summary.subject || "(sans objet)"}</Text>
+              {/* Une seule ligne, « … » au bout si l'objet déborde de la largeur du volet (Yann, 8 décembre). */}
+              <Text className="text-lg font-semibold" numberOfLines={1}>
+                {summary.subject || "(sans objet)"}
+              </Text>
               <View className="flex-row items-center gap-3">
                 <MailAvatar sender={summary.from} size={48} />
                 <View className="min-w-0 flex-1 gap-0.5">
@@ -1365,7 +1368,10 @@ function ReadPane({
           <Text className="text-muted-foreground text-sm">Sélectionnez un mail pour le lire.</Text>
         ) : (
           <>
-            <Text className="text-lg font-semibold">{message.subject || "(sans objet)"}</Text>
+            {/* Une seule ligne, « … » au bout si l'objet déborde de la largeur du volet (Yann, 8 décembre). */}
+            <Text className="text-lg font-semibold" numberOfLines={1}>
+              {message.subject || "(sans objet)"}
+            </Text>
             <View className="flex-row items-center gap-3">
               <MailAvatar sender={message.from} size={48} />
               <View className="min-w-0 flex-1 gap-0.5">
