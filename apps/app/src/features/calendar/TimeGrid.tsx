@@ -8,7 +8,14 @@ import {
   type GestureResponderEvent,
 } from "react-native";
 import type { CalendarEntry, TaskListWithTasks } from "@jc/domain";
-import { eventsOfDay, isListDone, layoutDayEvents, layoutDayLists, listsOfDay } from "@jc/domain";
+import {
+  calendarDayOf,
+  eventsOfDay,
+  isListDone,
+  layoutDayEvents,
+  layoutDayLists,
+  listsOfDay,
+} from "@jc/domain";
 import { ListChecks } from "lucide-react-native";
 import { Icon } from "@/shared/ui/icon";
 import { listTint } from "@/shared/lib/list-color";
@@ -192,7 +199,7 @@ export function TimeGrid({
               {column.lists.slice(0, MAX_TASKS_PER_COLUMN).map((list) => (
                 <DraggablePressable
                   key={list.id}
-                  listId={list.id}
+                  listId={`${list.id}@${calendarDayOf(column.day)}`}
                   onPress={() => onOpenList(list)}
                   accessibilityLabel={`Ouvrir la liste ${list.title}`}
                   className="bg-muted rounded px-1 py-0.5"
@@ -267,7 +274,7 @@ export function TimeGrid({
               {column.timedLists.map((box) => (
                 <DraggablePressable
                   key={box.list.id}
-                  listId={box.list.id}
+                  listId={`${box.list.id}@${calendarDayOf(column.day)}`}
                   onPress={() => onOpenList(box.list)}
                   accessibilityLabel={`Ouvrir la liste ${box.list.title}`}
                   className={`${

@@ -271,12 +271,27 @@ export function CalendarScreen() {
   };
   // Liste déposée sur un jour de la grille horaire : à l'heure lâchée, ou sans
   // heure depuis le bandeau. Un dépôt qui ne change rien n'appelle pas le serveur.
-  const moveList = (listId: string, day: Date, target: ListDropTarget) => {
+  // `dragKey` : « identifiant@jour d'origine », comme dans la vue Mois.
+  const moveList = (dragKey: string, day: Date, target: ListDropTarget) => {
+    const [listId = "", fromDay = ""] = dragKey.split("@");
     const saved = allLists?.find((candidate) => candidate.id === listId);
     if (!saved) return;
     const patch =
       target.kind === "slot" ? dueForSlot(day, target.minute) : dueForMoment(day, "anytime", saved);
     if (patch.dueAt === saved.dueAt && patch.dueAllDay === saved.dueAllDay) return;
+
+    // Une date d'une série qu'on déplace : on demande « cette date seulement » ou « toute la
+    // série », comme dans le Mois (Yann, 9 décembre) ; sans question, toute la série partait.
+    if (saved.rrule !== null && fromDay) {
+      const taken = allLists?.find(
+        (candidate) =>
+          candidate.id === listId && candidate.occurrenceAt && hasOwnDay(candidate, fromDay),
+      );
+      if (taken?.occurrenceAt) {
+        setSeriesMove({ listId, title: saved.title, occurrenceAt: taken.occurrenceAt, patch });
+        return;
+      }
+    }
 
     setMoveFailure(null);
     updateList.mutate(
