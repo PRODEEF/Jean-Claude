@@ -64,7 +64,7 @@ export class MorningBriefService {
 
       try {
         const { from, to } = dayBounds(now, recipient.timezone);
-        const today = await this.briefs.agendaOf(recipient.userId, from, to);
+        const today = await this.briefs.agendaOf(recipient.userId, from, to, recipient.timezone);
         const message = await this.compose(kind, recipient, today, now);
         // Journée vide du matin : la réservation reste prise, le point ne sera pas retenté.
         if (message === null) continue;
@@ -110,6 +110,7 @@ export class MorningBriefService {
       recipient.userId,
       tomorrowRange.from,
       tomorrowRange.to,
+      recipient.timezone,
     );
     return eveningMessage(
       await this.greet(recipient, today, kind),

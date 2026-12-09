@@ -1,5 +1,6 @@
 import { createContext, useContext, useMemo } from "react";
 import { Linking, Platform, ScrollView, StyleSheet, Text, View } from "react-native";
+import { useRouter } from "expo-router";
 import { fontSize, fontWeight, radius, spacing } from "@jc/design";
 import { FONT_FAMILY } from "@/shared/lib/fonts";
 import {
@@ -203,6 +204,7 @@ function Table({ header, rows }: { header: InlineNode[][]; rows: InlineNode[][][
 
 function Inline({ nodes }: { nodes: InlineNode[] }) {
   const { palette } = useTheme();
+  const router = useRouter();
 
   return (
     <>
@@ -249,6 +251,12 @@ function Inline({ nodes }: { nodes: InlineNode[] }) {
                 // application ne sait ouvrir ne doit pas interrompre la lecture
                 // de la réponse.
                 onPress={() => {
+                  // Un chemin de l'application (« Voir le rendez-vous » d'un rappel) s'y ouvre
+                  // sans recharger la page ; le reste part vers le système.
+                  if (node.href.startsWith("/") && !node.href.startsWith("//")) {
+                    router.push(node.href as never);
+                    return;
+                  }
                   Linking.openURL(node.href).catch((error: unknown) => {
                     console.warn("Lien impossible à ouvrir", error);
                   });

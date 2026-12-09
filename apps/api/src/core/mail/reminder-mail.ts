@@ -4,6 +4,8 @@ export type ReminderMail = {
   to: string;
   /** Phrase déjà rédigée, la même que dans le canal : « Rappel : Kiné, à 18h… ». */
   message: string;
+  /** Là où le rappel mène dans l'application : chemin relatif, complété par `APP_URL`. */
+  link?: { label: string; path: string };
 };
 
 /**
@@ -18,7 +20,12 @@ export async function sendReminderEmail(mail: ReminderMail): Promise<void> {
     throw new Error("RESEND_API_KEY ou RESEND_FROM manquant.");
   }
 
-  const text = [mail.message, "", config.appUrl || "Jean-Claude"].join("\n");
+  // Sans adresse de l'application, un chemin relatif ne mène nulle part dans un e-mail.
+  const where =
+    mail.link && config.appUrl
+      ? `${mail.link.label} : ${config.appUrl}${mail.link.path}`
+      : config.appUrl || "Jean-Claude";
+  const text = [mail.message, "", where].join("\n");
 
   const response = await fetch("https://api.resend.com/emails", {
     method: "POST",

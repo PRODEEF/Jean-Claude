@@ -43,11 +43,16 @@ import { Input } from "@/shared/ui/input";
 import { FORM_MAX_WIDTH, ScreenShell } from "@/shared/ui/screen-shell";
 import { SegmentedControl } from "@/shared/ui/segmented-control";
 import { Select } from "@/shared/ui/select";
+import { useCalendarSettings } from "@/shared/lib/calendar-settings";
 import { Separator } from "@/shared/ui/separator";
 import { Switch } from "@/shared/ui/switch";
 import { useVoiceGreetingSetting } from "@/shared/lib/voice-greeting-setting";
 import { useVoiceReplySetting } from "@/shared/lib/voice-reply-setting";
 import { Text } from "@/shared/ui/text";
+
+/** Heures proposées pour borner la grille horaire du calendrier. */
+const GRID_START_CHOICES = [0, 5, 6, 7, 8, 9] as const;
+const GRID_END_CHOICES = [18, 20, 21, 22, 23, 24] as const;
 
 const CALENDAR_VIEWS: { value: CalendarViewChoice; label: string }[] = [
   { value: "todo", label: "Todo" },
@@ -170,6 +175,7 @@ export function SettingsScreen() {
   const { palette } = useTheme();
   const [voiceGreeting, setVoiceGreeting] = useVoiceGreetingSetting();
   const [voiceReply, setVoiceReply] = useVoiceReplySetting();
+  const [calendarSettings, updateCalendarSettings] = useCalendarSettings();
   const { displayName, initials } = useCurrentUser();
   const { data: profile } = useProfile();
   const updateProfile = useUpdateProfile();
@@ -568,6 +574,64 @@ export function SettingsScreen() {
               options={CALENDAR_VIEWS}
               value={profile?.preferences.calendarDefaultView ?? "todo"}
               onChange={(value) => updateProfile.mutate({ calendarDefaultView: value })}
+            />
+          </SettingRow>
+        </Section>
+
+        <Section title="Gestion du calendrier">
+          <SettingRow
+            label="Premier jour de la semaine"
+            hint="Réglage de cet appareil seulement."
+            stackOnPhone
+          >
+            <SegmentedControl
+              options={[
+                { value: "1", label: "Lundi" },
+                { value: "0", label: "Dimanche" },
+              ]}
+              value={String(calendarSettings.weekStart)}
+              onChange={(value) => updateCalendarSettings({ weekStart: value === "0" ? 0 : 1 })}
+            />
+          </SettingRow>
+
+          <SettingRow
+            label="La grille commence à"
+            hint="Première heure montrée dans les vues Jour et Semaine."
+            wide
+          >
+            <Select
+              value={String(calendarSettings.gridStart)}
+              options={GRID_START_CHOICES.map((hour) => ({
+                value: String(hour),
+                label: `${hour}h`,
+              }))}
+              onChange={(hour) => updateCalendarSettings({ gridStart: Number(hour) })}
+              placeholder="Choisir une heure"
+              accessibilityLabel="Heure de début de la grille"
+            />
+          </SettingRow>
+
+          <SettingRow label="La grille s'arrête à" hint="Minuit par défaut." wide>
+            <Select
+              value={String(calendarSettings.gridEnd)}
+              options={GRID_END_CHOICES.map((hour) => ({
+                value: String(hour),
+                label: hour === 24 ? "Minuit" : `${hour}h`,
+              }))}
+              onChange={(hour) => updateCalendarSettings({ gridEnd: Number(hour) })}
+              placeholder="Choisir une heure"
+              accessibilityLabel="Heure de fin de la grille"
+            />
+          </SettingRow>
+
+          <SettingRow
+            label="Trait de l'heure actuelle"
+            hint="Une ligne rouge qui avance dans la colonne d'aujourd'hui, en vues Jour et Semaine."
+          >
+            <Switch
+              value={calendarSettings.nowLine}
+              onValueChange={(value) => updateCalendarSettings({ nowLine: value })}
+              accessibilityLabel="Trait de l'heure actuelle"
             />
           </SettingRow>
         </Section>

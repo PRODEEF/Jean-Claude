@@ -685,7 +685,7 @@ describe("TaskService", () => {
       });
       const service = makeService(repo);
 
-      const occurrences = await service.occurrences(MARCH, TOKEN);
+      const occurrences = await service.occurrences(MARCH, USER, TOKEN);
 
       expect(occurrences.map((item) => item.listId)).toEqual(["a", "b"]);
     });
@@ -707,7 +707,7 @@ describe("TaskService", () => {
       });
       const service = makeService(repo);
 
-      await service.occurrences(MARCH, TOKEN);
+      await service.occurrences(MARCH, USER, TOKEN);
 
       expect(repo.findOccurrences).toHaveBeenCalledWith(["series"], TOKEN);
     });
@@ -725,7 +725,7 @@ describe("TaskService", () => {
         });
       const service = makeService(makeRepository({ findAll }));
 
-      const occurrences = await service.occurrences(MARCH, TOKEN);
+      const occurrences = await service.occurrences(MARCH, USER, TOKEN);
 
       expect(occurrences.map((item) => item.listId)).toEqual(["a", "b"]);
       expect(findAll).toHaveBeenCalledTimes(2);

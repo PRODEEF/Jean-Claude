@@ -16,6 +16,7 @@ import {
   removeRows,
   rowsAsText,
   splitTaskLines,
+  TASK_TITLE_MAX,
 } from "@jc/domain";
 import { formatDayLabel, formatFullDay } from "@/shared/lib/dates";
 import { FONT_FAMILY } from "@/shared/lib/fonts";
@@ -876,6 +877,8 @@ function EditorRow({
         }}
         value={row.title}
         onChangeText={onEdit}
+        // Le champ s'arrête à 120 caractères (Yann, 9 décembre) : la suite se met dans la note.
+        maxLength={TASK_TITLE_MAX}
         onKeyPress={onKeyPress}
         onSelectionChange={(event) =>
           onSelection(event.nativeEvent.selection.start, event.nativeEvent.selection.end)

@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { Pressable, View } from "react-native";
 import type { CalendarEntry } from "@jc/domain";
 import { Text } from "@/shared/ui/text";
+import { useCalendarSettings } from "@/shared/lib/calendar-settings";
 import { isSameDay, monthGrid, monthName, monthsOfYear } from "@/shared/lib/dates";
 
 export type YearGridProps = {
@@ -14,6 +15,7 @@ export type YearGridProps = {
 
 /** Initiales des jours, lundi en tête. Une lettre : la vignette fait 7 colonnes étroites. */
 const WEEKDAY_INITIALS = ["L", "M", "M", "J", "V", "S", "D"] as const;
+const SUNDAY_FIRST_INITIALS = ["D", "L", "M", "M", "J", "V", "S"] as const;
 
 /**
  * Vue année : douze vignettes de mois, à partir du mois en cours.
@@ -25,6 +27,7 @@ const WEEKDAY_INITIALS = ["L", "M", "M", "J", "V", "S", "D"] as const;
  */
 export function YearGrid({ anchor, events, onSelectMonth }: YearGridProps) {
   const today = new Date();
+  const [{ weekStart }] = useCalendarSettings();
 
   // Un événement long n'est marqué qu'à son jour de début : à l'échelle de
   // l'année, la pastille dit « il se passe quelque chose », pas la durée.
@@ -54,7 +57,7 @@ export function YearGrid({ anchor, events, onSelectMonth }: YearGridProps) {
           </Text>
 
           <View className="flex-row">
-            {WEEKDAY_INITIALS.map((initial, index) => (
+            {(weekStart === 1 ? WEEKDAY_INITIALS : SUNDAY_FIRST_INITIALS).map((initial, index) => (
               <View key={`${initial}-${index}`} className="w-[14.28%] items-center">
                 <Text className="text-muted-foreground text-xs">{initial}</Text>
               </View>
@@ -62,7 +65,7 @@ export function YearGrid({ anchor, events, onSelectMonth }: YearGridProps) {
           </View>
 
           <View className="flex-row flex-wrap">
-            {monthGrid(month).map((day) => {
+            {monthGrid(month, weekStart).map((day) => {
               const isToday = isSameDay(day, today);
 
               return (

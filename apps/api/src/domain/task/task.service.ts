@@ -13,15 +13,15 @@ import type {
   TaskListWithTasks,
   UpdateTask,
   UpdateTaskList,
-  UserPreferences,
 } from "@jc/domain";
-import { slotForList, userPreferencesSchema } from "@jc/domain";
+import { slotForList } from "@jc/domain";
 import { httpError } from "../../core/http.js";
 import { logger } from "../../core/logger.js";
 import { hasWallTime } from "../../core/timezone.js";
 import { seriesDates } from "../calendar/occurrences.js";
 import type { ICalendarRepository } from "../calendar/calendar.repository.interface.js";
 import type { IUserRepository } from "../user/user.repository.interface.js";
+import { timezoneOf } from "../user/user-timezone.js";
 import { listOccurrencesInRange } from "./list-occurrences.js";
 import type {
   ITaskRepository,
@@ -29,10 +29,6 @@ import type {
   TaskPatch,
   TaskRowInput,
 } from "./task.repository.interface.js";
-
-/** Fuseau retenu quand le profil est illisible — celui du schéma partagé. */
-const DEFAULT_TIMEZONE: UserPreferences["timezone"] =
-  userPreferencesSchema.shape.timezone.parse(undefined);
 
 const SCOPE = "task.service";
 
@@ -83,8 +79,16 @@ export class TaskService {
    * Même contrat « tout d'un coup » que `list` côté client : la vue lit une
    * fenêtre entière, un chargement partiel y laisserait des trous.
    */
-  async occurrences(range: CalendarRange, accessToken: string): Promise<ListOccurrence[]> {
-    return this.occurrencesOf(await this.allLists(accessToken), range, accessToken);
+  async occurrences(
+    range: CalendarRange,
+    userId: string,
+    accessToken: string,
+  ): Promise<ListOccurrence[]> {
+    const [lists, timeZone] = await Promise.all([
+      this.allLists(accessToken),
+      this.timezoneOf(userId, accessToken),
+    ]);
+    return this.occurrencesOf(lists, range, accessToken, timeZone);
   }
 
   /**
@@ -95,11 +99,15 @@ export class TaskService {
    */
   async overview(
     range: CalendarRange,
+    userId: string,
     accessToken: string,
   ): Promise<{ due: DueOccurrence[]; undated: TaskListWithTasks[] }> {
-    const lists = await this.allLists(accessToken);
+    const [lists, timeZone] = await Promise.all([
+      this.allLists(accessToken),
+      this.timezoneOf(userId, accessToken),
+    ]);
     const byId = new Map(lists.map((list) => [list.id, list]));
-    const occurrences = await this.occurrencesOf(lists, range, accessToken);
+    const occurrences = await this.occurrencesOf(lists, range, accessToken, timeZone);
 
     return {
       due: occurrences.flatMap((occurrence) => {
@@ -129,6 +137,7 @@ export class TaskService {
     lists: TaskListWithTasks[],
     range: CalendarRange,
     accessToken: string,
+    timeZone: string,
   ): Promise<ListOccurrence[]> {
     const dated = lists.filter((list) => list.dueAt !== null);
     const overrides = await this.lists.findOccurrences(
@@ -142,6 +151,7 @@ export class TaskService {
           list,
           overrides.filter((override) => override.listId === list.id),
           range,
+          timeZone,
         ),
       )
       .sort((a, b) => new Date(a.startsAt).getTime() - new Date(b.startsAt).getTime());
@@ -166,10 +176,16 @@ export class TaskService {
     }
 
     const at = new Date(input.occurrenceAt);
-    const dates = seriesDates(list.id, list.rrule, new Date(list.dueAt), {
-      from: at.toISOString(),
-      to: new Date(at.getTime() + 1000).toISOString(),
-    });
+    const dates = seriesDates(
+      list.id,
+      list.rrule,
+      new Date(list.dueAt),
+      {
+        from: at.toISOString(),
+        to: new Date(at.getTime() + 1000).toISOString(),
+      },
+      await this.timezoneOf(userId, accessToken),
+    );
     if (!dates?.some((date) => date.getTime() === at.getTime())) {
       throw httpError(400, "Cette date n'appartient pas à la série.");
     }
@@ -231,10 +247,8 @@ export class TaskService {
     return { dueAt: patch.dueAt, dueAllDay: !hasWallTime(patch.dueAt, timezone) };
   }
 
-  /** Fuseau du profil, ou celui du schéma partagé quand le profil est illisible. */
-  private async timezoneOf(userId: string, accessToken: string): Promise<string> {
-    const profile = await this.users.findById(userId, accessToken);
-    return profile?.preferences.timezone ?? DEFAULT_TIMEZONE;
+  private timezoneOf(userId: string, accessToken: string): Promise<string> {
+    return timezoneOf(this.users, userId, accessToken);
   }
 
   /**

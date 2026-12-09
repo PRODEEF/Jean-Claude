@@ -499,7 +499,7 @@ function makeService(
     new SuggestionService(suggestions),
     new FolderService(folders),
     users,
-    new CalendarService(calendar, tasks, new WorkspaceEventService(IDLE_WORKSPACE_EVENTS)),
+    new CalendarService(calendar, tasks, new WorkspaceEventService(IDLE_WORKSPACE_EVENTS), users),
     new TaskService(tasks, calendar, users),
     attachments,
     memories,

@@ -36,6 +36,8 @@ export function listOccurrencesInRange(
   list: TaskList,
   overrides: readonly OccurrenceOverride[],
   range: { from: string; to: string },
+  /** Fuseau où se lisent les séries : « 18h » y reste 18h au changement d'heure. */
+  timeZone = "UTC",
 ): ListOccurrence[] {
   if (list.dueAt === null) return [];
 
@@ -73,10 +75,16 @@ export function listOccurrencesInRange(
   }
 
   // Une occurrence commencée avant la fenêtre qui s'y prolonge reste visible.
-  const dates = seriesDates(list.id, list.rrule, new Date(list.dueAt), {
-    from: new Date(new Date(range.from).getTime() - durationMs).toISOString(),
-    to: range.to,
-  });
+  const dates = seriesDates(
+    list.id,
+    list.rrule,
+    new Date(list.dueAt),
+    {
+      from: new Date(new Date(range.from).getTime() - durationMs).toISOString(),
+      to: range.to,
+    },
+    timeZone,
+  );
   // Règle illisible : la liste reste visible à son échéance, comme un rendez-vous.
   if (dates === null) {
     const single = occurrence(list.dueAt, list.dueAt, list.doneAt);

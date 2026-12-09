@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ScrollView, View } from "react-native";
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import { ListPlus, Plus } from "lucide-react-native";
 import type { CalendarEntry, CalendarSearchResult, TaskList, TaskListWithTasks } from "@jc/domain";
 import {
@@ -16,6 +16,7 @@ import {
 } from "@jc/domain";
 import { spacing } from "@jc/design";
 import { useBreakpoint } from "@/shared/hooks/use-breakpoint";
+import { useCalendarSettings } from "@/shared/lib/calendar-settings";
 import { useCalendarDefaultView } from "@/shared/hooks/use-profile";
 import { useDetailPane } from "@/shared/providers/detail-pane";
 import { useTaskActions, useTaskLists } from "@/shared/hooks/use-task-lists";
@@ -32,7 +33,7 @@ import { TodoView, type TodoViewHandle } from "./TodoView";
 import { rangeOf } from "./lib/range";
 import { TaskListDetailDialog } from "./TaskListDetailDialog";
 import { TaskListDialog, type TaskListTarget } from "@/features/todo/TaskListDialog";
-import { MonthGrid } from "./MonthGrid";
+import { MonthGrid, type MonthGridHandle } from "./MonthGrid";
 import { TimeGrid, type ListDropTarget } from "./TimeGrid";
 import { YearGrid } from "./YearGrid";
 import { CalendarSearchResults } from "./CalendarSearchResults";
@@ -49,9 +50,26 @@ import {
   startOfDay,
   startOfWeek,
   weekDays,
+  weeksBetweenMonths,
   yearBounds,
   yearLabel,
 } from "@/shared/lib/dates";
+
+/**
+ * Fenêtre du Mois qui défile : des mois avant et après le mois affiché, allongée de
+ * `MONTHS_PER_EXTENSION` quand on approche d'un bord.
+ */
+const MONTHS_BEFORE = 2;
+const MONTHS_AFTER = 3;
+const MONTHS_PER_EXTENSION = 3;
+
+type MonthWindow = { from: Date; to: Date };
+
+function windowAround(date: Date): MonthWindow {
+  return { from: addMonths(date, -MONTHS_BEFORE), to: addMonths(date, MONTHS_AFTER) };
+}
+
+const monthIndex = (date: Date) => date.getFullYear() * 12 + date.getMonth();
 
 /** Heure par défaut d'un événement créé sans viser de créneau. */
 const DEFAULT_CREATE_MINUTE = 9 * 60;
@@ -100,6 +118,9 @@ export function CalendarScreen() {
   const [chosenView, setView] = useState<CalendarView | null>(null);
   const view = chosenView ?? defaultView;
   const [anchor, setAnchor] = useState(() => new Date());
+  const [{ weekStart }] = useCalendarSettings();
+  const [monthWindow, setMonthWindow] = useState<MonthWindow>(() => windowAround(new Date()));
+  const monthGrid = useRef<MonthGridHandle>(null);
   const [selectedDay, setSelectedDay] = useState(() => startOfDay(new Date()));
   // Le gris d'un jour n'apparaît qu'après un clic dessus : `selectedDay` existe
   // dès l'arrivée (il alimente l'agenda du jour), mais ce n'est pas un choix.
@@ -122,6 +143,7 @@ export function CalendarScreen() {
       const when = new Date(result.at);
       setAnchor(when);
       setSelectedDay(startOfDay(when));
+      monthGrid.current?.scrollToDate(when, true);
     }
     setQuery("");
     if (result.kind === "list") {
@@ -136,16 +158,31 @@ export function CalendarScreen() {
   useEffect(() => closePane, [closePane]);
   const router = useRouter();
   const todoView = useRef<TodoViewHandle>(null);
+  // Lien d'un rappel (« Voir le rendez-vous ») : le jour visé, puis le rendez-vous à ouvrir.
+  const { day: dayParam, event: eventParam } = useLocalSearchParams<{
+    day?: string;
+    event?: string;
+  }>();
 
-  const days = useMemo(() => visibleDays(view, anchor), [view, anchor]);
+  const monthWeeks = useMemo(
+    () => weeksBetweenMonths(monthWindow.from, monthWindow.to, weekStart),
+    [monthWindow, weekStart],
+  );
+  // Le Mois lit toute sa fenêtre qui défile, quel que soit le mois du bandeau : changer de
+  // mois en défilant ne relance donc aucune lecture.
+  const days = useMemo(
+    () => (view === "month" ? monthWeeks.flat() : visibleDays(view, anchor, weekStart)),
+    [view, anchor, monthWeeks, weekStart],
+  );
   const range = useMemo(() => rangeOf(days), [days]);
-  const { data, isPending, isError } = useCalendarEvents(range);
+  // Quand la fenêtre s'allonge, les rendez-vous déjà lus restent à l'écran le temps de relire.
+  const { data, isPending, isError } = useCalendarEvents(range, view === "month");
   const { data: storedLists } = useTaskLists();
   // Recherche du bandeau : rendez-vous et listes de toute la période, pas seulement
   // de celle qu'on voit (Yann, 3 décembre).
   const [query, setQuery] = useState("");
   const found = useCalendarSearch(query, storedLists);
-  const { data: occurrences } = useListOccurrences(range);
+  const { data: occurrences } = useListOccurrences(range, view === "month");
   // La grille horaire n'apparaît qu'une fois ses trois lectures arrivées pour la période
   // affichée (rendez-vous, listes, dates des séries). Avant, elle se dessinait vide puis se
   // décalait vers le bas à chaque lecture qui arrivait — le bandeau des listes sans heure se
@@ -206,8 +243,9 @@ export function CalendarScreen() {
     const next = shiftAnchor(view, anchor, direction);
     setAnchor(next);
     if (view === "todo") todoView.current?.goTo(next);
+    if (view === "month") monthGrid.current?.scrollToDate(next, true);
     setPickedDay(null);
-    if (view === "week") setSelectedDay(startOfWeek(next));
+    if (view === "week") setSelectedDay(startOfWeek(next, weekStart));
     else if (view !== "year") setSelectedDay(startOfDay(next));
   };
 
@@ -215,12 +253,35 @@ export function CalendarScreen() {
     const today = new Date();
     setAnchor(today);
     if (view === "todo") todoView.current?.goTo(today);
+    // Hors de la fenêtre, la grille retient la date et s'y rend dès que la fenêtre est refaite.
+    if (view === "month") monthGrid.current?.scrollToDate(today, true);
     setSelectedDay(startOfDay(today));
     setPickedDay(null);
   };
 
+  // Un mois lu en défilant devient le mois du bandeau, sans toucher à la fenêtre.
+  const onVisibleMonthChange = (month: Date) => {
+    setAnchor((current) => (monthIndex(current) === monthIndex(month) ? current : month));
+    setSelectedDay(startOfDay(month));
+    setPickedDay(null);
+  };
+
+  // Le mois visé sort de la fenêtre (« Aujourd'hui » de loin, un résultat de recherche) :
+  // elle est refaite autour de lui, et la grille s'y rend.
+  useEffect(() => {
+    if (view !== "month") return;
+    const index = monthIndex(anchor);
+    if (index < monthIndex(monthWindow.from) || index > monthIndex(monthWindow.to)) {
+      setMonthWindow(windowAround(anchor));
+    }
+  }, [view, anchor, monthWindow]);
+
   // Entrer dans la vue Todo repart du mois affiché : la vue se monte sur `anchor`.
-  const changeView = (next: CalendarView) => setView(next);
+  // Entrer dans le Mois refait la fenêtre autour de ce même mois.
+  const changeView = (next: CalendarView) => {
+    if (next === "month") setMonthWindow(windowAround(anchor));
+    setView(next);
+  };
 
   // Minuit, et non l'heure courante : une liste datée sur un jour n'a pas
   // d'horaire tant que l'utilisateur n'en pose pas un (§13.4.1).
@@ -242,6 +303,32 @@ export function CalendarScreen() {
     }
     setEventDetail(event);
   };
+
+  // Lien d'un rappel : on se rend sur le jour, puis on ouvre le rendez-vous une fois lu.
+  useEffect(() => {
+    const match = dayParam ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(dayParam) : null;
+    if (!match) return;
+    const when = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+    if (Number.isNaN(when.getTime())) return;
+    setAnchor(when);
+    setSelectedDay(startOfDay(when));
+    setPickedDay(null);
+    monthGrid.current?.scrollToDate(when, false);
+  }, [dayParam]);
+
+  useEffect(() => {
+    if (!eventParam || !dayParam) return;
+    // Une série porte l'identifiant du premier rendez-vous : on cherche la date du jour visé.
+    const entry = events.find(
+      (candidate) =>
+        candidate.id === eventParam && calendarDayOf(new Date(candidate.startsAt)) === dayParam,
+    );
+    if (!entry) return;
+    openEvent(entry);
+    // Les paramètres sont retirés : le même lien, recliqué plus tard, doit rouvrir le rendez-vous.
+    router.setParams({ event: undefined, day: undefined });
+    // `openEvent` est recréée à chaque rendu : seule l'arrivée des données ou du lien compte ici.
+  }, [eventParam, dayParam, events]);
   const editEvent = (event: CalendarEntry) => {
     setEventDetail(null);
     setDialogTarget({ mode: "edit", event });
@@ -271,12 +358,27 @@ export function CalendarScreen() {
   };
   // Liste déposée sur un jour de la grille horaire : à l'heure lâchée, ou sans
   // heure depuis le bandeau. Un dépôt qui ne change rien n'appelle pas le serveur.
-  const moveList = (listId: string, day: Date, target: ListDropTarget) => {
+  // `dragKey` : « identifiant@jour d'origine », comme dans la vue Mois.
+  const moveList = (dragKey: string, day: Date, target: ListDropTarget) => {
+    const [listId = "", fromDay = ""] = dragKey.split("@");
     const saved = allLists?.find((candidate) => candidate.id === listId);
     if (!saved) return;
     const patch =
       target.kind === "slot" ? dueForSlot(day, target.minute) : dueForMoment(day, "anytime", saved);
     if (patch.dueAt === saved.dueAt && patch.dueAllDay === saved.dueAllDay) return;
+
+    // Une date d'une série qu'on déplace : on demande « cette date seulement » ou « toute la
+    // série », comme dans le Mois (Yann, 9 décembre) ; sans question, toute la série partait.
+    if (saved.rrule !== null && fromDay) {
+      const taken = allLists?.find(
+        (candidate) =>
+          candidate.id === listId && candidate.occurrenceAt && hasOwnDay(candidate, fromDay),
+      );
+      if (taken?.occurrenceAt) {
+        setSeriesMove({ listId, title: saved.title, occurrenceAt: taken.occurrenceAt, patch });
+        return;
+      }
+    }
 
     setMoveFailure(null);
     updateList.mutate(
@@ -472,8 +574,23 @@ export function CalendarScreen() {
 
             {view === "month" ? (
               <MonthGrid
-                days={days}
+                ref={monthGrid}
+                weeks={monthWeeks}
                 anchor={anchor}
+                firstDay={weekStart}
+                onVisibleMonthChange={onVisibleMonthChange}
+                onNearStart={() =>
+                  setMonthWindow((window) => ({
+                    ...window,
+                    from: addMonths(window.from, -MONTHS_PER_EXTENSION),
+                  }))
+                }
+                onNearEnd={() =>
+                  setMonthWindow((window) => ({
+                    ...window,
+                    to: addMonths(window.to, MONTHS_PER_EXTENSION),
+                  }))
+                }
                 events={events}
                 lists={dueLists}
                 selectedDay={pickedDay}
@@ -497,6 +614,7 @@ export function CalendarScreen() {
                     setAnchor(month);
                     setSelectedDay(startOfDay(month));
                     setPickedDay(null);
+                    setMonthWindow(windowAround(month));
                     setView("month");
                   }}
                 />
@@ -512,6 +630,8 @@ export function CalendarScreen() {
                 onOpenList={showList}
                 onCreateAt={createAt}
                 onMoveList={moveList}
+                onPrevious={() => shift(-1)}
+                onNext={() => shift(1)}
               />
             ) : null}
 
@@ -586,10 +706,10 @@ export function CalendarScreen() {
 }
 
 /** Jours couverts par la vue — la vue année n'en rend que ses deux bornes. */
-function visibleDays(view: CalendarView, anchor: Date): Date[] {
+function visibleDays(view: CalendarView, anchor: Date, weekStart: 0 | 1): Date[] {
   if (view === "day") return [startOfDay(anchor)];
-  if (view === "week") return weekDays(anchor);
-  if (view === "month" || view === "todo") return monthGrid(anchor);
+  if (view === "week") return weekDays(anchor, weekStart);
+  if (view === "month" || view === "todo") return monthGrid(anchor, weekStart);
   return yearBounds(anchor);
 }
 

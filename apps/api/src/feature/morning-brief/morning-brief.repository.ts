@@ -142,7 +142,7 @@ export const morningBriefRepository: IMorningBriefRepository = {
     if (error) throw new Error(error.message);
   },
 
-  async agendaOf(userId, from, to) {
+  async agendaOf(userId, from, to, timeZone) {
     const range = { from: from.toISOString(), to: to.toISOString() };
 
     const { data: events, error: eventsError } = await admin
@@ -171,7 +171,7 @@ export const morningBriefRepository: IMorningBriefRepository = {
     const items: BriefItem[] = [];
     for (const row of events as unknown as EventRow[]) {
       if (projected.has(row.id)) continue;
-      for (const occurrence of occurrencesInRange(toEvent(row), range)) {
+      for (const occurrence of occurrencesInRange(toEvent(row), range, timeZone)) {
         // Une occurrence commencée la veille et qui se prolonge n'est pas « aujourd'hui ».
         if (occurrence.startsAt < range.from || occurrence.startsAt >= range.to) continue;
         items.push({
@@ -190,6 +190,7 @@ export const morningBriefRepository: IMorningBriefRepository = {
         toList(row),
         overrides.get(row.id) ?? [],
         range,
+        timeZone,
       )) {
         if (occurrence.startsAt < range.from || occurrence.startsAt >= range.to) continue;
         items.push({

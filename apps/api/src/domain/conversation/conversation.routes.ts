@@ -44,6 +44,7 @@ const service = new ConversationService(
     calendarRepository,
     taskRepository,
     new WorkspaceEventService(workspaceEventRepository),
+    userRepository,
   ),
   new TaskService(taskRepository, calendarRepository, userRepository),
   attachmentRepository,

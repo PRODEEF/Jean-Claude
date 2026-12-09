@@ -4,6 +4,7 @@ import type { ICalendarRepository } from "./calendar.repository.interface.js";
 import type { ITaskRepository } from "../task/task.repository.interface.js";
 import type { IWorkspaceEventRepository } from "../workspace-event/workspace-event.repository.interface.js";
 import { WorkspaceEventService } from "../workspace-event/workspace-event.service.js";
+import type { IUserRepository } from "../user/user.repository.interface.js";
 
 const TOKEN = "access-token";
 const USER = "user-1";
@@ -96,12 +97,22 @@ function makeWorkspaceEventRepository(
   };
 }
 
+/** Profil illisible : le service retombe sur le fuseau par défaut du schéma, Europe/Paris. */
+function makeUserRepository(): IUserRepository {
+  return {
+    findById: jest.fn().mockResolvedValue(null),
+    update: jest.fn(),
+    completeOnboarding: jest.fn(),
+    deleteAccount: jest.fn(),
+  };
+}
+
 function makeService(
   repo: ICalendarRepository = makeRepository(),
   tasks: ITaskRepository = makeTaskRepository(),
   shared: IWorkspaceEventRepository = makeWorkspaceEventRepository(),
 ): CalendarService {
-  return new CalendarService(repo, tasks, new WorkspaceEventService(shared));
+  return new CalendarService(repo, tasks, new WorkspaceEventService(shared), makeUserRepository());
 }
 
 describe("CalendarService", () => {
@@ -111,7 +122,7 @@ describe("CalendarService", () => {
       const repo = makeRepository({ findInRange: jest.fn().mockResolvedValue(events) });
       const range = { from: "2026-09-01T00:00:00.000Z", to: "2026-10-01T00:00:00.000Z" };
 
-      await expect(makeService(repo).list(range, TOKEN)).resolves.toEqual(
+      await expect(makeService(repo).list(range, USER, TOKEN)).resolves.toEqual(
         events.map((event) => ({ ...event, space: null })),
       );
       expect(repo.findInRange).toHaveBeenCalledWith(range, TOKEN);
@@ -127,12 +138,34 @@ describe("CalendarService", () => {
 
       const found = await makeService(repo).list(
         { from: "2026-03-01T00:00:00.000Z", to: "2026-03-15T00:00:00.000Z" },
+        USER,
         TOKEN,
       );
 
       expect(found.map((entry) => entry.startsAt)).toEqual([
         "2026-03-05T18:00:00.000Z",
         "2026-03-12T18:00:00.000Z",
+      ]);
+    });
+
+    it("garde l'heure murale d'une série après le passage à l'heure d'été", async () => {
+      // 18h à Paris le 1er janvier, un jeudi : 17h UTC. Le 29 mars, l'heure d'été arrive.
+      const series = makeEvent({
+        startsAt: "2026-01-01T17:00:00.000Z",
+        endsAt: "2026-01-01T18:00:00.000Z",
+        rrule: "FREQ=WEEKLY;BYDAY=TH",
+      });
+      const repo = makeRepository({ findInRange: jest.fn().mockResolvedValue([series]) });
+
+      const found = await makeService(repo).list(
+        { from: "2026-03-25T00:00:00.000Z", to: "2026-04-04T00:00:00.000Z" },
+        USER,
+        TOKEN,
+      );
+
+      expect(found.map((entry) => entry.startsAt)).toEqual([
+        "2026-03-26T17:00:00.000Z",
+        "2026-04-02T16:00:00.000Z",
       ]);
     });
 
@@ -173,6 +206,7 @@ describe("CalendarService", () => {
 
       const found = await makeService(repo, undefined, shared).list(
         { from: "2026-09-01T00:00:00.000Z", to: "2026-10-01T00:00:00.000Z" },
+        USER,
         TOKEN,
       );
 
@@ -186,6 +220,7 @@ describe("CalendarService", () => {
 
       const found = await makeService(repo).list(
         { from: "2026-09-01T00:00:00.000Z", to: "2026-10-01T00:00:00.000Z" },
+        USER,
         TOKEN,
       );
 

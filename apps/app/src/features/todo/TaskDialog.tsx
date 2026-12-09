@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { View } from "react-native";
 import type { Task, UpdateTask } from "@jc/domain";
-import { calendarDayOf, dateOfCalendarDay } from "@jc/domain";
+import { calendarDayOf, dateOfCalendarDay, TASK_TITLE_MAX } from "@jc/domain";
 import { ApiError } from "@jc/api-client";
 import { DateTimeField } from "@/shared/ui/date-time-field";
 import { Input } from "@/shared/ui/input";
@@ -81,6 +81,8 @@ function TaskForm({ task, onClose }: { task: Task; onClose: () => void }) {
         <Input
           value={values.title}
           onChangeText={(text) => patch("title", text)}
+          // Le champ s'arrête à 120 caractères (Yann, 9 décembre) : la suite se met dans la note.
+          maxLength={TASK_TITLE_MAX}
           accessibilityLabel="Titre de la tâche"
         />
       </Field>
