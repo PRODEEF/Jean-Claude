@@ -121,6 +121,8 @@ export const TaskListEditor = memo(function TaskListEditor({
   const nextKey = useRef(0);
   /** Ligne à laquelle rendre le focus une fois l'état appliqué. */
   const pendingFocus = useRef<string | null>(null);
+  /** Où poser le curseur dans la ligne qui reprend le focus ; absent, il reste où le navigateur le met. */
+  const pendingCaret = useRef<number | null>(null);
   /** Dernière sélection connue du champ actif : sert à savoir si le curseur est en début de ligne. */
   const selection = useRef<{ key: string; start: number; end: number } | null>(null);
   /**
@@ -242,7 +244,19 @@ export const TaskListEditor = memo(function TaskListEditor({
     const key = pendingFocus.current;
     if (!key) return;
     pendingFocus.current = null;
-    inputs.current.get(key)?.focus();
+    const input = inputs.current.get(key);
+    input?.focus();
+    const caret = pendingCaret.current;
+    pendingCaret.current = null;
+    if (caret !== null && input) {
+      // Sur le web, la référence est l'élément du navigateur, qui n'a pas `setSelection`.
+      const node: unknown = input;
+      if (Platform.OS === "web" && node instanceof HTMLInputElement) {
+        node.setSelectionRange(caret, caret);
+      } else {
+        input.setSelection(caret, caret);
+      }
+    }
   }, [rows]);
 
   useEffect(
@@ -319,6 +333,31 @@ export const TaskListEditor = memo(function TaskListEditor({
     const previous = rows[index - 1];
     const next = rows.filter((_, position) => position !== index);
     if (previous) pendingFocus.current = previous.key;
+    apply(next, true);
+  };
+
+  /**
+   * Retour arrière, curseur au tout début d'une ligne qui a du texte : comme dans un traitement
+   * de texte, la ligne rejoint la fin de celle du dessus, et le curseur se pose à la jointure.
+   * Une ligne du second niveau remonte d'abord d'un niveau, comme pour une ligne vide.
+   * (Yann, 9 décembre : « il faut que cela fonctionne comme du traitement de texte ».)
+   */
+  const joinWithPrevious = (index: number) => {
+    const row = rows[index];
+    const previous = rows[index - 1];
+    if (!row || !previous || previous.key === "draft") return;
+
+    if (row.depth === 1) {
+      outdent(index);
+      return;
+    }
+    // Les deux textes ne tiendraient pas dans une seule ligne : on ne coupe rien en silence.
+    if (previous.title.length + row.title.length > TASK_TITLE_MAX) return;
+
+    const next = rows.filter((_, position) => position !== index);
+    next[index - 1] = { ...previous, title: previous.title + row.title };
+    pendingFocus.current = previous.key;
+    pendingCaret.current = previous.title.length;
     apply(next, true);
   };
 
@@ -460,6 +499,24 @@ export const TaskListEditor = memo(function TaskListEditor({
     }
 
     if (pressed === "Backspace") {
+      // Sur une ligne vide, le geste est entièrement le nôtre : sans cela, le focus passe à la
+      // ligne du dessus et la touche y efface aussi son dernier caractère (Yann, 9 décembre :
+      // le « A » d'IKEA).
+      const row = rows[index];
+      if (row?.title.length === 0) event.preventDefault();
+      const caret = selection.current;
+      const atStart =
+        row !== undefined &&
+        row.title.length > 0 &&
+        index > 0 &&
+        caret?.key === row.key &&
+        caret.start === 0 &&
+        caret.end === 0;
+      if (atStart) {
+        event.preventDefault();
+        joinWithPrevious(index);
+        return;
+      }
       backspace(index);
       return;
     }
@@ -1037,14 +1094,17 @@ type KeyPressEvent = NativeSyntheticEvent<TextInputKeyPressEventData & { shiftKe
 /**
  * Une ligne peut-elle descendre d'un niveau ?
  *
- * Non si elle est en tête — il n'y a personne au-dessus pour l'accueillir — et
- * non si elle porte déjà des sous-tâches : la todoliste s'arrête à deux niveaux
- * (§4.2), et indenter un parent en créerait un troisième.
+ * Non si elle est en tête — il n'y a personne au-dessus pour l'accueillir — ni
+ * si elle est déjà au second niveau : la todoliste s'arrête à deux niveaux (§4.2).
+ *
+ * Une ligne qui porte des sous-tâches peut descendre : ses sous-tâches restent au second
+ * niveau et deviennent celles de la ligne qui l'accueille, comme dans un traitement de texte
+ * (Yann, 9 décembre : après avoir indenté la ligne 3 d'un bloc collé, la ligne 2 refusait de
+ * descendre).
  */
 function canIndent(rows: Row[], index: number): boolean {
   const row = rows[index];
-  if (!row || index === 0 || row.depth === 1) return false;
-  return rows[index + 1]?.depth !== 1;
+  return row !== undefined && index > 0 && row.depth === 0;
 }
 
 /**
