@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { Platform, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { useQuery } from "@tanstack/react-query";
 import { Check, ChevronDown, ChevronRight, X } from "lucide-react-native";
@@ -502,6 +502,8 @@ function EditableTaskLists({
   const [menu, setMenu] = useState<{ key: string; x: number; y: number } | null>(null);
   const [editingDue, setEditingDue] = useState<string | null>(null);
   const [folded, setFolded] = useState<readonly string[]>([]);
+  // Lignes dont le texte entier est déplié (« voir plus ») avant même de valider la proposition.
+  const [expandedItems, setExpandedItems] = useState<readonly string[]>([]);
   const editedList = lists.find((list) => list.key === editingDue);
   const folderMenuList = lists.find((list) => list.key === folderMenu?.key);
   const menuList = lists.find((list) => list.key === menu?.key);
@@ -594,33 +596,66 @@ function EditableTaskLists({
               retrait viennent des mêmes mesures, la croix tenant la place de la
               poignée de déplacement. */}
           <TaskListCardBody desktop>
-            {(folded.includes(list.key) ? [] : list.items).map((item) => (
-              <View
-                key={item.key}
-                style={taskRowStyle(0)}
-                className="relative flex-row items-center gap-2 rounded-md"
-              >
-                <TaskRowBlankCheckbox />
-                <TextInput
-                  value={item.title}
-                  onChangeText={(text) => onRenameItem(list.key, item.key, text)}
-                  editable={!disabled}
-                  accessibilityLabel={`Élément ${item.title} de la liste ${list.title}`}
-                  style={{ fontFamily: FONT_FAMILY, color: palette.text }}
-                  className={cn("flex-1 text-sm", Platform.select({ web: "outline-none" }))}
-                />
-                {item.dueOn === null ? null : (
-                  <Text style={[styles.hint, { color: palette.textMuted }]}>
-                    {dueOnLabel(item.dueOn)}
-                  </Text>
-                )}
-                <RemoveButton
-                  label={`Supprimer ${item.title || "cette ligne"}`}
-                  disabled={disabled}
-                  onPress={() => onRemoveItem(list.key, item.key)}
-                />
-              </View>
-            ))}
+            {(folded.includes(list.key) ? [] : list.items).map((item) => {
+              // Une ligne trop longue est coupée à 120 caractères et son texte entier part dans la
+              // note ; tant que le titre n'est pas retouché, « voir plus » le montre ici (Yann,
+              // 9 décembre : aussi avant de valider).
+              const hasMore = Boolean(item.notes) && item.title === item.proposedTitle;
+              const open = expandedItems.includes(item.key);
+              return (
+                <Fragment key={item.key}>
+                  <View
+                    style={taskRowStyle(0)}
+                    className="relative flex-row items-center gap-2 rounded-md"
+                  >
+                    <TaskRowBlankCheckbox />
+                    <TextInput
+                      value={item.title}
+                      onChangeText={(text) => onRenameItem(list.key, item.key, text)}
+                      editable={!disabled}
+                      accessibilityLabel={`Élément ${item.title} de la liste ${list.title}`}
+                      style={{ fontFamily: FONT_FAMILY, color: palette.text }}
+                      className={cn("flex-1 text-sm", Platform.select({ web: "outline-none" }))}
+                    />
+                    {hasMore ? (
+                      <Pressable
+                        onPress={() =>
+                          setExpandedItems((current) =>
+                            current.includes(item.key)
+                              ? current.filter((key) => key !== item.key)
+                              : [...current, item.key],
+                          )
+                        }
+                        accessibilityRole="button"
+                        accessibilityState={{ expanded: open }}
+                        accessibilityLabel={`${open ? "Replier" : "Voir"} le texte entier de ${item.title}`}
+                        hitSlop={8}
+                        className="shrink-0 justify-center"
+                      >
+                        <Text className="text-primary text-xs">
+                          {open ? "voir moins" : "voir plus"}
+                        </Text>
+                      </Pressable>
+                    ) : null}
+                    {item.dueOn === null ? null : (
+                      <Text style={[styles.hint, { color: palette.textMuted }]}>
+                        {dueOnLabel(item.dueOn)}
+                      </Text>
+                    )}
+                    <RemoveButton
+                      label={`Supprimer ${item.title || "cette ligne"}`}
+                      disabled={disabled}
+                      onPress={() => onRemoveItem(list.key, item.key)}
+                    />
+                  </View>
+                  {hasMore && open ? (
+                    <Text className="text-muted-foreground pb-1 pl-8 pr-2 text-xs">
+                      {item.notes}
+                    </Text>
+                  ) : null}
+                </Fragment>
+              );
+            })}
           </TaskListCardBody>
         </TaskListCardFrame>
       ))}

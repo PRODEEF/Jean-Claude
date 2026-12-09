@@ -894,7 +894,7 @@ export class ConversationService {
 
     // Entretien du fil : résolu avant l'appel au modèle, parce qu'il décide des
     // outils qu'on lui expose — et il se lit à partir du profil.
-    const todo = await this.pendingHousekeeping(conversation, context, now, accessToken);
+    const todo = await this.pendingHousekeeping(conversation, context, now, userId, accessToken);
 
     const baseSystem = buildSystemPrompt(conversation.kind, todo, context, now);
     // Chaque commande n'a de sens que là où son outil est exposé — jamais
@@ -1419,6 +1419,7 @@ export class ConversationService {
     conversation: Conversation,
     context: AssistantContext,
     now: Date,
+    userId: string,
     accessToken: string,
   ): Promise<Housekeeping> {
     const scope = context.scope;
@@ -1455,7 +1456,7 @@ export class ConversationService {
       const [decided, tree, organization] = await Promise.all([
         this.suggestions.listForConversation(conversation.id, accessToken),
         this.folders.getTree(accessToken),
-        this.organizationFor(scope, now, accessToken),
+        this.organizationFor(scope, now, userId, accessToken),
       ]);
 
       // Une proposition qui attend un geste retire son outil, comme en
@@ -1498,7 +1499,7 @@ export class ConversationService {
       // Les listes nées de ce fil, pour que « complète la liste » ait de quoi
       // désigner celle dont on parle plutôt qu'une seconde à créer.
       this.tasks.listForConversation(conversation.id, accessToken),
-      this.organizationFor(scope, now, accessToken),
+      this.organizationFor(scope, now, userId, accessToken),
     ]);
 
     const tools = allowed(CHAT_TOOLS, scope).filter(
@@ -1577,6 +1578,7 @@ export class ConversationService {
   private async organizationFor(
     scope: AssistantScope,
     now: Date,
+    userId: string,
     accessToken: string,
   ): Promise<Organization | null> {
     if (!scope.readsAgenda) return null;
@@ -1597,8 +1599,11 @@ export class ConversationService {
     };
 
     const [events, overview] = await Promise.all([
-      lenient("Rendez-vous", () => this.calendar.list(range, accessToken), []),
-      lenient("Listes", () => this.tasks.overview(range, accessToken), { due: [], undated: [] }),
+      lenient("Rendez-vous", () => this.calendar.list(range, userId, accessToken), []),
+      lenient("Listes", () => this.tasks.overview(range, userId, accessToken), {
+        due: [],
+        undated: [],
+      }),
     ]);
     return { events, due: overview.due, undated: overview.undated };
   }

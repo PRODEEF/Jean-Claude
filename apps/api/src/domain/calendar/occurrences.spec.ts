@@ -111,4 +111,62 @@ describe("occurrencesInRange", () => {
 
     expect(found.length).toBe(400);
   });
+
+  describe("dans le fuseau de l'utilisateur", () => {
+    // Le jeudi 1er janvier à 18h à Paris (17h UTC) ; l'heure d'été arrive le 29 mars 2026.
+    const jeudiDixHuit = makeEvent({
+      startsAt: "2026-01-01T17:00:00.000Z",
+      endsAt: "2026-01-01T18:00:00.000Z",
+      rrule: "FREQ=WEEKLY;BYDAY=TH",
+    });
+    const SPRING = { from: "2026-03-20T00:00:00.000Z", to: "2026-04-06T00:00:00.000Z" };
+
+    it("garde 18h murales de part et d'autre du passage à l'heure d'été", () => {
+      const found = occurrencesInRange(jeudiDixHuit, SPRING, "Europe/Paris");
+
+      expect(found.map((o) => o.startsAt)).toEqual([
+        "2026-03-26T17:00:00.000Z", // encore l'heure d'hiver : 18h = 17h UTC
+        "2026-04-02T16:00:00.000Z", // heure d'été : 18h = 16h UTC
+      ]);
+      expect(found[1]?.endsAt).toBe("2026-04-02T17:00:00.000Z");
+    });
+
+    it("garde 18h murales au retour à l'heure d'hiver", () => {
+      const found = occurrencesInRange(
+        makeEvent({
+          startsAt: "2026-07-02T16:00:00.000Z", // 18h à Paris en été
+          endsAt: "2026-07-02T17:00:00.000Z",
+          rrule: "FREQ=WEEKLY;BYDAY=TH",
+        }),
+        { from: "2026-10-20T00:00:00.000Z", to: "2026-11-02T00:00:00.000Z" },
+        "Europe/Paris",
+      );
+
+      expect(found.map((o) => o.startsAt)).toEqual([
+        "2026-10-22T16:00:00.000Z",
+        "2026-10-29T17:00:00.000Z", // le changement d'heure du 25 octobre est passé
+      ]);
+    });
+
+    it("lit la règle en UTC quand aucun fuseau n'est donné", () => {
+      const found = occurrencesInRange(jeudiDixHuit, SPRING);
+
+      expect(found.map((o) => o.startsAt)).toEqual([
+        "2026-03-26T17:00:00.000Z",
+        "2026-04-02T17:00:00.000Z",
+      ]);
+    });
+
+    it("arrête la série à sa date de fin, lue dans le fuseau", () => {
+      // Fin posée le 26 mars à 23h59 UTC : le jeudi 2 avril n'est plus dans la série.
+      const finie = makeEvent({
+        ...jeudiDixHuit,
+        rrule: "FREQ=WEEKLY;BYDAY=TH;UNTIL=20260326T235959Z",
+      });
+
+      const found = occurrencesInRange(finie, SPRING, "Europe/Paris");
+
+      expect(found.map((o) => o.startsAt)).toEqual(["2026-03-26T17:00:00.000Z"]);
+    });
+  });
 });

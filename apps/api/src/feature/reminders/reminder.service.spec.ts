@@ -87,7 +87,7 @@ describe("ReminderService", () => {
     expect(run).toEqual({ sent: 1, failed: 0 });
     expect(repo.postInChannel).toHaveBeenCalledWith(
       "user-1",
-      "Rappel : Kiné, à 19h (dans 30 minutes).",
+      "Rappel : Kiné, à 19h (dans 30 minutes).\n\n[Voir le rendez-vous](/calendar?event=evt-1&day=2026-11-12)",
     );
   });
 
@@ -194,6 +194,7 @@ describe("ReminderService", () => {
       expect(mailer).toHaveBeenCalledWith({
         to: "yann@example.com",
         message: "Rappel : Kiné, à 19h (dans 30 minutes).",
+        link: { label: "Voir le rendez-vous", path: "/calendar?event=evt-1&day=2026-11-12" },
       });
     });
 
@@ -256,7 +257,7 @@ describe("ReminderService", () => {
       expect(repo.claim).not.toHaveBeenCalled();
       expect(repo.postInChannel).toHaveBeenCalledWith(
         "user-1",
-        "Rappel : Danse, à 19h (dans 30 minutes).",
+        "Rappel : Danse, à 19h (dans 30 minutes).\n\n[Voir la liste](/todo?list=list-1)",
       );
     });
 
@@ -345,10 +346,14 @@ describe("rédaction des rappels", () => {
     await new ReminderService(repo, mailer, write).run(NOW);
 
     expect(write).toHaveBeenCalledTimes(1);
-    expect(repo.postInChannel).toHaveBeenCalledWith("user-1", "Yann, ton kiné, c'est à 19h !");
+    expect(repo.postInChannel).toHaveBeenCalledWith(
+      "user-1",
+      "Yann, ton kiné, c'est à 19h !\n\n[Voir le rendez-vous](/calendar?event=evt-1&day=2026-11-12)",
+    );
     expect(mailer).toHaveBeenCalledWith({
       to: "yann@example.com",
       message: "Yann, ton kiné, c'est à 19h !",
+      link: { label: "Voir le rendez-vous", path: "/calendar?event=evt-1&day=2026-11-12" },
     });
   });
 
@@ -380,7 +385,7 @@ describe("rédaction des rappels", () => {
     expect(run).toEqual({ sent: 2, failed: 0 });
     expect(repo.postInChannel).toHaveBeenCalledWith(
       "user-1",
-      "Rappel : Kiné, à 19h (dans 30 minutes).",
+      "Rappel : Kiné, à 19h (dans 30 minutes).\n\n[Voir le rendez-vous](/calendar?event=evt-1&day=2026-11-12)",
     );
   });
 
@@ -393,6 +398,9 @@ describe("rédaction des rappels", () => {
 
     await new ReminderService(repo, mailer, write).run(NOW);
 
-    expect(repo.postInChannel).toHaveBeenCalledWith("user-1", "Ta danse, c'est à 19h !");
+    expect(repo.postInChannel).toHaveBeenCalledWith(
+      "user-1",
+      "Ta danse, c'est à 19h !\n\n[Voir la liste](/todo?list=list-1)",
+    );
   });
 });

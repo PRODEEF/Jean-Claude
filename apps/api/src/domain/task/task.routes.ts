@@ -39,9 +39,10 @@ export const taskRoutes = new Hono<AuthEnv>()
   )
 
   // Avant les routes paramétrées : `occurrences` serait lu comme un identifiant.
-  .get("/occurrences", validate("query", calendarRangeSchema), async (c) =>
-    c.json(await service.occurrences(c.req.valid("query"), c.get("user").accessToken)),
-  )
+  .get("/occurrences", validate("query", calendarRangeSchema), async (c) => {
+    const user = c.get("user");
+    return c.json(await service.occurrences(c.req.valid("query"), user.id, user.accessToken));
+  })
 
   .post("/", validate("json", createTaskListSchema), async (c) => {
     const user = c.get("user");

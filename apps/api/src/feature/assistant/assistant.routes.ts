@@ -30,6 +30,7 @@ const calendar = new CalendarService(
   calendarRepository,
   taskRepository,
   new WorkspaceEventService(workspaceEventRepository),
+  userRepository,
 );
 const tasks = new TaskService(taskRepository, calendarRepository, userRepository);
 const feedback = new FeedbackService(feedbackRepository, llm);

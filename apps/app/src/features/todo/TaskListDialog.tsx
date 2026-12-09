@@ -11,6 +11,7 @@ import {
   type TaskListKind,
   type UpdateTaskList,
   splitTaskLines,
+  TASK_TITLE_MAX,
 } from "@jc/domain";
 import { ApiError } from "@jc/api-client";
 import { Button } from "@/shared/ui/button";
@@ -318,6 +319,7 @@ function ListForm({
           value={title}
           onChangeText={setTitle}
           placeholder="Courses du week-end"
+          maxLength={TASK_TITLE_MAX}
           autoFocus={!editing}
           accessibilityLabel="Titre de la liste"
         />

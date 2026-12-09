@@ -81,6 +81,25 @@ describe("dueReminders", () => {
     expect(due.map((item) => item.occurrenceAt)).toEqual(["2026-11-12T18:00:00.000Z"]);
   });
 
+  it("rappelle à l'heure murale du propriétaire après le passage à l'heure d'été", () => {
+    // Série du jeudi à 18h à Paris, commencée en hiver (17h UTC). Jeudi 2 avril, l'heure d'été
+    // est là : 18h murales = 16h UTC, le rappel part à 17h30 à Paris, 15h30 UTC.
+    const series = makeEvent({
+      startsAt: "2026-01-01T17:00:00.000Z",
+      endsAt: "2026-01-01T18:00:00.000Z",
+      rrule: "FREQ=WEEKLY;BYDAY=TH",
+    });
+
+    const due = dueReminders(
+      [series],
+      new Date("2026-04-02T15:40:00.000Z"),
+      WINDOW,
+      () => "Europe/Paris",
+    );
+
+    expect(due.map((item) => item.occurrenceAt)).toEqual(["2026-04-02T16:00:00.000Z"]);
+  });
+
   it("ne rappelle pas une série un jour où elle n'a pas lieu", () => {
     const series = makeEvent({
       startsAt: "2026-11-05T18:00:00.000Z",

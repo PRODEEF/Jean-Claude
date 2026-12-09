@@ -7,6 +7,8 @@ import type {
 } from "@jc/domain";
 import { httpError } from "../../core/http.js";
 import type { ITaskRepository } from "../task/task.repository.interface.js";
+import type { IUserRepository } from "../user/user.repository.interface.js";
+import { timezoneOf } from "../user/user-timezone.js";
 import type { WorkspaceEventService } from "../workspace-event/workspace-event.service.js";
 import type { ICalendarRepository } from "./calendar.repository.interface.js";
 import { occurrencesInRange } from "./occurrences.js";
@@ -25,6 +27,8 @@ export class CalendarService {
     private readonly taskLists: ITaskRepository,
     /** Événements des conversations d'espace de l'appelant, fusionnés dans la vue (lot 8). */
     private readonly workspaceEvents: WorkspaceEventService,
+    /** Pour lire les séries à l'heure murale du fuseau de l'utilisateur. */
+    private readonly users: IUserRepository,
   ) {}
 
   /**
@@ -33,15 +37,19 @@ export class CalendarService {
    * Les séries récurrentes sont dépliées en occurrences (A.11) : l'utilisateur
    * lit ses jeudis à 18h dans la vue, pas la règle qui les produit.
    */
-  async list(range: CalendarRange, accessToken: string): Promise<CalendarEntry[]> {
-    const [own, shared] = await Promise.all([
+  async list(range: CalendarRange, userId: string, accessToken: string): Promise<CalendarEntry[]> {
+    const [own, shared, timeZone] = await Promise.all([
       this.events.findInRange(range, accessToken),
       this.workspaceEvents.listForCalendar(range, accessToken),
+      timezoneOf(this.users, userId, accessToken),
     ]);
     // Une seule chronologie : l'utilisateur lit sa journée, pas deux agendas.
     return [
       ...own.flatMap((event) =>
-        occurrencesInRange(event, range).map((occurrence) => ({ ...occurrence, space: null })),
+        occurrencesInRange(event, range, timeZone).map((occurrence) => ({
+          ...occurrence,
+          space: null,
+        })),
       ),
       ...shared,
     ].sort((a, b) => new Date(a.startsAt).getTime() - new Date(b.startsAt).getTime());

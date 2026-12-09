@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, type ReactNode } from "react";
 import {
   Platform,
   Pressable,
@@ -8,7 +8,14 @@ import {
   type GestureResponderEvent,
 } from "react-native";
 import type { CalendarEntry, TaskListWithTasks } from "@jc/domain";
-import { eventsOfDay, isListDone, layoutDayEvents, layoutDayLists, listsOfDay } from "@jc/domain";
+import {
+  calendarDayOf,
+  eventsOfDay,
+  isListDone,
+  layoutDayEvents,
+  layoutDayLists,
+  listsOfDay,
+} from "@jc/domain";
 import { ListChecks } from "lucide-react-native";
 import { Icon } from "@/shared/ui/icon";
 import { listTint } from "@/shared/lib/list-color";
@@ -17,7 +24,10 @@ import { Text } from "@/shared/ui/text";
 import { EventMark, eventLabel, eventTone } from "./MonthGrid";
 import { useListDragHandle, useMomentDropZone } from "./lib/list-drag";
 import { useDayPartBounds } from "@/shared/hooks/use-profile";
+import { useNow } from "@/shared/hooks/use-now";
+import { useCalendarSettings } from "@/shared/lib/calendar-settings";
 import { formatDayLabel, formatTime, isSameDay } from "@/shared/lib/dates";
+import { useSwipe } from "./lib/use-swipe";
 
 export type TimeGridProps = {
   /** Les jours à mettre en colonnes : un seul en vue jour, sept en vue semaine. */
@@ -35,12 +45,14 @@ export type TimeGridProps = {
   onCreateAt: (day: Date, minute?: number) => void;
   /** Une liste déposée sur un jour : à l'heure lâchée dans la grille, ou « dans la journée » depuis le bandeau. */
   onMoveList: (listId: string, day: Date, target: ListDropTarget) => void;
+  /** Glissé de côté : la période d'avant et celle d'après. */
+  onPrevious: () => void;
+  onNext: () => void;
 };
 
 export type ListDropTarget = { kind: "slot"; minute: number } | { kind: "anytime" };
 
 const HOUR_HEIGHT = 48;
-const HOURS = Array.from({ length: 24 }, (_, hour) => hour);
 
 /** Colonne des heures, à gauche de la grille. */
 const GUTTER_WIDTH = 44;
@@ -70,10 +82,22 @@ export function TimeGrid({
   onOpenList,
   onCreateAt,
   onMoveList,
+  onPrevious,
+  onNext,
 }: TimeGridProps) {
-  const today = new Date();
+  const [{ gridStart, gridEnd, nowLine }] = useCalendarSettings();
+  // Seules les heures choisies dans les réglages sont tracées : tout ce qui suit se
+  // compte depuis `gridStart`, jamais depuis minuit.
+  const hours24 = useMemo(
+    () => Array.from({ length: gridEnd - gridStart }, (_, index) => gridStart + index),
+    [gridStart, gridEnd],
+  );
+  const originMinute = gridStart * 60;
+  const yOf = (minute: number) => ((minute - originMinute) / 60) * HOUR_HEIGHT;
+  const today = useNow();
   const bounds = useDayPartBounds();
-  const { scheme } = useTheme();
+  const { scheme, palette } = useTheme();
+  const swipe = useSwipe(onPrevious, onNext);
 
   const perDay = days.map((day) => {
     const dayEvents = eventsOfDay(events, day);
@@ -95,7 +119,7 @@ export function TimeGrid({
 
   const hasAllDay = perDay.some((column) => column.allDay.length > 0);
   const hasTasks = perDay.some((column) => column.lists.length > 0);
-  const hours = useRef<ScrollView>(null);
+  const scroller = useRef<ScrollView>(null);
   const earliest = earliestMinute(perDay);
   const period = `${days[0]?.toISOString() ?? ""}:${days.length}`;
 
@@ -108,13 +132,17 @@ export function TimeGrid({
     const now = new Date();
     const focus = todayInView ? now.getHours() * 60 + now.getMinutes() : earliest;
     const frame = requestAnimationFrame(() => {
-      hours.current?.scrollTo({ y: scrollOffset(focus), animated: false });
+      scroller.current?.scrollTo({ y: scrollOffset(focus, originMinute), animated: false });
     });
     return () => cancelAnimationFrame(frame);
-  }, [earliest, period, todayInView]);
+  }, [earliest, period, todayInView, originMinute]);
 
   return (
-    <View className="border-border min-h-0 flex-1 overflow-hidden rounded-xl border">
+    <View
+      ref={swipe.zone}
+      {...swipe.panHandlers}
+      className="border-border min-h-0 flex-1 overflow-hidden rounded-xl border"
+    >
       {/* Les séparateurs de colonnes sont tracés une seule fois, sur toute la hauteur, et non
           ligne par ligne (en-tête, journée, listes, heures) : chaque ligne arrondissait son
           trait à sa façon et la ligne verticale faisait une marche à chaque jonction (Yann,
@@ -133,9 +161,12 @@ export function TimeGrid({
         <View style={{ width: GUTTER_WIDTH }} />
         {days.map((day) => (
           <View key={day.toISOString()} className="flex-1 items-center py-2">
+            {/* Aujourd'hui : une pastille pleine, la même que dans le Mois. */}
             <Text
               className={`text-xs ${
-                isSameDay(day, today) ? "text-primary font-semibold" : "text-muted-foreground"
+                isSameDay(day, today)
+                  ? "bg-primary text-primary-foreground rounded-full px-2 py-0.5 font-semibold"
+                  : "text-muted-foreground"
               }`}
             >
               {formatDayLabel(day)}
@@ -192,7 +223,7 @@ export function TimeGrid({
               {column.lists.slice(0, MAX_TASKS_PER_COLUMN).map((list) => (
                 <DraggablePressable
                   key={list.id}
-                  listId={list.id}
+                  listId={`${list.id}@${calendarDayOf(column.day)}`}
                   onPress={() => onOpenList(list)}
                   accessibilityLabel={`Ouvrir la liste ${list.title}`}
                   className="bg-muted rounded px-1 py-0.5"
@@ -214,10 +245,10 @@ export function TimeGrid({
 
       {/* Sans barre de défilement : elle prend de la largeur au corps de la grille et
           décale ses colonnes de celles de l'en-tête, qui est hors du défilement. */}
-      <ScrollView ref={hours} style={{ flex: 1 }} showsVerticalScrollIndicator={false}>
-        <View className="flex-row" style={{ height: HOURS.length * HOUR_HEIGHT }}>
+      <ScrollView ref={scroller} style={{ flex: 1 }} showsVerticalScrollIndicator={false}>
+        <View className="flex-row" style={{ height: hours24.length * HOUR_HEIGHT }}>
           <View style={{ width: GUTTER_WIDTH }}>
-            {HOURS.map((hour) => (
+            {hours24.map((hour) => (
               <View key={hour} style={{ height: HOUR_HEIGHT }} className="items-end pr-1 pt-0.5">
                 <Text className="text-muted-foreground text-xs">{hour}h</Text>
               </View>
@@ -229,21 +260,29 @@ export function TimeGrid({
               key={column.day.toISOString()}
               day={column.day}
               today={today}
-              className="flex-1"
+              className="flex-1 overflow-hidden"
               onDropList={(listId, offsetY) =>
                 onMoveList(listId, column.day, {
                   kind: "slot",
-                  minute: (offsetY / HOUR_HEIGHT) * 60,
+                  minute: (offsetY / HOUR_HEIGHT) * 60 + originMinute,
                 })
               }
             >
-              {HOURS.map((hour) => (
+              {hours24.map((hour) => (
                 <View
                   key={hour}
                   style={{ height: HOUR_HEIGHT }}
-                  className={hour === 0 ? "" : "border-border border-t"}
+                  className={hour === gridStart ? "" : "border-border border-t"}
                 />
               ))}
+
+              {/* Le jour en cours se détache d'un voile léger sur toute sa colonne. */}
+              {isSameDay(column.day, today) ? (
+                <View
+                  pointerEvents="none"
+                  style={[StyleSheet.absoluteFill, { backgroundColor: palette.accent, opacity: 0.07 }]}
+                />
+              ) : null}
 
               {/* Posé avant les événements : ceux-ci sont plus haut dans la
                 pile et captent l'appui qui les vise. */}
@@ -252,7 +291,7 @@ export function TimeGrid({
                 accessibilityRole="button"
                 accessibilityLabel={`Ajouter un événement le ${formatDayLabel(column.day)}`}
                 onPress={(gesture) => {
-                  const hour = pressedHour(gesture);
+                  const hour = pressedHour(gesture, gridStart, hours24.length);
                   if (hour === null) onCreateAt(column.day);
                   else onCreateAt(column.day, hour * 60);
                 }}
@@ -267,7 +306,7 @@ export function TimeGrid({
               {column.timedLists.map((box) => (
                 <DraggablePressable
                   key={box.list.id}
-                  listId={box.list.id}
+                  listId={`${box.list.id}@${calendarDayOf(column.day)}`}
                   onPress={() => onOpenList(box.list)}
                   accessibilityLabel={`Ouvrir la liste ${box.list.title}`}
                   className={`${
@@ -278,7 +317,7 @@ export function TimeGrid({
                     ...(box.list.color
                       ? { backgroundColor: listTint(box.list.color, scheme) }
                       : {}),
-                    top: (box.startMinute / 60) * HOUR_HEIGHT,
+                    top: yOf(box.startMinute),
                     // 2 px de moins que la place réservée : un filet entre deux
                     // pastilles empilées, comme l'écart de la vue Mois.
                     height: Math.max(
@@ -311,7 +350,7 @@ export function TimeGrid({
                   accessibilityLabel={eventLabel(box.event)}
                   className={`${eventTone(box.event)} border-primary absolute overflow-hidden rounded border-l-2 px-1 py-0.5`}
                   style={{
-                    top: (box.startMinute / 60) * HOUR_HEIGHT,
+                    top: yOf(box.startMinute),
                     height: Math.max(
                       ((box.endMinute - box.startMinute) / 60) * HOUR_HEIGHT,
                       MIN_EVENT_HEIGHT,
@@ -334,6 +373,18 @@ export function TimeGrid({
                   </Text>
                 </Pressable>
               ))}
+
+              {/* Le trait de l'heure actuelle, comme Google Agenda : un point rouge et
+                  une ligne, dans la colonne d'aujourd'hui seulement. */}
+              {nowLine && isSameDay(column.day, today) ? (
+                <NowLine
+                  top={yOf(today.getHours() * 60 + today.getMinutes())}
+                  visible={
+                    today.getHours() * 60 + today.getMinutes() >= originMinute &&
+                    today.getHours() * 60 + today.getMinutes() <= gridEnd * 60
+                  }
+                />
+              ) : null}
             </DropZone>
           ))}
         </View>
@@ -415,7 +466,11 @@ function DraggablePressable({
  * clic (Yann, 30 novembre : cliquer à 14 h 30 proposait 16 h à « Grand », 23 h à « Très
  * grand »). Une fraction de la colonne ne dépend ni du zoom ni du navigateur.
  */
-function pressedHour(gesture: GestureResponderEvent): number | null {
+function pressedHour(
+  gesture: GestureResponderEvent,
+  firstHour: number,
+  hourCount: number,
+): number | null {
   const native: object = gesture.nativeEvent;
   if ("clientY" in native && typeof native.clientY === "number") {
     const target: unknown = gesture.currentTarget;
@@ -435,12 +490,16 @@ function pressedHour(gesture: GestureResponderEvent): number | null {
         typeof box.height === "number" &&
         box.height > 0
       ) {
-        return clampHour(Math.floor(((native.clientY - box.top) / box.height) * HOURS.length));
+        return clampHour(
+          firstHour + Math.floor(((native.clientY - box.top) / box.height) * hourCount),
+          firstHour,
+          hourCount,
+        );
       }
     }
   }
   const y = pressOffsetY(gesture);
-  return y === null ? null : clampHour(Math.floor(y / HOUR_HEIGHT));
+  return y === null ? null : clampHour(firstHour + Math.floor(y / HOUR_HEIGHT), firstHour, hourCount);
 }
 
 /**
@@ -472,8 +531,25 @@ function pressOffsetY(gesture: GestureResponderEvent): number | null {
   return null;
 }
 
-function clampHour(hour: number): number {
-  return Math.min(Math.max(hour, 0), HOURS.length - 1);
+function clampHour(hour: number, firstHour: number, hourCount: number): number {
+  return Math.min(Math.max(hour, firstHour), firstHour + hourCount - 1);
+}
+
+/** Trait horizontal de l'heure actuelle, posé par-dessus la colonne du jour. */
+function NowLine({ top, visible }: { top: number; visible: boolean }) {
+  if (!visible) return null;
+  return (
+    <View
+      pointerEvents="none"
+      style={{ position: "absolute", left: 0, right: 0, top: top - 1, height: 2 }}
+      className="bg-destructive"
+    >
+      <View
+        style={{ position: "absolute", left: -4, top: -3, width: 8, height: 8, borderRadius: 4 }}
+        className="bg-destructive"
+      />
+    </View>
+  );
 }
 
 /** Première minute occupée par un rendez-vous ou une liste à l'heure, sur les jours affichés. */
@@ -490,8 +566,8 @@ function earliestMinute(
 }
 
 /** Défilement qui place la minute visée une heure sous le bord, sans passer minuit. */
-function scrollOffset(focus: number | null): number {
+function scrollOffset(focus: number | null, originMinute: number): number {
   if (focus === null) return 0;
-  const minute = Math.max(0, focus - LEAD_MINUTES);
-  return (minute / 60) * HOUR_HEIGHT;
+  const minute = Math.max(originMinute, focus - LEAD_MINUTES);
+  return ((minute - originMinute) / 60) * HOUR_HEIGHT;
 }

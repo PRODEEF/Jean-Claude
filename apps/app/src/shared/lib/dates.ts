@@ -22,6 +22,11 @@ export { addDays, isSameDay, startOfDay };
 /** Lundi en tête : convention française, et celle de la maquette web. */
 export const WEEKDAY_LABELS = ["lun.", "mar.", "mer.", "jeu.", "ven.", "sam.", "dim."] as const;
 
+/** Les jours abrégés, en commençant par `firstDay` (1 : lundi, 0 : dimanche). */
+export function weekdayLabels(firstDay: 0 | 1 = 1): string[] {
+  return firstDay === 1 ? [...WEEKDAY_LABELS] : [WEEKDAY_LABELS[6], ...WEEKDAY_LABELS.slice(0, 6)];
+}
+
 const WEEKDAY_FULL = [
   "lundi",
   "mardi",
@@ -47,6 +52,26 @@ const MONTH_NAMES = [
   "Décembre",
 ] as const;
 
+const MONTH_SHORT = [
+  "janv.",
+  "févr.",
+  "mars",
+  "avr.",
+  "mai",
+  "juin",
+  "juil.",
+  "août",
+  "sept.",
+  "oct.",
+  "nov.",
+  "déc.",
+] as const;
+
+/** Mois abrégé (« janv. »), pour marquer le 1er d'un mois dans une grille qui défile. */
+export function monthShort(date: Date): string {
+  return MONTH_SHORT[date.getMonth()] ?? "";
+}
+
 export function addYears(date: Date, years: number): Date {
   return new Date(date.getFullYear() + years, 0, 1);
 }
@@ -57,10 +82,10 @@ export function addMonths(date: Date, months: number): Date {
   return new Date(date.getFullYear(), date.getMonth() + months, 1);
 }
 
-/** Lundi de la semaine contenant `date`. */
-export function startOfWeek(date: Date): Date {
+/** Premier jour (lundi par défaut, dimanche au choix) de la semaine contenant `date`. */
+export function startOfWeek(date: Date, firstDay: 0 | 1 = 1): Date {
   const day = startOfDay(date);
-  const offset = (day.getDay() + 6) % 7;
+  const offset = (day.getDay() - firstDay + 7) % 7;
   return addDays(day, -offset);
 }
 
@@ -71,12 +96,12 @@ export function startOfWeek(date: Date): Date {
  * dont aucun jour n'appartient au mois affiché n'apprend rien et fait croire à
  * une erreur de navigation.
  */
-export function monthGrid(anchor: Date): Date[] {
+export function monthGrid(anchor: Date, firstDay: 0 | 1 = 1): Date[] {
   const first = new Date(anchor.getFullYear(), anchor.getMonth(), 1);
   const daysInMonth = new Date(anchor.getFullYear(), anchor.getMonth() + 1, 0).getDate();
-  const offset = (first.getDay() + 6) % 7;
+  const offset = (first.getDay() - firstDay + 7) % 7;
   const weeks = Math.ceil((offset + daysInMonth) / 7);
-  const start = startOfWeek(first);
+  const start = startOfWeek(first, firstDay);
 
   return Array.from({ length: weeks * 7 }, (_, index) => addDays(start, index));
 }
@@ -109,9 +134,24 @@ export function yearBounds(anchor: Date): Date[] {
   ];
 }
 
-export function weekDays(anchor: Date): Date[] {
-  const monday = startOfWeek(anchor);
-  return Array.from({ length: 7 }, (_, index) => addDays(monday, index));
+export function weekDays(anchor: Date, firstDay: 0 | 1 = 1): Date[] {
+  const first = startOfWeek(anchor, firstDay);
+  return Array.from({ length: 7 }, (_, index) => addDays(first, index));
+}
+
+/**
+ * Les semaines pleines des mois de `from` à `to` inclus : la fenêtre du Mois qui défile.
+ * Chaque semaine commence à `firstDay`, et la première comme la dernière débordent
+ * sur les mois voisins.
+ */
+export function weeksBetweenMonths(from: Date, to: Date, firstDay: 0 | 1 = 1): Date[][] {
+  const start = startOfWeek(new Date(from.getFullYear(), from.getMonth(), 1), firstDay);
+  const end = new Date(to.getFullYear(), to.getMonth() + 1, 0);
+  const weeks: Date[][] = [];
+  for (let monday = start; monday <= end; monday = addDays(monday, 7)) {
+    weeks.push(Array.from({ length: 7 }, (_, index) => addDays(monday, index)));
+  }
+  return weeks;
 }
 
 export function monthLabel(anchor: Date): string {

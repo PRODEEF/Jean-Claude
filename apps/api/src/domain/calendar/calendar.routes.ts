@@ -9,6 +9,7 @@ import {
 import { auth, type AuthEnv } from "../../core/auth/auth.middleware.js";
 import { validate } from "../../core/http.js";
 import { taskRepository } from "../task/task.repository.js";
+import { userRepository } from "../user/user.repository.js";
 import { workspaceEventRepository } from "../workspace-event/workspace-event.repository.js";
 import { WorkspaceEventService } from "../workspace-event/workspace-event.service.js";
 import { calendarRepository } from "./calendar.repository.js";
@@ -18,6 +19,7 @@ const service = new CalendarService(
   calendarRepository,
   taskRepository,
   new WorkspaceEventService(workspaceEventRepository),
+  userRepository,
 );
 
 const idParam = validate("param", z.object({ id: uuidSchema }));
@@ -30,9 +32,10 @@ export const calendarRoutes = new Hono<AuthEnv>()
    * fenêtre est bornée par l'appelant, et une vue mois ou semaine se lit d'un
    * bloc — un chargement partiel y laisserait des trous dans la grille.
    */
-  .get("/", validate("query", calendarRangeSchema), async (c) =>
-    c.json(await service.list(c.req.valid("query"), c.get("user").accessToken)),
-  )
+  .get("/", validate("query", calendarRangeSchema), async (c) => {
+    const user = c.get("user");
+    return c.json(await service.list(c.req.valid("query"), user.id, user.accessToken));
+  })
 
   .post("/", validate("json", createCalendarEventSchema), async (c) => {
     const user = c.get("user");

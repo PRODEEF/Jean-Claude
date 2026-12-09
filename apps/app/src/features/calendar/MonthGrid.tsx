@@ -1,5 +1,21 @@
-import { Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
-import { useRef, type ReactNode } from "react";
+import {
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  View,
+  type LayoutChangeEvent,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
+} from "react-native";
+import {
+  forwardRef,
+  useImperativeHandle,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { CalendarDays, ListChecks, Users } from "lucide-react-native";
 import type { CalendarEntry, TaskListWithTasks } from "@jc/domain";
 import { calendarDayOf, eventsOfDay, isListDone, listsOfDay, openTaskCount } from "@jc/domain";
@@ -7,14 +23,30 @@ import { Icon } from "@/shared/ui/icon";
 import { listTint } from "@/shared/lib/list-color";
 import { useTheme } from "@/shared/providers/theme-provider";
 import { Text } from "@/shared/ui/text";
-import { formatTime, isSameDay, WEEKDAY_LABELS } from "@/shared/lib/dates";
+import { addDays, formatTime, isSameDay, monthShort, weekdayLabels } from "@/shared/lib/dates";
+import { useNow } from "@/shared/hooks/use-now";
 import { usePointerDropTarget, usePointerListDrag } from "./lib/pointer-drag";
 
+export type MonthGridHandle = {
+  /**
+   * Amène la semaine de `date` en haut de la grille. Une date hors de la fenêtre
+   * affichée est retenue : la grille s'y rend dès que la fenêtre la couvre.
+   */
+  scrollToDate: (date: Date, animated: boolean) => void;
+};
+
 export type MonthGridProps = {
-  /** Les 42 jours de la grille, lundi en tête. */
-  days: Date[];
-  /** Mois mis en avant ; les jours des mois voisins sont atténués. */
+  /** Les semaines affichées, mois après mois : la fenêtre s'allonge en défilant. */
+  weeks: Date[][];
+  /** Jour sur lequel la grille s'ouvre, et où elle revient quand la fenêtre est refaite. */
   anchor: Date;
+  /** Premier jour de la semaine, d'après les réglages du calendrier. */
+  firstDay: 0 | 1;
+  /** Le mois lu en haut de l'écran a changé : le bandeau le reprend. */
+  onVisibleMonthChange: (month: Date) => void;
+  /** Le haut / le bas de la fenêtre est proche : à elle de s'allonger. */
+  onNearStart: () => void;
+  onNearEnd: () => void;
   events: CalendarEntry[];
   /** Todolistes échues, toutes listes confondues : ce qui charge la journée (A.2). */
   lists: TaskListWithTasks[];
@@ -39,23 +71,34 @@ export type MonthGridProps = {
   compact: boolean;
 };
 
+/** Semaines visibles à la fois : la hauteur d'une ligne s'en déduit. */
+const VISIBLE_WEEKS = 5;
+/** Marge, en semaines, à partir de laquelle la fenêtre s'allonge. */
+const EDGE_WEEKS = 3;
+
 /** Ce qu'une cellule tient sous son numéro de jour : au-delà, elle déborde. */
 const MAX_LINES_PER_CELL = 4;
 /** Lignes montrées quand « N autres » prend la cinquième place. */
 const LINES_BEFORE_MORE = 3;
 
 /**
- * Grille mensuelle.
+ * Grille mensuelle, qui défile de mois en mois sans interruption (Yann, 9 décembre).
  *
  * Les noms de jours restent en tête. Ce sont les semaines qui défilent, dans
- * le cadre : le haut de la grille ne quitte pas l'écran.
+ * le cadre : le haut de la grille ne quitte pas l'écran. Le 1er de chaque mois
+ * porte le nom du mois ; les mois pairs et impairs alternent de teinte.
  *
  * En `compact`, les titres cèdent la place à des pastilles : un titre dans une
  * cellule étroite se tronque au deuxième caractère (§4.2).
  */
-export function MonthGrid({
-  days,
+export const MonthGrid = forwardRef<MonthGridHandle, MonthGridProps>(function MonthGrid(
+  {
+  weeks,
   anchor,
+  firstDay,
+  onVisibleMonthChange,
+  onNearStart,
+  onNearEnd,
   events,
   lists,
   selectedDay,
@@ -65,32 +108,128 @@ export function MonthGrid({
   onMoveList,
   onSwapLists,
   compact,
-}: MonthGridProps) {
-  const today = new Date();
+  },
+  ref,
+) {
+  const today = useNow();
+  const { palette } = useTheme();
+  const scroller = useRef<ScrollView>(null);
+  const [viewportHeight, setViewportHeight] = useState(0);
+  const minRow = compact ? 64 : 96;
+  const rowHeight = Math.max(minRow, Math.floor(viewportHeight / VISIBLE_WEEKS));
 
-  const weeks: Date[][] = [];
-  for (let index = 0; index < days.length; index += 7) weeks.push(days.slice(index, index + 7));
+  const scrollY = useRef(0);
+  const firstWeek = useRef<number | null>(null);
+  const pendingDate = useRef<Date | null>(null);
+  const extending = useRef({ start: false, end: false });
+  const lastMonth = useRef<string>("");
+  const quietUntil = useRef(0);
+
+  const indexOfWeek = (date: Date) => {
+    const time = date.getTime();
+    return weeks.findIndex((week) => {
+      const first = week[0];
+      return first !== undefined && time >= first.getTime() && time < addDays(first, 7).getTime();
+    });
+  };
+
+  const goTo = (date: Date, animated: boolean) => {
+    const index = indexOfWeek(date);
+    if (index < 0 || viewportHeight === 0) {
+      pendingDate.current = date;
+      return;
+    }
+    pendingDate.current = null;
+    // Le défilement programmé passe devant tous les mois : le bandeau n'a pas à les
+    // épeler un à un, il prend le dernier.
+    quietUntil.current = Date.now() + (animated ? 700 : 150);
+    scroller.current?.scrollTo({ y: index * rowHeight, animated });
+  };
+
+  useImperativeHandle(ref, () => ({ scrollToDate: goTo }));
+
+  // La fenêtre a changé : soit un mois s'ajoute au-dessus (on rattrape sa hauteur pour que
+  // rien ne bouge sous les yeux), soit elle est refaite ailleurs (on va à la date voulue).
+  useLayoutEffect(() => {
+    const first = weeks[0]?.[0]?.getTime() ?? null;
+    if (first === null || viewportHeight === 0) return;
+    const before = firstWeek.current;
+    firstWeek.current = first;
+    extending.current = { start: false, end: false };
+
+    if (pendingDate.current) {
+      goTo(pendingDate.current, false);
+      return;
+    }
+    if (before === null) {
+      goTo(anchor, false);
+      return;
+    }
+    if (first < before) {
+      const added = weeks.findIndex((week) => week[0]?.getTime() === before);
+      if (added > 0) {
+        scroller.current?.scrollTo({ y: scrollY.current + added * rowHeight, animated: false });
+      } else {
+        goTo(anchor, false);
+      }
+    }
+    // Ne réagit qu’à un changement de fenêtre ou de hauteur, pas à `anchor` ni aux rappels.
+  }, [weeks, viewportHeight, rowHeight]);
+
+  const onScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const y = event.nativeEvent.contentOffset.y;
+    scrollY.current = y;
+    const top = Math.round(y / rowHeight);
+
+    if (Date.now() >= quietUntil.current) {
+      // Le mois du bandeau est celui de la deuxième ligne visible : la première est souvent
+      // la fin du mois d'avant.
+      const reading = weeks[Math.min(top + 1, weeks.length - 1)]?.[3];
+      if (reading) {
+        const key = `${reading.getFullYear()}-${reading.getMonth()}`;
+        if (key !== lastMonth.current) {
+          lastMonth.current = key;
+          onVisibleMonthChange(new Date(reading.getFullYear(), reading.getMonth(), 1));
+        }
+      }
+    }
+
+    if (top < EDGE_WEEKS && !extending.current.start) {
+      extending.current.start = true;
+      onNearStart();
+    }
+    if (top + VISIBLE_WEEKS > weeks.length - EDGE_WEEKS && !extending.current.end) {
+      extending.current.end = true;
+      onNearEnd();
+    }
+  };
+
+  const onViewportLayout = (event: LayoutChangeEvent) =>
+    setViewportHeight(event.nativeEvent.layout.height);
 
   return (
     <View className="border-border min-h-0 flex-1 overflow-hidden rounded-xl border">
       <View className="border-border flex-row border-b">
-        {WEEKDAY_LABELS.map((label) => (
+        {weekdayLabels(firstDay).map((label) => (
           <View key={label} className="flex-1 px-2 py-2">
             <Text className="text-muted-foreground text-xs">{label}</Text>
           </View>
         ))}
       </View>
 
-      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1 }}>
-        <View className="min-h-full flex-1">
+      <ScrollView
+        ref={scroller}
+        style={{ flex: 1 }}
+        onLayout={onViewportLayout}
+        onScroll={onScroll}
+        scrollEventThrottle={32}
+        showsVerticalScrollIndicator={false}
+      >
+        <View>
           {weeks.map((week) => (
-            <View
-              key={week[0]?.toISOString()}
-              className="flex-1 flex-row"
-              style={{ minHeight: compact ? 64 : 96 }}
-            >
+            <View key={week[0]?.toISOString()} className="flex-row" style={{ height: rowHeight }}>
               {week.map((day) => {
-                const outside = day.getMonth() !== anchor.getMonth();
+                const oddMonth = day.getMonth() % 2 === 1;
                 const isToday = isSameDay(day, today);
                 const selected = selectedDay !== null && isSameDay(day, selectedDay);
                 // Chaque liste garde son titre : une liste est une chose à part entière,
@@ -121,6 +260,16 @@ export function MonthGrid({
                   pas du HTML valide. Le sélecteur de jour est donc posé en
                   fond — avant eux dans la pile, pour qu'ils captent l'appui
                   qui les vise — et le contenu inerte le laisse passer. */}
+                    {/* Un mois sur deux est voilé : seule limite visible d'un défilement continu. */}
+                    {oddMonth && !selected ? (
+                      <View
+                        pointerEvents="none"
+                        style={[
+                          StyleSheet.absoluteFill,
+                          { backgroundColor: palette.textMuted, opacity: 0.07 },
+                        ]}
+                      />
+                    ) : null}
                     <Pressable
                       style={StyleSheet.absoluteFill}
                       onPress={() => onSelectDay(day)}
@@ -129,9 +278,18 @@ export function MonthGrid({
                       accessibilityState={{ selected }}
                     />
 
-                    <View className="flex-row justify-end" style={{ pointerEvents: "none" }}>
+                    <View
+                      className="flex-row items-center justify-end gap-1"
+                      style={{ pointerEvents: "none" }}
+                    >
+                      {/* Le 1er d'un mois dit lequel commence : seul repère d'un défilement continu. */}
+                      {day.getDate() === 1 ? (
+                        <Text className="text-foreground text-xs font-semibold">
+                          {monthShort(day)}
+                        </Text>
+                      ) : null}
                       <Text
-                        className={`text-xs ${outside ? "text-muted-foreground" : "text-foreground"} ${
+                        className={`text-xs text-foreground ${
                           isToday
                             ? "bg-primary text-primary-foreground h-5 w-5 rounded-full text-center leading-5"
                             : ""
@@ -174,7 +332,7 @@ export function MonthGrid({
       </ScrollView>
     </View>
   );
-}
+});
 
 /** Une ligne de cellule : un rendez-vous ou une liste, mêlés dans l'ordre du jour. */
 type CellEntry =
