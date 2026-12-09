@@ -3,9 +3,19 @@ import { PanResponder, Platform, type View } from "react-native";
 
 /** Distance, en points, au-delà de laquelle un glissé change de période. */
 const SWIPE_DISTANCE = 60;
-/** Un trackpad envoie une rafale de petits défilements : on n'en retient qu'un geste. */
-const WHEEL_COOLDOWN_MS = 500;
-const WHEEL_DISTANCE = 70;
+/**
+ * Un trackpad envoie une rafale de défilements, puis une traîne d'inertie qui peut durer plus
+ * d'une seconde : tout ce qui se suit à moins de ce délai appartient au même geste.
+ */
+const WHEEL_GESTURE_GAP_MS = 250;
+const WHEEL_DISTANCE = 25;
+
+/**
+ * Mémoire du geste en cours, hors du composant : la grille se démonte et se remonte à chaque
+ * changement de période (le temps de relire les rendez-vous), et l'inertie du trackpad
+ * continuerait alors de compter comme un nouveau geste — la semaine 51 passait à la 53.
+ */
+const wheelGesture = { x: 0, lastAt: 0, spent: false };
 
 /**
  * Glisser de côté pour changer de période (vues Jour et Semaine).
@@ -44,20 +54,25 @@ export function useSwipe(onPrevious: () => void, onNext: () => void) {
     const node: unknown = zone.current;
     if (!(node instanceof HTMLElement)) return;
 
-    let wheelX = 0;
-    let lockedUntil = 0;
     const onWheel = (event: WheelEvent) => {
       if (Math.abs(event.deltaX) <= Math.abs(event.deltaY)) return;
       // Le navigateur y verrait « page précédente ».
       event.preventDefault();
       const now = Date.now();
-      if (now < lockedUntil) return;
-      wheelX += event.deltaX;
-      if (Math.abs(wheelX) < WHEEL_DISTANCE) return;
-      if (wheelX > 0) latest.current.onNext();
+      // Un silence referme le geste : le suivant repart de zéro.
+      if (now - wheelGesture.lastAt > WHEEL_GESTURE_GAP_MS) {
+        wheelGesture.x = 0;
+        wheelGesture.spent = false;
+      }
+      wheelGesture.lastAt = now;
+      // Le geste a déjà changé de période : sa traîne d'inertie ne doit pas en changer une autre.
+      if (wheelGesture.spent) return;
+      wheelGesture.x += event.deltaX;
+      if (Math.abs(wheelGesture.x) < WHEEL_DISTANCE) return;
+      if (wheelGesture.x > 0) latest.current.onNext();
       else latest.current.onPrevious();
-      wheelX = 0;
-      lockedUntil = now + WHEEL_COOLDOWN_MS;
+      wheelGesture.x = 0;
+      wheelGesture.spent = true;
     };
 
     let startX = 0;
