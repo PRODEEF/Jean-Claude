@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ScrollView, View } from "react-native";
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import { ListPlus, Plus } from "lucide-react-native";
 import type { CalendarEntry, CalendarSearchResult, TaskList, TaskListWithTasks } from "@jc/domain";
 import {
@@ -158,6 +158,11 @@ export function CalendarScreen() {
   useEffect(() => closePane, [closePane]);
   const router = useRouter();
   const todoView = useRef<TodoViewHandle>(null);
+  // Lien d'un rappel (« Voir le rendez-vous ») : le jour visé, puis le rendez-vous à ouvrir.
+  const { day: dayParam, event: eventParam } = useLocalSearchParams<{
+    day?: string;
+    event?: string;
+  }>();
 
   const monthWeeks = useMemo(
     () => weeksBetweenMonths(monthWindow.from, monthWindow.to, weekStart),
@@ -298,6 +303,32 @@ export function CalendarScreen() {
     }
     setEventDetail(event);
   };
+
+  // Lien d'un rappel : on se rend sur le jour, puis on ouvre le rendez-vous une fois lu.
+  useEffect(() => {
+    const match = dayParam ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(dayParam) : null;
+    if (!match) return;
+    const when = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+    if (Number.isNaN(when.getTime())) return;
+    setAnchor(when);
+    setSelectedDay(startOfDay(when));
+    setPickedDay(null);
+    monthGrid.current?.scrollToDate(when, false);
+  }, [dayParam]);
+
+  useEffect(() => {
+    if (!eventParam || !dayParam) return;
+    // Une série porte l'identifiant du premier rendez-vous : on cherche la date du jour visé.
+    const entry = events.find(
+      (candidate) =>
+        candidate.id === eventParam && calendarDayOf(new Date(candidate.startsAt)) === dayParam,
+    );
+    if (!entry) return;
+    openEvent(entry);
+    // Les paramètres sont retirés : le même lien, recliqué plus tard, doit rouvrir le rendez-vous.
+    router.setParams({ event: undefined, day: undefined });
+    // `openEvent` est recréée à chaque rendu : seule l'arrivée des données ou du lien compte ici.
+  }, [eventParam, dayParam, events]);
   const editEvent = (event: CalendarEntry) => {
     setEventDetail(null);
     setDialogTarget({ mode: "edit", event });

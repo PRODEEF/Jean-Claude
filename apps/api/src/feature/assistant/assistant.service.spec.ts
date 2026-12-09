@@ -377,6 +377,7 @@ function makeService(
     events,
     tasks,
     new WorkspaceEventService(IDLE_WORKSPACE_EVENTS),
+    users,
   );
   const taskService = new TaskService(tasks, events, users);
 

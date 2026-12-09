@@ -1,4 +1,5 @@
 import { logger } from "../../core/logger.js";
+import { calendarDateIn } from "../../core/timezone.js";
 import { reminderMessage, type ReminderMessageInput } from "./reminder-message.js";
 import type { ReminderWriter } from "./reminder-writer.js";
 import type {
@@ -10,7 +11,7 @@ import {
   MAX_LEAD_MS,
   dueListReminders,
   dueReminders,
-  type DueListReminder,
+  type RemindableList,
 } from "./reminder-schedule.js";
 
 const SCOPE = "reminders";
@@ -25,7 +26,19 @@ const WINDOW_MS = 25 * 60_000;
 export type ReminderRun = { sent: number; failed: number };
 
 /** Envoi d'un e-mail de rappel : injecté, pour que le service se teste sans réseau. */
-export type ReminderMailer = (mail: { to: string; message: string }) => Promise<void>;
+export type ReminderMailer = (mail: {
+  to: string;
+  message: string;
+  link?: ReminderLink;
+}) => Promise<void>;
+
+/** Là où le rappel mène : le rendez-vous ou la liste concernés, dans l'application. */
+export type ReminderLink = { label: string; path: string };
+
+/** Le message du canal, suivi du lien — le même texte que l'e-mail, qui le porte à part. */
+function withLink(message: string, link: ReminderLink): string {
+  return `${message}\n\n[${link.label}](${link.path})`;
+}
 
 /**
  * Envoie les rappels de rendez-vous arrivés à l'heure (A.11).
@@ -48,20 +61,26 @@ export class ReminderService {
     const to = new Date(now.getTime() + MAX_LEAD_MS);
 
     const events = await this.reminders.findRemindable(from, to);
-    const due = dueReminders(events, now, WINDOW_MS);
-    const dueLists = await this.dueLists(from, to, now);
-    if (due.length === 0 && dueLists.length === 0) return { sent: 0, failed: 0 };
+    const lists = await this.remindableLists(from, to);
+    if (events.length === 0 && lists.length === 0) return { sent: 0, failed: 0 };
 
+    // Les destinataires se lisent avant le calcul : « tous les jeudis à 18h » est une heure
+    // murale, qui ne se déplie que dans le fuseau de son propriétaire.
     const recipients = new Map(
       (
         await this.reminders.findRecipients([
           ...new Set([
-            ...due.map((item) => item.event.userId),
-            ...dueLists.map((item) => item.list.userId),
+            ...events.map((event) => event.userId),
+            ...lists.map((item) => item.list.userId),
           ]),
         ])
       ).map((recipient) => [recipient.userId, recipient]),
     );
+    const timeZoneOf = (userId: string) => recipients.get(userId)?.timezone ?? "UTC";
+
+    const due = dueReminders(events, now, WINDOW_MS, timeZoneOf);
+    const dueLists = dueListReminders(lists, now, WINDOW_MS, timeZoneOf);
+    if (due.length === 0 && dueLists.length === 0) return { sent: 0, failed: 0 };
 
     const run: ReminderRun = { sent: 0, failed: 0 };
 
@@ -79,6 +98,10 @@ export class ReminderService {
         },
         recipient,
       );
+      const link: ReminderLink = {
+        label: "Voir le rendez-vous",
+        path: `/calendar?event=${event.id}&day=${calendarDateIn(new Date(occurrenceAt), recipient.timezone)}`,
+      };
       const slot = {
         label: event.id,
         claim: (channel: ReminderChannel) => this.reminders.claim(event.id, occurrenceAt, channel),
@@ -88,12 +111,14 @@ export class ReminderService {
 
       if (recipient.remindInChannel) {
         await this.deliver(run, slot, "assistant_channel", () =>
-          this.reminders.postInChannel(event.userId, message),
+          this.reminders.postInChannel(event.userId, withLink(message, link)),
         );
       }
       if (recipient.remindByEmail && recipient.email) {
         const mailTo = recipient.email;
-        await this.deliver(run, slot, "email", () => this.sendEmail({ to: mailTo, message }));
+        await this.deliver(run, slot, "email", () =>
+          this.sendEmail({ to: mailTo, message, link }),
+        );
       }
     }
 
@@ -114,6 +139,7 @@ export class ReminderService {
           },
           recipient,
         );
+        const link: ReminderLink = { label: "Voir la liste", path: `/todo?list=${list.id}` };
         const slot = {
           label: `liste ${list.id}`,
           claim: (channel: ReminderChannel) =>
@@ -124,12 +150,14 @@ export class ReminderService {
 
         if (recipient.remindInChannel) {
           await this.deliver(run, slot, "assistant_channel", () =>
-            this.reminders.postInChannel(list.userId, message),
+            this.reminders.postInChannel(list.userId, withLink(message, link)),
           );
         }
         if (recipient.remindByEmail && recipient.email) {
           const mailTo = recipient.email;
-          await this.deliver(run, slot, "email", () => this.sendEmail({ to: mailTo, message }));
+          await this.deliver(run, slot, "email", () =>
+            this.sendEmail({ to: mailTo, message, link }),
+          );
         }
       }
     } catch (error) {
@@ -170,10 +198,10 @@ export class ReminderService {
     }
   }
 
-  /** Rappels de listes à envoyer ; une lecture qui échoue donne zéro rappel, pas une panne. */
-  private async dueLists(from: Date, to: Date, now: Date): Promise<DueListReminder[]> {
+  /** Listes à rappeler ; une lecture qui échoue donne zéro liste, pas une panne. */
+  private async remindableLists(from: Date, to: Date): Promise<RemindableList[]> {
     try {
-      return dueListReminders(await this.reminders.findRemindableLists(from, to), now, WINDOW_MS);
+      return await this.reminders.findRemindableLists(from, to);
     } catch (error) {
       logger.warn(
         SCOPE,

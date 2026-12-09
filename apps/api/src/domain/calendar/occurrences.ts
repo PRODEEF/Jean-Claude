@@ -1,6 +1,7 @@
 import type { CalendarEvent, CalendarRange } from "@jc/domain";
 import * as rruleModule from "rrule";
 import { logger } from "../../core/logger.js";
+import { fromWall, toWall } from "../../core/timezone.js";
 
 // `rrule` est un paquet CommonJS : l'API tourne en ESM, où un import nommé
 // plante au démarrage de la fonction (« Named export not found ») et où la
@@ -25,11 +26,15 @@ const MAX_OCCURRENCES = 400;
  * sur toute la série) et la durée du premier créneau. « Sauf en février »
  * s'écrit dans la règle elle-même (`BYMONTH`), sans exception à stocker à part.
  *
- * Les dates sont dépliées en UTC : un créneau proche de minuit local peut
- * changer de jour lors d'un passage à l'heure d'été. Limite connue, à traiter
- * avec les fuseaux de l'utilisateur.
+ * La série est dépliée à l'heure murale de `timeZone` (UTC par défaut) : un
+ * rendez-vous « tous les jeudis à 18h » reste à 18h à Paris avant comme après
+ * le changement d'heure, au lieu de glisser d'une heure avec lui.
  */
-export function occurrencesInRange(event: CalendarEvent, range: CalendarRange): CalendarEvent[] {
+export function occurrencesInRange(
+  event: CalendarEvent,
+  range: CalendarRange,
+  timeZone = "UTC",
+): CalendarEvent[] {
   if (!event.rrule) return [event];
 
   const start = new Date(event.startsAt);
@@ -39,7 +44,7 @@ export function occurrencesInRange(event: CalendarEvent, range: CalendarRange): 
   const dates = seriesDates(event.id, event.rrule, start, {
     from: new Date(new Date(range.from).getTime() - durationMs).toISOString(),
     to: range.to,
-  });
+  }, timeZone);
   // Règle illisible : le rendez-vous reste visible, tel quel.
   if (dates === null) return [event];
 
@@ -54,16 +59,26 @@ export function occurrencesInRange(event: CalendarEvent, range: CalendarRange): 
  * Débuts des occurrences d'une série dans la fenêtre, ou `null` quand la règle
  * est illisible. Partagé avec les listes qui se répètent : une seule lecture de
  * la règle, donc un seul endroit où elle peut diverger.
+ *
+ * `rrule` ne connaît pas les fuseaux : on lui donne l'heure murale de `timeZone`
+ * portée par un `Date` lu en UTC (début, borne `UNTIL`, fenêtre), puis chaque
+ * date rendue est ramenée à son vrai instant. Ainsi « 18h » reste 18h murales
+ * de part et d'autre d'un changement d'heure.
  */
 export function seriesDates(
   id: string,
   rrule: string,
   start: Date,
   range: CalendarRange,
+  timeZone = "UTC",
 ): Date[] | null {
+  const wall = (instant: Date) => toWall(instant, timeZone);
   let rule: RRuleInstance;
   try {
-    rule = new RRule({ ...RRule.parseString(rrule), dtstart: start });
+    const options = RRule.parseString(rrule);
+    // La fin de série est un instant : elle se compare à des heures murales, elle les rejoint.
+    if (options.until) options.until = wall(options.until);
+    rule = new RRule({ ...options, dtstart: wall(start) });
   } catch (error) {
     // Une règle illisible ne doit pas faire disparaître le rendez-vous.
     logger.warn(
@@ -73,8 +88,10 @@ export function seriesDates(
     return null;
   }
 
+  const wallTo = wall(new Date(range.to));
   return rule
-    .between(new Date(range.from), new Date(range.to), true)
-    .filter((date) => date.getTime() < new Date(range.to).getTime())
-    .slice(0, MAX_OCCURRENCES);
+    .between(wall(new Date(range.from)), wallTo, true)
+    .filter((date) => date.getTime() < wallTo.getTime())
+    .slice(0, MAX_OCCURRENCES)
+    .map((date) => fromWall(date.getTime(), timeZone));
 }

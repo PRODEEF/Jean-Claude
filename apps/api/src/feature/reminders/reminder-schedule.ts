@@ -24,7 +24,13 @@ export const MAX_LEAD_MS = 10_080 * 60_000;
  * fenêtre est plus large que la cadence du planificateur : un passage en retard
  * ou manqué se rattrape au suivant, et `reminders_sent` évite le doublon.
  */
-export function dueReminders(events: ReminderEvent[], now: Date, windowMs: number): DueReminder[] {
+export function dueReminders(
+  events: ReminderEvent[],
+  now: Date,
+  windowMs: number,
+  /** Fuseau du propriétaire d'un rendez-vous : une série s'y lit à l'heure murale. */
+  timeZoneOf: (userId: string) => string = () => "UTC",
+): DueReminder[] {
   const due: DueReminder[] = [];
 
   for (const event of events) {
@@ -38,10 +44,11 @@ export function dueReminders(events: ReminderEvent[], now: Date, windowMs: numbe
     const from = new Date(now.getTime() - windowMs + leadMs);
     const to = new Date(now.getTime() + leadMs + 1);
 
-    for (const occurrence of occurrencesInRange(event, {
-      from: from.toISOString(),
-      to: to.toISOString(),
-    })) {
+    for (const occurrence of occurrencesInRange(
+      event,
+      { from: from.toISOString(), to: to.toISOString() },
+      timeZoneOf(event.userId),
+    )) {
       const startsAt = new Date(occurrence.startsAt).getTime();
       // `occurrencesInRange` rend aussi une occurrence commencée avant la
       // fenêtre qui s'y prolonge : son rappel est déjà parti, pas à refaire.
@@ -76,6 +83,7 @@ export function dueListReminders(
   items: RemindableList[],
   now: Date,
   windowMs: number,
+  timeZoneOf: (userId: string) => string = () => "UTC",
 ): DueListReminder[] {
   const due: DueListReminder[] = [];
 
@@ -86,10 +94,12 @@ export function dueListReminders(
     const from = new Date(now.getTime() - windowMs + leadMs);
     const to = new Date(now.getTime() + leadMs + 1);
 
-    for (const occurrence of listOccurrencesInRange(list, overrides, {
-      from: from.toISOString(),
-      to: to.toISOString(),
-    })) {
+    for (const occurrence of listOccurrencesInRange(
+      list,
+      overrides,
+      { from: from.toISOString(), to: to.toISOString() },
+      timeZoneOf(list.userId),
+    )) {
       if (occurrence.doneAt !== null) continue;
       const startsAt = new Date(occurrence.startsAt).getTime();
       if (startsAt <= from.getTime() || startsAt > to.getTime() - 1) continue;

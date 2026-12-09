@@ -28,7 +28,7 @@ export interface IMorningBriefRepository {
   claim(userId: string, day: string, kind: BriefKind): Promise<boolean>;
   release(userId: string, day: string, kind: BriefKind): Promise<void>;
   /** Ce qui est prévu entre `from` et `to` : rendez-vous et listes datées, séries dépliées, faits compris. */
-  agendaOf(userId: string, from: Date, to: Date): Promise<BriefItem[]>;
+  agendaOf(userId: string, from: Date, to: Date, timeZone: string): Promise<BriefItem[]>;
   postInChannel(userId: string, content: string): Promise<void>;
   /**
    * Vrai si le canal garde des messages de Jean-Claude non lus, écrits avant
