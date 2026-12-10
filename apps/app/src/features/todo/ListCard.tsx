@@ -103,7 +103,11 @@ export function ListCard({
 }) {
   // Retenu hors de la carte : elle est démontée quand on change de section, et
   // un chevron fermé doit le rester (demande de Yann, 24 novembre).
-  const [open, setOpen] = useListOpen(list.id);
+  // Une série partage l'identifiant de sa liste à chaque date : sans la date, replier une date
+  // repliait toutes les autres (Yann, 10 décembre).
+  const [open, setOpen] = useListOpen(
+    list.occurrenceAt ? `${list.id}@${list.occurrenceAt}` : list.id,
+  );
   const { palette } = useTheme();
 
   // Suit l'ordre global, y compris pour une carte apparue après lui (filtre,
