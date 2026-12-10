@@ -1,6 +1,12 @@
 import { useState } from "react";
 import { View } from "react-native";
-import { RECURRENCE_CHOICES, rruleForPreset, type CalendarEntry } from "@jc/domain";
+import {
+  RECURRENCE_CHOICES,
+  rruleForPreset,
+  weekdayCodeOf,
+  type CalendarEntry,
+  type WeekdayCode,
+} from "@jc/domain";
 import { ApiError } from "@jc/api-client";
 import { DateTimeField } from "@/shared/ui/date-time-field";
 import { Input } from "@/shared/ui/input";
@@ -8,7 +14,9 @@ import { Modal } from "@/shared/ui/modal";
 import { Select } from "@/shared/ui/select";
 import { SwatchPicker } from "@/shared/ui/swatch-picker";
 import type { Point } from "@/shared/lib/popover-placement";
+import { parseDateInput } from "@/shared/lib/date-input";
 import { Switch } from "@/shared/ui/switch";
+import { WeekdayPicker } from "@/shared/ui/weekday-picker";
 import { Text } from "@/shared/ui/text";
 import { useTaskActions } from "@/shared/hooks/use-task-lists";
 import { useCalendarActions } from "./hooks/use-calendar-events";
@@ -142,7 +150,11 @@ function EventForm({ target, onClose }: { target: EventDialogTarget; onClose: ()
           location: values.location.trim() || null,
           ...(values.color ? { color: values.color } : {}),
           // Le jour de la semaine, du mois ou de l'année vient du début choisi.
-          rrule: rruleForPreset(values.recurrence, new Date(parsed.value.startsAt)),
+          rrule: rruleForPreset(
+            values.recurrence,
+            new Date(parsed.value.startsAt),
+            values.weekdays ?? undefined,
+          ),
         },
         options,
       );
@@ -288,6 +300,22 @@ function EventForm({ target, onClose }: { target: EventDialogTarget; onClose: ()
         </View>
       </View>
 
+      {/* « Toutes les semaines » : sur quels jours (« le mardi et le jeudi »). Par défaut, le jour
+          de la date choisie. */}
+      {personal && values.recurrence === "weekly" ? (
+        <Field label="Jours">
+          <WeekdayPicker
+            value={values.weekdays ?? [startDayCode(values.date)]}
+            onChange={(days) =>
+              patch(
+                "weekdays",
+                days.length === 1 && days[0] === startDayCode(values.date) ? null : days,
+              )
+            }
+          />
+        </Field>
+      ) : null}
+
       {personal ? (
         <Field label="Couleur">
           <SwatchPicker value={values.color} onChange={(hex) => patch("color", hex)} />
@@ -335,4 +363,10 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 function toMessage(cause: Error): string {
   if (cause instanceof ApiError && cause.status === 400) return cause.message;
   return "L'enregistrement a échoué. Réessayez dans un instant.";
+}
+
+/** Jour de la semaine de la date saisie (`JJ/MM/AAAA`), au format RRULE ; lundi si elle est illisible. */
+function startDayCode(date: string): WeekdayCode {
+  const parsed = parseDateInput(date);
+  return parsed instanceof Date ? weekdayCodeOf(parsed) : "MO";
 }

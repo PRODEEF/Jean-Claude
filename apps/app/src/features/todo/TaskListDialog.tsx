@@ -5,11 +5,14 @@ import {
   presetOfRrule,
   RECURRENCE_CHOICES,
   rruleForPreset,
+  weekdayCodeOf,
+  weekdaysOfRrule,
   type CreateTaskList,
   type RecurrencePreset,
   type TaskList,
   type TaskListKind,
   type UpdateTaskList,
+  type WeekdayCode,
   splitTaskLines,
   TASK_TITLE_MAX,
 } from "@jc/domain";
@@ -20,6 +23,7 @@ import { SwatchPicker } from "@/shared/ui/swatch-picker";
 import { Input } from "@/shared/ui/input";
 import { Modal } from "@/shared/ui/modal";
 import { Text } from "@/shared/ui/text";
+import { WeekdayPicker } from "@/shared/ui/weekday-picker";
 import { useTaskActions } from "@/shared/hooks/use-task-lists";
 import { useFolderChoices } from "@/shared/hooks/use-folder-choices";
 import {
@@ -131,6 +135,13 @@ function ListForm({
         )
       : "none",
   );
+  /** Jours d'une répétition hebdomadaire ; `null` : le jour de la date choisie. */
+  const [weekdays, setWeekdays] = useState<WeekdayCode[] | null>(() => {
+    if (!editing) return null;
+    const days = weekdaysOfRrule(target.list.rrule);
+    const start = target.list.dueAt ? weekdayCodeOf(new Date(target.list.dueAt)) : null;
+    return days.length === 0 || (days.length === 1 && days[0] === start) ? null : days;
+  });
   /** Une tâche par ligne, saisie avec la liste : création seulement. */
   const [itemsText, setItemsText] = useState("");
   /** La liste déjà créée quand l'écriture de ses tâches a échoué : on ne la recrée pas. */
@@ -195,7 +206,7 @@ function ListForm({
           ? { rrule: null }
           : recurrence === "custom"
             ? {}
-            : { rrule: rruleForPreset(recurrence, new Date(due.value)) }),
+            : { rrule: rruleForPreset(recurrence, new Date(due.value), weekdays ?? undefined) }),
       };
       const wholeSeries = () =>
         updateList.mutate({ id: target.list.id, patch }, { onSuccess: onClose, onError });
@@ -434,6 +445,14 @@ function ListForm({
                 </Button>
               ))}
             </View>
+            {recurrence === "weekly" ? (
+              <WeekdayPicker
+                value={weekdays ?? [startDayCode(date)]}
+                onChange={(days) =>
+                  setWeekdays(days.length === 1 && days[0] === startDayCode(date) ? null : days)
+                }
+              />
+            ) : null}
             {recurrence === "custom" ? (
               <Text className="text-muted-foreground text-xs">
                 Règle créée par Jean-Claude (par exemple « sauf en février ») : elle reste telle
@@ -596,4 +615,10 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 export function toMessage(cause: Error): string {
   if (cause instanceof ApiError && cause.status === 400) return cause.message;
   return "L'enregistrement a échoué. Réessayez dans un instant.";
+}
+
+/** Jour de la semaine de la date saisie (`JJ/MM/AAAA`), au format RRULE ; lundi si elle est illisible. */
+function startDayCode(date: string): WeekdayCode {
+  const parsed = parseDateInput(date);
+  return parsed instanceof Date ? weekdayCodeOf(parsed) : "MO";
 }

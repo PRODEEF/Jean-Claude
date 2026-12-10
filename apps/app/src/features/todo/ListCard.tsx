@@ -6,6 +6,8 @@ import {
   isListDone,
   describeRrule,
   presetOfRrule,
+  weekdayCodeOf,
+  weekdaysOfRrule,
   RECURRENCE_CHOICES,
   type Task,
   type TaskList,
@@ -487,8 +489,18 @@ export function ListCard({
  * « Répétition » pour une règle de Jean-Claude que les quatre choix ne disent pas.
  */
 function repeatLabel(list: Pick<TaskList, "rrule" | "dueAt">): string | undefined {
-  const preset = presetOfRrule(list.rrule, list.dueAt ? new Date(list.dueAt) : new Date());
+  const start = list.dueAt ? new Date(list.dueAt) : new Date();
+  const preset = presetOfRrule(list.rrule, start);
   if (preset === "none") return undefined;
+  // Une série du mardi et du jeudi se dit « Chaque mardi, jeudi », pas « Toutes les semaines ».
+  const days = weekdaysOfRrule(list.rrule);
+  if (
+    preset === "weekly" &&
+    (days.length > 1 || (days[0] !== undefined && days[0] !== weekdayCodeOf(start)))
+  ) {
+    const said = list.rrule === null ? undefined : describeRrule(list.rrule);
+    if (said !== undefined) return `${said.charAt(0).toUpperCase()}${said.slice(1)}`;
+  }
   if (preset === "custom") {
     const said = list.rrule === null ? undefined : describeRrule(list.rrule);
     return said === undefined ? "Répétition" : `${said.charAt(0).toUpperCase()}${said.slice(1)}`;
