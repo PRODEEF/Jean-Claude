@@ -293,6 +293,41 @@ export const TaskListEditor = memo(function TaskListEditor({
   };
 
   /**
+   * Entrée : comme dans un traitement de texte, le texte après le curseur passe à la ligne
+   * suivante (Yann, 10 décembre : la ligne vide s'ouvrait en dessous et le texte restait en haut
+   * alors que le curseur descendait).
+   *
+   * Au tout début d'une ligne qui a du texte, c'est elle qui descend (`insertAbove`) ; en fin de
+   * ligne ou sur une ligne vide, une ligne vide s'ouvre en dessous (`insertBelow`).
+   */
+  const enter = (index: number, caret: { start: number; end: number } | null) => {
+    const row = rows[index];
+    if (!row) return;
+    const start = caret?.start ?? row.title.length;
+    const end = caret?.end ?? row.title.length;
+
+    if (row.key === "draft" || row.title.length === 0 || start >= row.title.length) {
+      insertBelow(index);
+    } else if (start === 0 && end === 0) {
+      insertAbove(index);
+    } else {
+      // Un texte sélectionné est remplacé par le retour à la ligne, comme ailleurs.
+      const created: Row = {
+        key: makeKey(),
+        title: row.title.slice(end),
+        depth: row.depth,
+        done: false,
+      };
+      const next = [...rows];
+      next[index] = { ...row, title: row.title.slice(0, start) };
+      next.splice(index + 1, 0, created);
+      pendingFocus.current = created.key;
+      pendingCaret.current = 0;
+      apply(next, true);
+    }
+  };
+
+  /**
    * Entrée avec le curseur au tout début d'une ligne qui a du texte : la ligne
    * descend, une ligne vide prend sa place au-dessus (comme Notion et Apple
    * Notes). Sans cela, la nouvelle ligne s'ouvrait en dessous et la ligne
@@ -488,6 +523,28 @@ export const TaskListEditor = memo(function TaskListEditor({
     apply(next, true);
   };
 
+  /**
+   * Position du curseur dans la ligne. Sur le web, on la lit sur le champ lui-même : la dernière
+   * position signalée par `onSelection` peut être en retard d'un geste.
+   */
+  const caretOf = (
+    event: KeyPressEvent | null,
+    row: Row | undefined,
+  ): { start: number; end: number } | null => {
+    if (!row) return null;
+    const target: unknown = event?.target;
+    if (
+      Platform.OS === "web" &&
+      target instanceof HTMLInputElement &&
+      target.selectionStart !== null &&
+      target.selectionEnd !== null
+    ) {
+      return { start: target.selectionStart, end: target.selectionEnd };
+    }
+    const known = selection.current;
+    return known?.key === row.key ? { start: known.start, end: known.end } : null;
+  };
+
   const key = (event: KeyPressEvent, index: number) => {
     const pressed = event.nativeEvent.key;
 
@@ -504,13 +561,12 @@ export const TaskListEditor = memo(function TaskListEditor({
       // le « A » d'IKEA).
       const row = rows[index];
       if (row?.title.length === 0) event.preventDefault();
-      const caret = selection.current;
+      const caret = caretOf(event, row);
       const atStart =
         row !== undefined &&
         row.title.length > 0 &&
         index > 0 &&
-        caret?.key === row.key &&
-        caret.start === 0 &&
+        caret?.start === 0 &&
         caret.end === 0;
       if (atStart) {
         event.preventDefault();
@@ -540,16 +596,7 @@ export const TaskListEditor = memo(function TaskListEditor({
     // `onSubmitEditing`. La traiter des deux côtés créerait deux lignes.
     if (pressed === "Enter" && Platform.OS === "web") {
       event.preventDefault();
-      const row = rows[index];
-      const caret = selection.current;
-      const atStart =
-        row !== undefined &&
-        row.title.length > 0 &&
-        caret?.key === row.key &&
-        caret.start === 0 &&
-        caret.end === 0;
-      if (atStart) insertAbove(index);
-      else insertBelow(index);
+      enter(index, caretOf(event, rows[index]));
     }
   };
 
@@ -670,7 +717,7 @@ export const TaskListEditor = memo(function TaskListEditor({
             selection.current = { key: row.key, start, end };
           }}
           onSubmit={() => {
-            if (Platform.OS !== "web") insertBelow(index);
+            if (Platform.OS !== "web") enter(index, caretOf(null, rows[index]));
           }}
           onFocus={() => {
             if (leaving.current) clearTimeout(leaving.current);
