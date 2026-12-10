@@ -3,7 +3,11 @@ import { Modal, Pressable, useWindowDimensions, View } from "react-native";
 import { X } from "lucide-react-native";
 import { buildPalette } from "@jc/design";
 import { speakingDurationMs, stripSpeechSymbols, subtitleAt } from "@jc/domain";
-import { useSpeech } from "@/features/conversation/hooks/use-speech";
+import {
+  serverSpeechActive,
+  speechProgress,
+  useSpeech,
+} from "@/features/conversation/hooks/use-speech";
 import { useProfile } from "@/shared/hooks/use-profile";
 import { useTheme } from "@/shared/providers/theme-provider";
 import { markdownToSpeech } from "@/shared/lib/markdown";
@@ -50,6 +54,8 @@ export function VoiceWindow({
   const [progress, setProgress] = useState(0);
   const startedAt = useRef(0);
   const heard = useRef(false);
+  /** Le son du serveur a joué : les sous-titres le suivent. */
+  const heardAudio = useRef(false);
 
   const start = () => {
     if (phase === "speaking") return;
@@ -67,19 +73,35 @@ export function VoiceWindow({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Les sous-titres suivent un rythme estimé ; la fin réelle vient de la voix elle-même.
+  // Les sous-titres suivent le son quand la voix du serveur joue (`speechProgress`) ; avec la voix du
+  // système, qui ne dit pas où elle en est, ils suivent un rythme estimé. La fin réelle vient de
+  // la voix elle-même.
   useEffect(() => {
     if (phase !== "speaking") return;
     const estimated = speakingDurationMs(text);
     const timer = setInterval(() => {
       const elapsed = Date.now() - startedAt.current;
       const voiceStopped = speakingId !== message.id && elapsed > 400;
-      if (voiceStopped || elapsed > estimated + SPEECH_GRACE_MS) {
+      const real = speechProgress();
+      // Le son joue : le délai estimé ne compte plus, seule la voix dit quand c'est fini.
+      const waitingForServer = serverSpeechActive();
+      if (
+        voiceStopped ||
+        (real === null && !waitingForServer && elapsed > estimated + SPEECH_GRACE_MS)
+      ) {
         setProgress(1);
         setPhase("done");
         return;
       }
-      setProgress(Math.min(0.98, elapsed / estimated));
+      if (real !== null) {
+        heardAudio.current = true;
+        setProgress(Math.min(0.98, real));
+      } else if (serverSpeechActive() && !heardAudio.current) {
+        // Voix du serveur, pas encore de son (synthèse en cours) : les sous-titres attendent.
+        setProgress(0);
+      } else {
+        setProgress(Math.min(0.98, elapsed / estimated));
+      }
     }, 50);
     return () => clearInterval(timer);
   }, [phase, speakingId, message.id, text]);

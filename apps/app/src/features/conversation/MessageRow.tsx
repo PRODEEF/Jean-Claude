@@ -34,7 +34,11 @@ const COPIED_FEEDBACK_MS = 1500;
  * survolables, et chaque frontière franchie produit une sortie de survol. Sans
  * ce délai, la commande disparaissait sous le curseur juste avant le clic.
  */
-const HOVER_GRACE_MS = 150;
+/**
+ * Délai avant que les commandes se retirent quand le pointeur quitte le texte : le temps de
+ * descendre jusqu'à elles (Yann, 10 décembre : elles disparaissaient avant qu'on les atteigne).
+ */
+const HOVER_GRACE_MS = 700;
 
 /**
  * Revient à l'état neutre après l'échec d'une notation optimiste.
@@ -178,6 +182,12 @@ export const MessageRow = memo(function MessageRow({
     hideTimer.current = setTimeout(() => setRevealed(false), HOVER_GRACE_MS);
   }, []);
 
+  /** Le pointeur est sur la rangée des commandes : elles restent, sans qu'elle les fasse naître. */
+  const keep = useCallback(() => {
+    if (hideTimer.current) clearTimeout(hideTimer.current);
+    hideTimer.current = null;
+  }, []);
+
   useEffect(() => () => (hideTimer.current ? clearTimeout(hideTimer.current) : undefined), []);
 
   if (editing) {
@@ -289,7 +299,11 @@ export const MessageRow = memo(function MessageRow({
 
         {/* Emplacement toujours présent : rendu conditionnellement, il ferait
             sauter le fil d'une trentaine de points à chaque survol. */}
-        <View style={[styles.actions, own ? styles.actionsEnd : styles.actionsStart]}>
+        <Pressable
+          onHoverIn={keep}
+          onHoverOut={scheduleHide}
+          style={[styles.actions, own ? styles.actionsEnd : styles.actionsStart]}
+        >
           {revealed ? (
             <>
               <Text style={[styles.elapsed, { color: palette.textMuted }]}>
@@ -303,7 +317,7 @@ export const MessageRow = memo(function MessageRow({
                   onPress={() => onRetry(message.id)}
                   disabled={busy}
                   onHoverIn={reveal}
-                  onHoverOut={scheduleHide}
+                  onHoverOut={keep}
                 />
               ) : null}
 
@@ -319,7 +333,7 @@ export const MessageRow = memo(function MessageRow({
                   }}
                   disabled={busy}
                   onHoverIn={reveal}
-                  onHoverOut={scheduleHide}
+                  onHoverOut={keep}
                 />
               ) : null}
 
@@ -333,11 +347,11 @@ export const MessageRow = memo(function MessageRow({
                   }}
                   disabled={false}
                   onHoverIn={reveal}
-                  onHoverOut={scheduleHide}
+                  onHoverOut={keep}
                 />
               ) : null}
 
-              <CopyAction content={message.content} onHoverIn={reveal} onHoverOut={scheduleHide} />
+              <CopyAction content={message.content} onHoverIn={reveal} onHoverOut={keep} />
 
               {/* Seules les réponses de l'assistant se lisent ou se notent :
                   le fil est sa parole à lui, pas celle de l'utilisateur. */}
@@ -349,7 +363,7 @@ export const MessageRow = memo(function MessageRow({
                     active={speaking}
                     disabled={false}
                     onHoverIn={reveal}
-                    onHoverOut={scheduleHide}
+                    onHoverOut={keep}
                     onPress={() => onToggleSpeech(message.id, message.content)}
                   />
                   {onVoiceAssistant ? (
@@ -358,7 +372,7 @@ export const MessageRow = memo(function MessageRow({
                       label="Assistant vocal"
                       disabled={false}
                       onHoverIn={reveal}
-                      onHoverOut={scheduleHide}
+                      onHoverOut={keep}
                       onPress={() => onVoiceAssistant(message.id, message.content)}
                     />
                   ) : null}
@@ -368,7 +382,7 @@ export const MessageRow = memo(function MessageRow({
                     active={rating === "up"}
                     disabled={false}
                     onHoverIn={reveal}
-                    onHoverOut={scheduleHide}
+                    onHoverOut={keep}
                     onPress={() => {
                       reveal();
                       setRating("up");
@@ -385,7 +399,7 @@ export const MessageRow = memo(function MessageRow({
                     active={rating === "down"}
                     disabled={false}
                     onHoverIn={reveal}
-                    onHoverOut={scheduleHide}
+                    onHoverOut={keep}
                     onPress={() => {
                       reveal();
                       setRating("down");
@@ -402,7 +416,7 @@ export const MessageRow = memo(function MessageRow({
               ) : null}
             </>
           ) : null}
-        </View>
+        </Pressable>
 
         {/* Rendu hors du bloc `revealed` : une fois ouvert, le champ reste
             jusqu'à l'envoi ou l'abandon, même si le survol quitte la rangée. */}
