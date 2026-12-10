@@ -40,7 +40,24 @@ function warnSpeechFailure(context: string, error: unknown): void {
  * Lecture en cours avec la voix du serveur, sur le web : un seul lecteur à la fois, comme pour la
  * voix du système. `cancel` coupe le son et la récupération du morceau suivant.
  */
-let serverPlayback: { cancel: () => void } | null = null;
+let serverPlayback: { cancel: () => void; progress: () => number | null } | null = null;
+
+/**
+ * Où en est la voix du serveur, de 0 à 1 : la part du texte déjà dite, mesurée sur le son
+ * lui-même. `null` tant qu'aucun son ne joue (synthèse en cours, ou voix du système).
+ *
+ * C'est ce qui cale les sous-titres sur la voix : un rythme estimé depuis le clic partait avant le
+ * son (il faut compter la synthèse) puis prenait de l'avance à chaque phrase (Yann, 10 décembre :
+ * trois secondes de décalage).
+ */
+export function speechProgress(): number | null {
+  return serverPlayback?.progress() ?? null;
+}
+
+/** La voix du serveur est à l'œuvre (son déjà en route ou synthèse en cours), par opposition à celle du système. */
+export function serverSpeechActive(): boolean {
+  return serverPlayback !== null;
+}
 
 /** Coupe la lecture en cours, quelle que soit la voix. */
 function stopSpeech(): void {
@@ -61,6 +78,8 @@ type ServerPlayer = {
   /** Plus rien à ajouter : la fin de la lecture déclenchera `onEnd`. */
   close: () => void;
   cancel: () => void;
+  /** Part du texte déjà dite, d'après le son ; `null` tant qu'aucun son ne joue. */
+  progress: () => number | null;
 };
 
 /**
@@ -77,6 +96,9 @@ function createServerPlayer(callbacks: {
 }): ServerPlayer {
   const controller = new AbortController();
   const queue: Promise<string>[] = [];
+  /** Nombre de caractères de chaque morceau, dans l'ordre : de quoi mesurer l'avancement. */
+  const lengths: number[] = [];
+  let playing = -1;
   let current: HTMLAudioElement | null = null;
   let closed = false;
   let cancelled = false;
@@ -90,6 +112,7 @@ function createServerPlayer(callbacks: {
         // Borne de coût : le reste de la réponse n'est pas lu.
         if (total + chunk.length > SPEECH_TOTAL_MAX_CHARS) break;
         total += chunk.length;
+        lengths.push(chunk.length);
         const url = api.speech.synthesize(chunk, controller.signal).then(URL.createObjectURL);
         // Un échec est lu par la boucle de lecture, à son tour : pas de rejet non traité avant.
         url.catch(() => undefined);
@@ -106,6 +129,17 @@ function createServerPlayer(callbacks: {
       controller.abort();
       current?.pause();
       wake?.();
+    },
+    progress: () => {
+      if (playing < 0 || total === 0) return null;
+      const before = lengths.slice(0, playing).reduce((sum, length) => sum + length, 0);
+      const audio = current;
+      const duration = audio?.duration;
+      const inside =
+        audio && duration && Number.isFinite(duration) && duration > 0
+          ? Math.min(1, audio.currentTime / duration)
+          : 0;
+      return Math.min(1, (before + (lengths[playing] ?? 0) * inside) / total);
     },
   };
 
@@ -137,6 +171,10 @@ function createServerPlayer(callbacks: {
         await new Promise<void>((resolve, reject) => {
           const audio = new Audio(url);
           current = audio;
+          // Le morceau en cours : à partir du moment où le son joue vraiment, pas de la demande.
+          audio.onplaying = () => {
+            playing = index - 1;
+          };
           audio.onended = () => resolve();
           audio.onpause = () => resolve();
           audio.onerror = () => reject(new Error("Lecture audio impossible."));
