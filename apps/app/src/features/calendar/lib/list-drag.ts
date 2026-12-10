@@ -112,10 +112,12 @@ export function useMomentDropZone(
   enabled: boolean,
   accepts: (drag: DayDrag) => boolean,
   onDrop: (drag: DayDrag, offsetY: number) => void,
+  /** Ce qu'on tient passe au-dessus de la cible (`null` : plus rien) : de quoi tracer le trait d'insertion. */
+  onHover?: (drag: DayDrag | null) => void,
 ): RefObject<View | null> {
   const zoneRef = useRef<View | null>(null);
-  const latest = useRef({ accepts, onDrop });
-  latest.current = { accepts, onDrop };
+  const latest = useRef({ accepts, onDrop, onHover });
+  latest.current = { accepts, onDrop, onHover };
 
   useEffect(() => {
     if (Platform.OS !== "web" || !enabled) return;
@@ -126,6 +128,7 @@ export function useMomentDropZone(
     const clear = () => {
       zone.style.outline = "";
       zone.style.outlineOffset = "";
+      latest.current.onHover?.(null);
     };
 
     const over = (event: DragEvent) => {
@@ -139,6 +142,15 @@ export function useMomentDropZone(
       event.dataTransfer.dropEffect = "move";
       zone.style.outline = "2px dashed currentColor";
       zone.style.outlineOffset = "2px";
+      latest.current.onHover?.(drag);
+    };
+
+    // Passer d'un élément à l'autre de la zone fait aussi « quitter » le premier : seul compte
+    // le départ de la zone elle-même, sans quoi le trait clignoterait.
+    const leave = (event: DragEvent) => {
+      const next = event.relatedTarget;
+      if (next instanceof Node && zone.contains(next)) return;
+      clear();
     };
 
     const drop = (event: DragEvent) => {
@@ -151,13 +163,13 @@ export function useMomentDropZone(
     };
 
     zone.addEventListener("dragover", over);
-    zone.addEventListener("dragleave", clear);
+    zone.addEventListener("dragleave", leave);
     zone.addEventListener("drop", drop);
 
     return () => {
       clear();
       zone.removeEventListener("dragover", over);
-      zone.removeEventListener("dragleave", clear);
+      zone.removeEventListener("dragleave", leave);
       zone.removeEventListener("drop", drop);
     };
   }, [enabled]);
