@@ -30,7 +30,6 @@ import {
 import { formatFullDay, formatTime } from "@/shared/lib/dates";
 import type { FolderChoice } from "@/shared/hooks/use-folder-choices";
 import { useTaskActions } from "@/shared/hooks/use-task-lists";
-import { useTheme } from "@/shared/providers/theme-provider";
 import { useListOpen } from "./use-list-open";
 import { ListDuePanel, useDueSave } from "./ListDuePanel";
 import { timeOf, toMessage } from "./TaskListDialog";
@@ -108,7 +107,6 @@ export function ListCard({
   const [open, setOpen] = useListOpen(
     list.occurrenceAt ? `${list.id}@${list.occurrenceAt}` : list.id,
   );
-  const { palette } = useTheme();
 
   // Suit l'ordre global, y compris pour une carte apparue après lui (filtre,
   // nouvelle liste) : elle se range avec les autres.
@@ -280,8 +278,9 @@ export function ListCard({
       desktop={desktop}
       highlighted={highlighted}
       flat={flat}
-      // Couleur choisie ; sans elle, un rendez-vous (une liste datée) porte la couleur d'assistant.
-      accentColor={list.color ?? (list.dueAt ? palette.accent : null)}
+      // Un liseré seulement quand une couleur a été choisie : par défaut, les grands traits bleus
+      // alourdissaient la Todo (Yann, 11 décembre).
+      accentColor={list.color}
     >
       <Collapsible open={open} onOpenChange={setOpen}>
         <TaskListCardHeader
