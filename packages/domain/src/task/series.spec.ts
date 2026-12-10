@@ -25,6 +25,21 @@ describe("atOccurrence", () => {
     tasks: [{ id: "t1", done: true }],
   };
 
+  it("rend le « fait » de la date cliquée, pas celui de la série : une liste sans tâche se coche par date", () => {
+    const empty = { ...saved, tasks: [], doneAt: null as string | null };
+    const shown = {
+      rrule: "FREQ=WEEKLY",
+      dueAt: "2026-12-08T09:00:00.000Z",
+      dueAllDay: false,
+      occurrenceAt: "2026-12-08T09:00:00.000Z",
+      doneAt: "2026-12-08T10:00:00.000Z" as string | null,
+      tasks: [],
+    };
+
+    expect(atOccurrence(empty, shown).doneAt).toBe("2026-12-08T10:00:00.000Z");
+    expect(atOccurrence(empty, { ...shown, doneAt: null }).doneAt).toBeNull();
+  });
+
   it("rend à la liste enregistrée la date et l'heure de l'entrée cliquée", () => {
     const shown = {
       rrule: "FREQ=WEEKLY",
