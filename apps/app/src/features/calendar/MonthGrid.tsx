@@ -20,7 +20,7 @@ import { CalendarDays, ListChecks, Users } from "lucide-react-native";
 import type { CalendarEntry, TaskListWithTasks } from "@jc/domain";
 import { calendarDayOf, eventsOfDay, isListDone, listsOfDay, openTaskCount } from "@jc/domain";
 import { Icon } from "@/shared/ui/icon";
-import { listTint } from "@/shared/lib/list-color";
+import { listPill } from "@/shared/lib/list-color";
 import { useTheme } from "@/shared/providers/theme-provider";
 import { Text } from "@/shared/ui/text";
 import { addDays, formatTime, isSameDay, monthShort, weekdayLabels } from "@/shared/lib/dates";
@@ -71,9 +71,6 @@ export type MonthGridProps = {
   compact: boolean;
 };
 
-/** Épaisseur du liseré de couleur à gauche d'un rendez-vous ou d'une liste. */
-const MARKER_WIDTH = 3;
-
 /** Semaines visibles à la fois : la hauteur d'une ligne s'en déduit. */
 const VISIBLE_WEEKS = 5;
 /** Marge, en semaines, à partir de laquelle la fenêtre s'allonge. */
@@ -96,21 +93,21 @@ const LINES_BEFORE_MORE = 3;
  */
 export const MonthGrid = forwardRef<MonthGridHandle, MonthGridProps>(function MonthGrid(
   {
-  weeks,
-  anchor,
-  firstDay,
-  onVisibleMonthChange,
-  onNearStart,
-  onNearEnd,
-  events,
-  lists,
-  selectedDay,
-  onSelectDay,
-  onOpenEvent,
-  onOpenList,
-  onMoveList,
-  onSwapLists,
-  compact,
+    weeks,
+    anchor,
+    firstDay,
+    onVisibleMonthChange,
+    onNearStart,
+    onNearEnd,
+    events,
+    lists,
+    selectedDay,
+    onSelectDay,
+    onOpenEvent,
+    onOpenList,
+    onMoveList,
+    onSwapLists,
+    compact,
   },
   ref,
 ) {
@@ -408,10 +405,9 @@ function EntryLine({
         accessibilityRole="button"
         accessibilityLabel={eventLabel(event)}
         className={`${eventTone(event)} flex-row items-center gap-0.5 rounded px-1 py-0.5`}
-        style={{ borderLeftWidth: MARKER_WIDTH, borderLeftColor: palette.accent }}
       >
         <EventMark event={event} />
-        <Text numberOfLines={1} className="text-accent-soft-foreground flex-1 text-xs leading-4">
+        <Text numberOfLines={1} className={`${eventTextTone(event)} flex-1 text-xs leading-4`}>
           {event.allDay ? event.title : `${formatTime(event.startsAt)} ${event.title}`}
         </Text>
       </Pressable>
@@ -420,20 +416,17 @@ function EntryLine({
 
   const { list } = entry;
   const { scheme } = useTheme();
-  // Le liseré dit la couleur de la liste, ou la couleur d'assistant quand elle n'en a pas.
-  const marker = { borderLeftWidth: MARKER_WIDTH, borderLeftColor: list.color ?? palette.accent };
   // Couleur choisie par l'utilisateur ; sans elle, la couleur d'assistant.
-  const tint = listTint(list.color, scheme);
+  const pill = listPill(list.color, scheme, palette);
   const done = isListDone(list);
   const timed = list.dueAllDay === false && list.dueAt !== null;
   const content = (
     <>
-      <Icon as={ListChecks} size={10} className="text-accent-soft-foreground" />
+      <Icon as={ListChecks} size={10} color={pill.foreground} />
       <Text
         numberOfLines={1}
-        className={`text-accent-soft-foreground flex-1 text-xs leading-4 ${
-          done ? "line-through opacity-60" : ""
-        }`}
+        style={{ color: pill.foreground }}
+        className={`flex-1 text-xs leading-4 ${done ? "line-through opacity-60" : ""}`}
       >
         {timed && list.dueAt ? `${formatTime(list.dueAt)} ${list.title}` : list.title}
       </Text>
@@ -454,8 +447,7 @@ function EntryLine({
           return draggedId !== list.id && fromDay === dayKey;
         }}
         onSwap={(dragKey) => onSwap(dragKey.split("@")[0] ?? "", list.id, dayKey)}
-        tint={tint}
-        marker={marker}
+        background={pill.background}
       >
         {content}
       </DraggableListLine>
@@ -464,8 +456,8 @@ function EntryLine({
 
   return (
     <View
-      className={`${tint ? "" : "bg-accent-soft"} flex-row items-center gap-0.5 rounded px-1 py-0.5`}
-      style={{ pointerEvents: "none", ...marker, ...(tint ? { backgroundColor: tint } : {}) }}
+      className="flex-row items-center gap-0.5 rounded px-1 py-0.5"
+      style={{ pointerEvents: "none", backgroundColor: pill.background }}
     >
       {content}
     </View>
@@ -506,8 +498,7 @@ function DraggableListLine({
   onOpen,
   canSwapWith,
   onSwap,
-  tint,
-  marker,
+  background,
   children,
 }: {
   list: TaskListWithTasks;
@@ -515,10 +506,8 @@ function DraggableListLine({
   onOpen: () => void;
   canSwapWith: (draggedId: string) => boolean;
   onSwap: (draggedId: string) => void;
-  /** Aplat choisi par l'utilisateur ; sans lui, la couleur d'assistant. */
-  tint: string | undefined;
-  /** Liseré à gauche : la couleur de la liste. */
-  marker: { borderLeftWidth: number; borderLeftColor: string };
+  /** Aplat de la pastille : la couleur choisie pour la liste, ou celle de l'assistant. */
+  background: string;
   children: ReactNode;
 }) {
   const { cardRef } = usePointerListDrag(dragKey, Platform.OS === "web");
@@ -529,8 +518,8 @@ function DraggableListLine({
       onPress={onOpen}
       accessibilityRole="button"
       accessibilityLabel={`Voir la liste ${list.title}`}
-      className={`${tint ? "" : "bg-accent-soft"} flex-row items-center gap-0.5 rounded px-1 py-0.5`}
-      style={{ ...marker, ...(tint ? { backgroundColor: tint } : {}) }}
+      className="flex-row items-center gap-0.5 rounded px-1 py-0.5"
+      style={{ backgroundColor: background }}
     >
       {children}
     </Pressable>
@@ -539,7 +528,12 @@ function DraggableListLine({
 
 /** Fond d'un rendez-vous : l'accent, ou l'ambre d'un événement d'espace. */
 export function eventTone(event: CalendarEntry): string {
-  return event.space ? "bg-shared-soft" : "bg-accent-soft";
+  return event.space ? "bg-shared-soft" : "bg-primary";
+}
+
+/** Texte lisible sur le fond d'un rendez-vous (`eventTone`). */
+export function eventTextTone(event: CalendarEntry): string {
+  return event.space ? "text-accent-soft-foreground" : "text-primary-foreground";
 }
 
 /**
@@ -548,11 +542,7 @@ export function eventTone(event: CalendarEntry): string {
  */
 export function EventMark({ event }: { event: CalendarEntry }) {
   return (
-    <Icon
-      as={event.space ? Users : CalendarDays}
-      size={10}
-      className="text-accent-soft-foreground"
-    />
+    <Icon as={event.space ? Users : CalendarDays} size={10} className={eventTextTone(event)} />
   );
 }
 
