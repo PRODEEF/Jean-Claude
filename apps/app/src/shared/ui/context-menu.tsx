@@ -69,7 +69,7 @@ export function ContextMenu({ x, y, items, onClose }: ContextMenuProps) {
           contextuel — et il intercepte le second clic droit, qui rouvrirait
           sinon le menu du navigateur par-dessus. */}
       <Pressable
-        style={StyleSheet.absoluteFill}
+        style={[StyleSheet.absoluteFill, CLICKABLE]}
         onPress={onClose}
         accessibilityRole="button"
         accessibilityLabel="Fermer le menu"
@@ -78,6 +78,7 @@ export function ContextMenu({ x, y, items, onClose }: ContextMenuProps) {
       <View
         style={[
           styles.menu,
+          CLICKABLE,
           { left, top, backgroundColor: palette.surfaceElevated, borderColor: palette.border },
         ]}
       >
@@ -124,6 +125,11 @@ function MenuItem({ item, height }: { item: ContextMenuItem; height: number }) {
     </Pressable>
   );
 }
+
+// Une fenêtre (Radix) coupe les clics hors d'elle (`pointer-events: none` sur le corps de la page),
+// et cette liste, rendue à part, en héritait : « Tous les jours » restait inclicable dans
+// « Nouveau » (Yann, 10 décembre). On la rend de nouveau cliquable.
+const CLICKABLE = { pointerEvents: "auto" } as const;
 
 const styles = StyleSheet.create({
   menu: {

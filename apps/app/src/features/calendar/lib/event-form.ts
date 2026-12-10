@@ -1,4 +1,9 @@
-import type { CalendarEvent, CreateCalendarEvent, RecurrencePreset } from "@jc/domain";
+import type {
+  CalendarEvent,
+  CreateCalendarEvent,
+  RecurrencePreset,
+  WeekdayCode,
+} from "@jc/domain";
 import {
   formatDateInput,
   formatTimeInput,
@@ -31,6 +36,8 @@ export type EventFormValues = {
   color: string | null;
   /** Répétition choisie ; `custom` n'est pas proposé à la création. */
   recurrence: Exclude<RecurrencePreset, "custom">;
+  /** Jours d'une répétition hebdomadaire ; `null` : le jour de la date choisie. */
+  weekdays: WeekdayCode[] | null;
 };
 
 /** Délais de rappel proposés — ceux du Calendrier iOS et de Google Calendar (§4.2). */
@@ -54,6 +61,7 @@ export function emptyForm(day: Date): EventFormValues {
     location: "",
     color: null,
     recurrence: "none",
+    weekdays: null,
   };
 }
 
@@ -84,6 +92,7 @@ export function formFromEvent(event: CalendarEvent): EventFormValues {
     location: "",
     color: null,
     recurrence: "none",
+    weekdays: null,
   };
 }
 
