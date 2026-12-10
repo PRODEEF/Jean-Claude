@@ -33,6 +33,8 @@ export function atOccurrence<
     occurrenceAt?: string | undefined;
     dueAt: string | null;
     dueAllDay: boolean | null;
+    /** « Fait » de cette date : c'est lui que lit une liste sans tâche (`isListDone`). */
+    doneAt?: string | null | undefined;
     tasks: { id: string; done: boolean }[];
   },
 ): T & { occurrenceAt?: string } {
@@ -41,6 +43,8 @@ export function atOccurrence<
     ...withTasksOf(saved, shown),
     dueAt: shown.dueAt,
     dueAllDay: shown.dueAllDay,
+    // Sans tâche, la case de la liste est le « fait » de cette date, pas celui de la série.
+    ...(shown.doneAt !== undefined ? { doneAt: shown.doneAt } : {}),
     occurrenceAt: shown.occurrenceAt,
   };
 }
