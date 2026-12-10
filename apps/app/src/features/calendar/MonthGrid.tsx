@@ -71,6 +71,9 @@ export type MonthGridProps = {
   compact: boolean;
 };
 
+/** Épaisseur du liseré de couleur à gauche d'un rendez-vous ou d'une liste. */
+const MARKER_WIDTH = 3;
+
 /** Semaines visibles à la fois : la hauteur d'une ligne s'en déduit. */
 const VISIBLE_WEEKS = 5;
 /** Marge, en semaines, à partir de laquelle la fenêtre s'allonge. */
@@ -396,6 +399,7 @@ function EntryLine({
   dayKey: string;
   onSwap: (draggedId: string, targetId: string, day: string) => void;
 }) {
+  const { palette } = useTheme();
   if (entry.kind === "event") {
     const { event } = entry;
     return (
@@ -404,6 +408,7 @@ function EntryLine({
         accessibilityRole="button"
         accessibilityLabel={eventLabel(event)}
         className={`${eventTone(event)} flex-row items-center gap-0.5 rounded px-1 py-0.5`}
+        style={{ borderLeftWidth: MARKER_WIDTH, borderLeftColor: palette.accent }}
       >
         <EventMark event={event} />
         <Text numberOfLines={1} className="text-accent-soft-foreground flex-1 text-xs leading-4">
@@ -415,6 +420,8 @@ function EntryLine({
 
   const { list } = entry;
   const { scheme } = useTheme();
+  // Le liseré dit la couleur de la liste, ou la couleur d'assistant quand elle n'en a pas.
+  const marker = { borderLeftWidth: MARKER_WIDTH, borderLeftColor: list.color ?? palette.accent };
   // Couleur choisie par l'utilisateur ; sans elle, la couleur d'assistant.
   const tint = listTint(list.color, scheme);
   const done = isListDone(list);
@@ -448,6 +455,7 @@ function EntryLine({
         }}
         onSwap={(dragKey) => onSwap(dragKey.split("@")[0] ?? "", list.id, dayKey)}
         tint={tint}
+        marker={marker}
       >
         {content}
       </DraggableListLine>
@@ -457,7 +465,7 @@ function EntryLine({
   return (
     <View
       className={`${tint ? "" : "bg-accent-soft"} flex-row items-center gap-0.5 rounded px-1 py-0.5`}
-      style={{ pointerEvents: "none", ...(tint ? { backgroundColor: tint } : {}) }}
+      style={{ pointerEvents: "none", ...marker, ...(tint ? { backgroundColor: tint } : {}) }}
     >
       {content}
     </View>
@@ -499,6 +507,7 @@ function DraggableListLine({
   canSwapWith,
   onSwap,
   tint,
+  marker,
   children,
 }: {
   list: TaskListWithTasks;
@@ -508,6 +517,8 @@ function DraggableListLine({
   onSwap: (draggedId: string) => void;
   /** Aplat choisi par l'utilisateur ; sans lui, la couleur d'assistant. */
   tint: string | undefined;
+  /** Liseré à gauche : la couleur de la liste. */
+  marker: { borderLeftWidth: number; borderLeftColor: string };
   children: ReactNode;
 }) {
   const { cardRef } = usePointerListDrag(dragKey, Platform.OS === "web");
@@ -519,7 +530,7 @@ function DraggableListLine({
       accessibilityRole="button"
       accessibilityLabel={`Voir la liste ${list.title}`}
       className={`${tint ? "" : "bg-accent-soft"} flex-row items-center gap-0.5 rounded px-1 py-0.5`}
-      style={tint ? { backgroundColor: tint } : undefined}
+      style={{ ...marker, ...(tint ? { backgroundColor: tint } : {}) }}
     >
       {children}
     </Pressable>

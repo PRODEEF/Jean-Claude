@@ -317,6 +317,9 @@ export function TimeGrid({
                     ...(box.list.color
                       ? { backgroundColor: listTint(box.list.color, scheme) }
                       : {}),
+                    // Liseré à gauche : la couleur de la liste, ou celle de l'assistant.
+                    borderLeftWidth: 3,
+                    borderLeftColor: box.list.color ?? palette.accent,
                     top: yOf(box.startMinute),
                     // 2 px de moins que la place réservée : un filet entre deux
                     // pastilles empilées, comme l'écart de la vue Mois.
