@@ -110,7 +110,8 @@ export function reorderTaskRows<T extends TaskRowDrag>(
 type RowDragHandlers = {
   rowIndex: number;
   resolveDrop: (sourceKey: string, targetIndex: number, place: TaskDropPlace) => number | null;
-  onHover: (insertBefore: number | null) => void;
+  /** `sourceKey` : la ligne tenue, pour que le trait d'insertion en prenne le niveau. */
+  onHover: (insertBefore: number | null, sourceKey?: string) => void;
   onDrop: (sourceKey: string, insertBefore: number) => void;
 };
 
@@ -160,7 +161,7 @@ export function useTaskRowDrag(
 
       event.preventDefault();
       event.dataTransfer.dropEffect = "move";
-      latest.current.onHover(insertBefore);
+      latest.current.onHover(insertBefore, activeDrag.key);
     };
 
     const drop = (event: DragEvent) => {
