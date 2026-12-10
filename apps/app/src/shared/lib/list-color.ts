@@ -1,16 +1,18 @@
-import { buildPalette, type ColorScheme } from "@jc/design";
+import { buildPalette, type ColorScheme, type Palette } from "@jc/design";
 
 /**
- * L'aplat d'une liste ou d'un rendez-vous coloré par l'utilisateur, pour le thème
- * courant ; `undefined` quand il n'a pas choisi (« Par défaut ») : l'appelant garde
- * alors l'apparence habituelle de la liste.
+ * Le fond et le texte de la pastille d'une liste ou d'un rendez-vous dans le calendrier.
  *
- * Calculé comme l'aplat de l'accent d'assistant (bulle, bandeau du jour), donc
- * le texte du thème reste lisible dessus, quelle que soit la couleur.
+ * La couleur choisie par l'utilisateur, ou — sans choix, « Par défaut » — la couleur d'assistant
+ * des Réglages, en aplat plein (Yann, 10 décembre : « je veux mon bleu », pas un bleu nuit). Le
+ * texte est celui qui reste lisible sur cette couleur, calculé comme pour le bandeau et les
+ * boutons de l'accent.
  */
-export function listTint(
+export function listPill(
   color: string | null | undefined,
   scheme: ColorScheme,
-): string | undefined {
-  return color ? buildPalette(scheme, color).accentSoft : undefined;
+  palette: Palette,
+): { background: string; foreground: string } {
+  const chosen = color ? buildPalette(scheme, color) : palette;
+  return { background: chosen.accent, foreground: chosen.accentText };
 }

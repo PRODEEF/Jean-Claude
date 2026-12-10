@@ -18,10 +18,10 @@ import {
 } from "@jc/domain";
 import { ListChecks } from "lucide-react-native";
 import { Icon } from "@/shared/ui/icon";
-import { listTint } from "@/shared/lib/list-color";
+import { listPill } from "@/shared/lib/list-color";
 import { useTheme } from "@/shared/providers/theme-provider";
 import { Text } from "@/shared/ui/text";
-import { EventMark, eventLabel, eventTone } from "./MonthGrid";
+import { EventMark, eventLabel, eventTextTone, eventTone } from "./MonthGrid";
 import { useListDragHandle, useMomentDropZone } from "./lib/list-drag";
 import { useDayPartBounds } from "@/shared/hooks/use-profile";
 import { useNow } from "@/shared/hooks/use-now";
@@ -193,7 +193,7 @@ export function TimeGrid({
                   <EventMark event={event} />
                   <Text
                     numberOfLines={1}
-                    className="text-accent-soft-foreground flex-1 text-xs leading-4"
+                    className={`${eventTextTone(event)} flex-1 text-xs leading-4`}
                   >
                     {event.title}
                   </Text>
@@ -280,7 +280,10 @@ export function TimeGrid({
               {isSameDay(column.day, today) ? (
                 <View
                   pointerEvents="none"
-                  style={[StyleSheet.absoluteFill, { backgroundColor: palette.accent, opacity: 0.07 }]}
+                  style={[
+                    StyleSheet.absoluteFill,
+                    { backgroundColor: palette.accent, opacity: 0.07 },
+                  ]}
                 />
               ) : null}
 
@@ -309,17 +312,10 @@ export function TimeGrid({
                   listId={`${box.list.id}@${calendarDayOf(column.day)}`}
                   onPress={() => onOpenList(box.list)}
                   accessibilityLabel={`Ouvrir la liste ${box.list.title}`}
-                  className={`${
-                    box.list.color ? "" : "bg-accent-soft"
-                  } absolute flex-row items-center gap-0.5 overflow-hidden rounded px-1 py-0.5`}
+                  className="absolute flex-row items-center gap-0.5 overflow-hidden rounded px-1 py-0.5"
                   style={{
                     // Couleur choisie par l'utilisateur ; sans elle, la couleur d'assistant.
-                    ...(box.list.color
-                      ? { backgroundColor: listTint(box.list.color, scheme) }
-                      : {}),
-                    // Liseré à gauche : la couleur de la liste, ou celle de l'assistant.
-                    borderLeftWidth: 3,
-                    borderLeftColor: box.list.color ?? palette.accent,
+                    backgroundColor: listPill(box.list.color, scheme, palette).background,
                     top: yOf(box.startMinute),
                     // 2 px de moins que la place réservée : un filet entre deux
                     // pastilles empilées, comme l'écart de la vue Mois.
@@ -331,10 +327,15 @@ export function TimeGrid({
                     width: `${100 / box.laneCount}%`,
                   }}
                 >
-                  <Icon as={ListChecks} size={10} className="text-accent-soft-foreground" />
+                  <Icon
+                    as={ListChecks}
+                    size={10}
+                    color={listPill(box.list.color, scheme, palette).foreground}
+                  />
                   <Text
                     numberOfLines={1}
-                    className={`text-accent-soft-foreground flex-1 text-xs leading-4 ${
+                    style={{ color: listPill(box.list.color, scheme, palette).foreground }}
+                    className={`flex-1 text-xs leading-4 ${
                       isListDone(box.list) ? "line-through opacity-60" : ""
                     }`}
                   >
@@ -366,12 +367,15 @@ export function TimeGrid({
                     <EventMark event={box.event} />
                     <Text
                       numberOfLines={1}
-                      className="text-accent-soft-foreground flex-1 text-xs leading-4"
+                      className={`${eventTextTone(box.event)} flex-1 text-xs leading-4`}
                     >
                       {box.event.title}
                     </Text>
                   </View>
-                  <Text numberOfLines={1} className="text-muted-foreground text-xs leading-3">
+                  <Text
+                    numberOfLines={1}
+                    className={`${eventTextTone(box.event)} text-xs leading-3 opacity-80`}
+                  >
                     {formatTime(box.event.startsAt)}
                   </Text>
                 </Pressable>
@@ -502,7 +506,9 @@ function pressedHour(
     }
   }
   const y = pressOffsetY(gesture);
-  return y === null ? null : clampHour(firstHour + Math.floor(y / HOUR_HEIGHT), firstHour, hourCount);
+  return y === null
+    ? null
+    : clampHour(firstHour + Math.floor(y / HOUR_HEIGHT), firstHour, hourCount);
 }
 
 /**
