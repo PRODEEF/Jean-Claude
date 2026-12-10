@@ -29,6 +29,7 @@ import { TaskDialog } from "@/features/todo/TaskDialog";
 import { TaskListDeleteDialog } from "@/features/todo/TaskListDeleteDialog";
 import { TaskListDialog, type TaskListTarget } from "@/features/todo/TaskListDialog";
 import { ListCard } from "@/features/todo/ListCard";
+import { eventTextTone, eventTone } from "./MonthGrid";
 import { Button } from "@/shared/ui/button";
 import { Icon } from "@/shared/ui/icon";
 import { Text } from "@/shared/ui/text";
@@ -464,14 +465,12 @@ function EventLine({ event, onPress }: { event: CalendarEntry; onPress: () => vo
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={`Rendez-vous ${event.title}${time ? `, à ${time}` : ""}`}
-      // Dans la Todo, le fond reste doux : en aplat plein, les rendez-vous alourdissaient la
-      // page (Yann, 11 décembre). Le bleu plein est celui du calendrier (Mois, Semaine).
-      className={`${event.space ? "bg-shared-soft" : "bg-accent-soft"} h-7 flex-row items-center gap-2 rounded-md px-2`}
+      className={`${eventTone(event)} h-7 flex-row items-center gap-2 rounded-md px-2`}
     >
       {time ? (
-        <Text className="text-accent-soft-foreground text-sm font-semibold">{time}</Text>
+        <Text className={`${eventTextTone(event)} text-sm font-semibold`}>{time}</Text>
       ) : null}
-      <Text className="text-accent-soft-foreground min-w-0 flex-1 text-sm" numberOfLines={1}>
+      <Text className={`${eventTextTone(event)} min-w-0 flex-1 text-sm`} numberOfLines={1}>
         {event.title}
       </Text>
     </Pressable>
