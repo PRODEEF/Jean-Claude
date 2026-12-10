@@ -250,6 +250,10 @@ function canHover(): boolean {
  */
 export function FolderToggleIcon({ open }: { open: boolean }) {
   const chevron = open ? ChevronDown : ChevronRight;
+  // Le dossier prend la couleur choisie pour l'assistant (Yann, 10 décembre) ; le chevron,
+  // lui, reste discret. La couleur passe en propriété et non en classe : une classe serait
+  // recopiée sur chaque tracé de l'icône.
+  const { palette } = useTheme();
 
   if (!canHover()) {
     return (
@@ -264,7 +268,7 @@ export function FolderToggleIcon({ open }: { open: boolean }) {
   return (
     <View className="size-4 items-center justify-center">
       <View className="group-hover:opacity-0">
-        <Icon as={FolderIcon} size={16} className="text-muted-foreground" />
+        <Icon as={FolderIcon} size={16} color={palette.accent} />
       </View>
       <View className="absolute inset-0 items-center justify-center opacity-0 group-hover:opacity-100">
         <Icon as={chevron} size={14} className="text-muted-foreground" />
