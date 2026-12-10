@@ -4,6 +4,7 @@ import { Check, ChevronDown } from "lucide-react-native";
 import { fontSize, fontWeight, MIN_TOUCH_TARGET, radius, spacing } from "@jc/design";
 import { FONT_FAMILY } from "@/shared/lib/fonts";
 import { useTheme } from "@/shared/providers/theme-provider";
+import { toPageSpace, viewportInPageSpace } from "@/shared/lib/page-zoom";
 
 export type SelectOption<T extends string> = {
   value: T;
@@ -39,6 +40,11 @@ const ROW_HEIGHT = 56;
  */
 const MENU_MIN_WIDTH = 200;
 
+// Une fenêtre (Radix) coupe les clics hors d'elle (`pointer-events: none` sur le corps de la page),
+// et cette liste, rendue à part, en héritait : « Tous les jours » restait inclicable dans
+// « Nouveau » (Yann, 10 décembre). On la rend de nouveau cliquable.
+const CLICKABLE = { pointerEvents: "auto" } as const;
+
 type Anchor = { x: number; y: number; width: number; height: number };
 
 /**
@@ -59,16 +65,21 @@ export function Select<T extends string>({
   accessibilityLabel,
 }: SelectProps<T>) {
   const { palette } = useTheme();
-  const window = useWindowDimensions();
+  const window = viewportInPageSpace(useWindowDimensions());
   const triggerRef = useRef<View>(null);
   const [anchor, setAnchor] = useState<Anchor | null>(null);
 
   const selected = options.find((option) => option.value === value) ?? null;
 
+  // Mesure et fenêtre ramenées à l'espace de la page : la taille de texte du compte (« Petit »,
+  // « Grand »…) agrandit la page par `zoom`, et la liste s'ouvrait à côté de son déclencheur,
+  // ses options hors de portée du clic (Yann, 10 décembre : « Tous les jours » inclicable).
   const openMenu = () => {
-    triggerRef.current?.measureInWindow((x, y, width, height) =>
-      setAnchor({ x, y, width, height }),
-    );
+    triggerRef.current?.measureInWindow((x, y, width, height) => {
+      const corner = toPageSpace({ x, y });
+      const size = toPageSpace({ x: width, y: height });
+      setAnchor({ x: corner.x, y: corner.y, width: size.x, height: size.y });
+    });
   };
 
   const closeMenu = () => setAnchor(null);
@@ -117,7 +128,7 @@ export function Select<T extends string>({
           {/* Le fond couvre l'écran : un appui n'importe où referme, comme le
               menu contextuel de la barre latérale. */}
           <Pressable
-            style={StyleSheet.absoluteFill}
+            style={[StyleSheet.absoluteFill, CLICKABLE]}
             onPress={closeMenu}
             accessibilityRole="button"
             accessibilityLabel="Fermer"
@@ -126,6 +137,7 @@ export function Select<T extends string>({
           <View
             style={[
               styles.menu,
+              CLICKABLE,
               {
                 left,
                 top,

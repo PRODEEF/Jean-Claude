@@ -22,22 +22,41 @@ export const RECURRENCE_CHOICES: { preset: Exclude<RecurrencePreset, "custom">; 
 /** Jours au format RRULE, indexés comme `Date#getDay` (dimanche = 0). */
 const WEEKDAYS = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"] as const;
 
+/** Un jour de la semaine au format RRULE. */
+export type WeekdayCode = (typeof WEEKDAYS)[number];
+
+/** Les sept jours dans l'ordre où on les montre, lundi en tête. */
+export const WEEKDAY_CODES: readonly WeekdayCode[] = ["MO", "TU", "WE", "TH", "FR", "SA", "SU"];
+
+/** Le jour de la semaine d'une date, au format RRULE. */
+export function weekdayCodeOf(date: Date): WeekdayCode {
+  return WEEKDAYS[date.getDay()] ?? "MO";
+}
+
+function isWeekdayCode(value: string): value is WeekdayCode {
+  return WEEKDAY_CODES.some((code) => code === value);
+}
+
 /**
  * Règle d'un choix. `null` pour « une seule fois » : une liste ponctuelle n'a pas de
  * règle. Le jour de la semaine, du mois ou de l'année vient du début de la liste,
- * que la série reprend comme point de départ.
+ * que la série reprend comme point de départ — sauf `weekdays` : « toutes les semaines »
+ * peut viser plusieurs jours (« le mardi et le jeudi »), dans l'ordre de la semaine.
  */
 export function rruleForPreset(
   preset: Exclude<RecurrencePreset, "custom">,
   start: Date,
+  weekdays?: readonly WeekdayCode[],
 ): string | null {
   switch (preset) {
     case "none":
       return null;
     case "daily":
       return "FREQ=DAILY";
-    case "weekly":
-      return `FREQ=WEEKLY;BYDAY=${WEEKDAYS[start.getDay()]}`;
+    case "weekly": {
+      const chosen = WEEKDAY_CODES.filter((code) => weekdays?.includes(code));
+      return `FREQ=WEEKLY;BYDAY=${chosen.length > 0 ? chosen.join(",") : weekdayCodeOf(start)}`;
+    }
     case "monthly":
       return "FREQ=MONTHLY";
     case "yearly":
@@ -48,9 +67,9 @@ export function rruleForPreset(
 /**
  * Le choix que représente une règle, ou `custom` quand elle dit autre chose.
  *
- * Une règle hebdomadaire qui vise un autre jour que celui du début, ou plusieurs
- * jours, reste `custom` : la ramener à « toutes les semaines » changerait les
- * jours de la série sans le dire.
+ * Une règle hebdomadaire qui ne porte que des jours (un ou plusieurs, le début ou non)
+ * est « toutes les semaines » : le formulaire en montre les jours (`weekdaysOfRrule`) et
+ * les réécrit tels quels. Tout ce qui s'y ajoute (intervalle, fin, mois) reste `custom`.
  */
 export function presetOfRrule(rrule: string | null, start: Date): RecurrencePreset {
   if (rrule === null || rrule.trim().length === 0) return "none";
@@ -73,9 +92,32 @@ export function presetOfRrule(rrule: string | null, start: Date): RecurrencePres
   if (freq === "YEARLY" && onlyFreq) return "yearly";
   if (freq === "WEEKLY") {
     if (onlyFreq) return "weekly";
-    if (parts.size === 2 && parts.get("BYDAY") === WEEKDAYS[start.getDay()]) return "weekly";
+    if (parts.size === 2 && weekdaysOfRrule(rrule).length > 0) return "weekly";
   }
   return "custom";
+}
+
+/**
+ * Les jours d'une règle hebdomadaire qui ne porte que `FREQ` et `BYDAY`, dans l'ordre de la
+ * semaine ; vide pour toute autre règle (ou une règle sans `BYDAY`).
+ */
+export function weekdaysOfRrule(rrule: string | null): WeekdayCode[] {
+  if (rrule === null) return [];
+  const parts = new Map<string, string>();
+  for (const part of rrule
+    .trim()
+    .replace(/^RRULE:/i, "")
+    .split(";")) {
+    const [key, value] = part.split("=");
+    if (key === undefined || value === undefined) return [];
+    parts.set(key.toUpperCase(), value.toUpperCase());
+  }
+  const byday = parts.get("BYDAY");
+  if (parts.size !== 2 || parts.get("FREQ") !== "WEEKLY" || byday === undefined) return [];
+
+  const codes = byday.split(",");
+  if (!codes.every(isWeekdayCode)) return [];
+  return WEEKDAY_CODES.filter((code) => codes.includes(code));
 }
 
 const WEEKDAY_NAMES: Record<string, string> = {

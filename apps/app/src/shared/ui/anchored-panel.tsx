@@ -46,7 +46,7 @@ export function AnchoredPanel({
   return (
     <Modal transparent visible animationType="none" onRequestClose={onClose}>
       <Pressable
-        style={StyleSheet.absoluteFill}
+        style={[StyleSheet.absoluteFill, CLICKABLE]}
         onPress={onClose}
         accessibilityRole="button"
         accessibilityLabel="Fermer"
@@ -54,6 +54,7 @@ export function AnchoredPanel({
       <View
         style={[
           styles.panel,
+          CLICKABLE,
           cssVariables,
           {
             left,
@@ -69,6 +70,11 @@ export function AnchoredPanel({
     </Modal>
   );
 }
+
+// Une fenêtre (Radix) coupe les clics hors d'elle (`pointer-events: none` sur le corps de la page),
+// et cette liste, rendue à part, en héritait : « Tous les jours » restait inclicable dans
+// « Nouveau » (Yann, 10 décembre). On la rend de nouveau cliquable.
+const CLICKABLE = { pointerEvents: "auto" } as const;
 
 const styles = StyleSheet.create({
   panel: {

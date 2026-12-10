@@ -1,4 +1,4 @@
-import { describeRrule, presetOfRrule, rruleForPreset } from "./recurrence";
+import { describeRrule, presetOfRrule, rruleForPreset, weekdaysOfRrule } from "./recurrence";
 
 // Un jeudi : le 19 novembre 2026.
 const THURSDAY = new Date(2026, 10, 19, 18, 0, 0);
@@ -17,6 +17,34 @@ describe("rruleForPreset", () => {
   it("fixe la répétition hebdomadaire sur le jour du début", () => {
     expect(rruleForPreset("weekly", THURSDAY)).toBe("FREQ=WEEKLY;BYDAY=TH");
     expect(rruleForPreset("weekly", new Date(2026, 10, 22))).toBe("FREQ=WEEKLY;BYDAY=SU");
+  });
+});
+
+describe("rruleForPreset — plusieurs jours", () => {
+  it("écrit les jours choisis dans l'ordre de la semaine, quel que soit l'ordre donné", () => {
+    expect(rruleForPreset("weekly", THURSDAY, ["TH", "TU"])).toBe("FREQ=WEEKLY;BYDAY=TU,TH");
+  });
+
+  it("retombe sur le jour du début quand aucun jour n'est choisi", () => {
+    expect(rruleForPreset("weekly", THURSDAY, [])).toBe("FREQ=WEEKLY;BYDAY=TH");
+  });
+
+  it("ignore les jours pour une autre fréquence", () => {
+    expect(rruleForPreset("daily", THURSDAY, ["TU"])).toBe("FREQ=DAILY");
+  });
+});
+
+describe("weekdaysOfRrule", () => {
+  it("relit les jours d'une règle hebdomadaire, dans l'ordre de la semaine", () => {
+    expect(weekdaysOfRrule("FREQ=WEEKLY;BYDAY=TH,TU")).toEqual(["TU", "TH"]);
+    expect(weekdaysOfRrule("RRULE:FREQ=WEEKLY;BYDAY=MO")).toEqual(["MO"]);
+  });
+
+  it("ne dit rien d'une règle qui porte autre chose, ou qui n'est pas hebdomadaire", () => {
+    expect(weekdaysOfRrule("FREQ=WEEKLY;BYDAY=TU;COUNT=4")).toEqual([]);
+    expect(weekdaysOfRrule("FREQ=DAILY")).toEqual([]);
+    expect(weekdaysOfRrule("FREQ=WEEKLY")).toEqual([]);
+    expect(weekdaysOfRrule(null)).toEqual([]);
   });
 });
 
@@ -48,9 +76,14 @@ describe("presetOfRrule", () => {
     expect(presetOfRrule("FREQ=DAILY;UNTIL=20261231T000000Z", THURSDAY)).toBe("custom");
   });
 
-  it("garde « personnalisée » une règle hebdomadaire qui vise un autre jour que le début", () => {
-    expect(presetOfRrule("FREQ=WEEKLY;BYDAY=MO", THURSDAY)).toBe("custom");
-    expect(presetOfRrule("FREQ=WEEKLY;BYDAY=MO,TH", THURSDAY)).toBe("custom");
+  it("reconnaît « toutes les semaines » pour une règle qui ne porte que des jours, le début ou non", () => {
+    expect(presetOfRrule("FREQ=WEEKLY;BYDAY=MO", THURSDAY)).toBe("weekly");
+    expect(presetOfRrule("FREQ=WEEKLY;BYDAY=TU,TH", THURSDAY)).toBe("weekly");
+  });
+
+  it("garde « personnalisée » une règle hebdomadaire qui porte autre chose que des jours", () => {
+    expect(presetOfRrule("FREQ=WEEKLY;BYDAY=TU,TH;INTERVAL=2", THURSDAY)).toBe("custom");
+    expect(presetOfRrule("FREQ=WEEKLY;BYDAY=XX", THURSDAY)).toBe("custom");
   });
 
   it("garde « personnalisée » une règle illisible plutôt que de la remplacer", () => {
