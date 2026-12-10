@@ -108,6 +108,8 @@ export const TaskListEditor = memo(function TaskListEditor({
   const [failed, setFailed] = useState(false);
   /** Trait d'insertion du glisser-déposer : index de la ligne devant laquelle on lâche. */
   const [insertBefore, setInsertBefore] = useState<number | null>(null);
+  /** Niveau de la ligne tenue : le trait d'insertion en prend le retrait. */
+  const [insertDepth, setInsertDepth] = useState<0 | 1>(0);
 
   const inputs = useRef(new Map<string, TextInput>());
   const rowsRef = useRef(rows);
@@ -506,11 +508,12 @@ export const TaskListEditor = memo(function TaskListEditor({
     });
   };
 
-  const showInsert = (index: number | null) => {
+  const showInsert = (index: number | null, sourceKey?: string) => {
     if (index === null) {
       setInsertBefore((current) => (current === null ? current : null));
       return;
     }
+    setInsertDepth(rowsRef.current.find((row) => row.key === sourceKey)?.depth ?? 0);
     const draftAt = rowsRef.current.findIndex((row) => row.key === "draft");
     const shown = draftAt >= 0 && index > draftAt ? draftAt : index;
     setInsertBefore((current) => (current === shown ? current : shown));
@@ -707,6 +710,7 @@ export const TaskListEditor = memo(function TaskListEditor({
           task={row.id ? list.tasks.find((candidate) => candidate.id === row.id) : undefined}
           canIndentRow={canIndent(rows, index)}
           insertBefore={insertBefore}
+          insertDepth={insertDepth}
           placeholderColor={palette.textMuted}
           textColor={row.done ? palette.textMuted : palette.text}
           onToggle={() => toggle(index)}
@@ -840,6 +844,7 @@ function EditorRow({
   task,
   canIndentRow,
   insertBefore,
+  insertDepth,
   placeholderColor,
   textColor,
   onToggle,
@@ -872,6 +877,7 @@ function EditorRow({
   task: Task | undefined;
   canIndentRow: boolean;
   insertBefore: number | null;
+  insertDepth: 0 | 1;
   placeholderColor: string;
   textColor: string;
   onToggle: () => void;
@@ -888,7 +894,7 @@ function EditorRow({
   /** Texte de plusieurs lignes collé dans cette ligne, une tâche par ligne. */
   onPasteLines: (lines: string[]) => void;
   resolveDrop: (sourceKey: string, targetIndex: number, place: "before" | "after") => number | null;
-  onHover: (insertBefore: number | null) => void;
+  onHover: (insertBefore: number | null, sourceKey?: string) => void;
   onDrop: (sourceKey: string, insertBefore: number) => void;
 }) {
   // Le champ web n'expose pas `onPaste` : l'écoute se pose sur le nœud lui-même.
@@ -966,7 +972,22 @@ function EditorRow({
       accessibilityState={{ selected }}
       className={`relative flex-row items-center gap-2 rounded-md ${matched || selected ? "bg-accent-soft" : ""}`}
     >
-      {marked ? <View className="bg-primary absolute inset-x-0 top-0 h-0.5" /> : null}
+      {/* Le trait d'insertion : épais, avec un point au bout, et retiré comme la ligne tenue —
+          on voit où elle tombe et à quel niveau (Yann, 10 décembre : « on ne sait trop où »). */}
+      {marked ? (
+        <View
+          pointerEvents="none"
+          className="bg-primary absolute right-0 flex-row items-center"
+          style={{
+            top: -2,
+            height: 4,
+            left: taskRowStyle(insertDepth).paddingLeft - 4,
+            borderRadius: 2,
+          }}
+        >
+          <View className="bg-primary -ml-1 size-2.5 rounded-full" style={{ marginTop: 0 }} />
+        </View>
+      ) : null}
       <TaskRowCheckbox
         done={row.done}
         pending={!row.id}
