@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { Platform, Pressable, TextInput, View } from "react-native";
 import { Plus } from "lucide-react-native";
 import type { CalendarEntry, MomentKey, Task, TaskList, TaskListWithTasks } from "@jc/domain";
@@ -100,6 +100,45 @@ export function DueListsBoard({ days, lists, events, onOpenEvent, proposal }: Du
   const { updateList, updateTask, createList, setOccurrence } = useTaskActions();
   const { askSeries } = useSeriesChoice();
   const [moveFailure, setMoveFailure] = useState<string | null>(null);
+  /**
+   * Où la liste tenue tomberait dans un moment : le trait d'insertion. La place vient de l'heure que
+   * le dépôt lui donnerait (`dueForMoment`), pas du point exact lâché — les listes d'un moment
+   * restent rangées par heure.
+   */
+  const [preview, setPreview] = useState<{ day: number; moment: MomentKey; index: number } | null>(
+    null,
+  );
+  const showPreview = (
+    drag: DayDrag | null,
+    day: Date,
+    moment: MomentKey,
+    inMoment: TaskListWithTasks[],
+  ) => {
+    const saved =
+      drag?.kind === "list" ? savedLists?.find((item) => item.id === drag.listId) : null;
+    if (!drag || !saved) {
+      setPreview((current) => (current === null ? current : null));
+      return;
+    }
+    const due = new Date(dueForMoment(day, moment, saved, bounds).dueAt).getTime();
+    const index = inMoment.filter(
+      (item) => item.dueAt !== null && new Date(item.dueAt).getTime() < due,
+    ).length;
+    const next = { day: startOfDay(day).getTime(), moment, index };
+    setPreview((current) =>
+      current &&
+      current.day === next.day &&
+      current.moment === next.moment &&
+      current.index === index
+        ? current
+        : next,
+    );
+  };
+  const previewHere = (day: Date, moment: MomentKey, index: number) =>
+    preview !== null &&
+    preview.day === startOfDay(day).getTime() &&
+    preview.moment === moment &&
+    preview.index === index;
 
   /**
    * Crée une liste sur un jour, au moment visé : la fenêtre s'ouvre déjà datée,
@@ -297,6 +336,7 @@ export function DueListsBoard({ days, lists, events, onOpenEvent, proposal }: Du
                 desktop={desktop}
                 accepts={(drag) => canMoveTo(drag, day, group.moment.key)}
                 onDrop={(drag) => move(drag, day, group.moment.key)}
+                onHover={(drag) => showPreview(drag, day, group.moment.key, group.lists)}
               >
                 {/* Bandeau gris sur toute la largeur : le moment structure la
                     journée. Même corps que le reste, mais en minuscules : le
@@ -319,24 +359,27 @@ export function DueListsBoard({ days, lists, events, onOpenEvent, proposal }: Du
                   .map((event) => (
                     <EventLine key={event.id} event={event} onPress={() => onOpenEvent(event)} />
                   ))}
-                {group.lists.map((list) => {
+                {group.lists.map((list, position) => {
                   const saved = savedLists?.find((candidate) => candidate.id === list.id);
                   const dueOn = dueOnForDay(saved ?? list, day);
                   return (
-                    <DueList
-                      key={`${list.id}-${dueOn ?? "due"}`}
-                      list={list}
-                      saved={saved}
-                      movable={saved !== undefined && saved.dueAt === list.dueAt}
-                      {...(dueOn ? { dueOn } : {})}
-                      desktop={desktop}
-                      folders={folders}
-                      onOpenTask={setOpenedTask}
-                      onEditList={(target) => setListTarget({ mode: "edit", list: target })}
-                      onDeleteList={setDeletingList}
-                    />
+                    <Fragment key={`${list.id}-${dueOn ?? "due"}`}>
+                      {previewHere(day, group.moment.key, position) ? <InsertionLine /> : null}
+                      <DueList
+                        list={list}
+                        saved={saved}
+                        movable={saved !== undefined && saved.dueAt === list.dueAt}
+                        {...(dueOn ? { dueOn } : {})}
+                        desktop={desktop}
+                        folders={folders}
+                        onOpenTask={setOpenedTask}
+                        onEditList={(target) => setListTarget({ mode: "edit", list: target })}
+                        onDeleteList={setDeletingList}
+                      />
+                    </Fragment>
                   );
                 })}
+                {previewHere(day, group.moment.key, group.lists.length) ? <InsertionLine /> : null}
                 {(() => {
                   // La proposition s'écrit dans le jour et le moment où elle tombera ;
                   // la carte de validation suit la première de ses listes.
@@ -467,19 +510,38 @@ function QuickAddRow({ empty, onAdd }: { empty: boolean; onAdd: (title: string) 
   );
 }
 
+/**
+ * Le trait d'insertion d'une liste qu'on glisse : épais, avec un point au bout, dans la couleur
+ * d'assistant. Sans hauteur propre : le faire apparaître ne décale rien, et le dépôt ne bouge pas.
+ */
+function InsertionLine() {
+  return (
+    <View pointerEvents="none" style={{ height: 0, zIndex: 2 }}>
+      <View
+        className="bg-primary absolute inset-x-0 flex-row items-center"
+        style={{ top: -2, height: 4, borderRadius: 2 }}
+      >
+        <View className="bg-primary -ml-1 size-2.5 rounded-full" />
+      </View>
+    </View>
+  );
+}
+
 /** Un moment d'un jour, cible de dépôt d'une liste. */
 function MomentSection({
   desktop,
   accepts,
   onDrop,
+  onHover,
   children,
 }: {
   desktop: boolean;
   accepts: (drag: DayDrag) => boolean;
   onDrop: (drag: DayDrag) => void;
+  onHover: (drag: DayDrag | null) => void;
   children: React.ReactNode;
 }) {
-  const zoneRef = useMomentDropZone(true, accepts, onDrop);
+  const zoneRef = useMomentDropZone(true, accepts, onDrop, onHover);
   return (
     <View ref={zoneRef} className={desktop ? "gap-1" : "gap-2"}>
       {children}
