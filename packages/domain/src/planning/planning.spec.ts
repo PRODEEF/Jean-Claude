@@ -15,6 +15,7 @@ import {
   listsWithoutVisibleEvent,
   dayOfTask,
   dueForMoment,
+  dueForPlace,
   dueForSlot,
   momentOf,
   momentsOfDay,
@@ -133,6 +134,48 @@ describe("momentOf", () => {
 
   it("retombe sur la journée quand le moment n'a pas été enregistré", () => {
     expect(momentOf({ dueAt: localIso(2026, 9, 12, 9), dueAllDay: null })).toBe("anytime");
+  });
+});
+
+describe("dueForPlace", () => {
+  const day = new Date(2026, 8, 12);
+  const at = (h: number, m = 0) => localIso(2026, 9, 12, h, m);
+  const current = { dueAt: at(9), dueAllDay: false };
+
+  it("prend l'heure du moment sans voisine", () => {
+    expect(dueForPlace(day, "afternoon", current, { before: null, after: null })).toEqual(
+      dueForMoment(day, "afternoon", current),
+    );
+  });
+
+  it("se glisse au milieu de deux listes", () => {
+    expect(dueForPlace(day, "afternoon", current, { before: at(13), after: at(17) }).dueAt).toBe(
+      at(15),
+    );
+  });
+
+  it("passe devant la première liste, sans sortir du moment", () => {
+    expect(dueForPlace(day, "afternoon", current, { before: null, after: at(14) }).dueAt).toBe(
+      at(13, 45),
+    );
+    expect(dueForPlace(day, "afternoon", current, { before: null, after: at(12, 5) }).dueAt).toBe(
+      at(12),
+    );
+  });
+
+  it("passe derrière la dernière liste, sans sortir du moment", () => {
+    expect(dueForPlace(day, "afternoon", current, { before: at(14), after: null }).dueAt).toBe(
+      at(14, 15),
+    );
+    expect(dueForPlace(day, "afternoon", current, { before: at(18, 55), after: null }).dueAt).toBe(
+      at(18, 59),
+    );
+  });
+
+  it("prend l'heure de la voisine du dessus quand plus aucune minute ne les sépare", () => {
+    expect(dueForPlace(day, "afternoon", current, { before: at(14), after: at(14, 1) }).dueAt).toBe(
+      at(14),
+    );
   });
 });
 

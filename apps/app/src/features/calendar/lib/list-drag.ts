@@ -34,6 +34,18 @@ export function useListDragHandle(
   const cardRef = useRef<View | null>(null);
   const gripRef = useRef<View | null>(null);
 
+  // Repère des cibles de dépôt, posé même sur une carte qu'on ne peut pas déplacer : elles
+  // y lisent d'où elle se tient pour ranger ce qu'on lâche.
+  useEffect(() => {
+    if (Platform.OS !== "web") return;
+    const card = cardRef.current as unknown as HTMLElement | null;
+    if (!card) return;
+    card.dataset["dueList"] = listId;
+    return () => {
+      delete card.dataset["dueList"];
+    };
+  }, [listId]);
+
   useEffect(() => {
     if (Platform.OS !== "web" || !enabled) return;
 
@@ -103,6 +115,24 @@ function currentDrag(event: DragEvent): DayDrag | null {
 }
 
 /**
+ * Où tombe ce qu'on tient dans un moment : les cartes de liste (`data-due-list`) au-dessus du curseur.
+ * Le curseur seul ne dit rien à l'appelant, qui ne connaît pas la position des cartes à l'écran.
+ */
+export type DropPlace = { above: string[] };
+
+function placeOf(zone: HTMLElement, drag: DayDrag, clientY: number): DropPlace {
+  const above: string[] = [];
+  for (const card of Array.from(zone.querySelectorAll<HTMLElement>("[data-due-list]"))) {
+    const id = card.dataset["dueList"];
+    // La liste qu'on tient ne compte pas : elle quitte sa place d'origine.
+    if (!id || id === drag.listId) continue;
+    const rect = card.getBoundingClientRect();
+    if (rect.top + rect.height / 2 < clientY) above.push(id);
+  }
+  return { above };
+}
+
+/**
  * Cible de dépôt : un moment d'un jour.
  *
  * `accepts` dit si ce qu'on glisse peut y atterrir (jour révolu, même place) ;
@@ -110,10 +140,10 @@ function currentDrag(event: DragEvent): DayDrag | null {
  */
 export function useMomentDropZone(
   enabled: boolean,
-  accepts: (drag: DayDrag) => boolean,
-  onDrop: (drag: DayDrag, offsetY: number) => void,
+  accepts: (drag: DayDrag, place: DropPlace) => boolean,
+  onDrop: (drag: DayDrag, offsetY: number, place: DropPlace) => void,
   /** Ce qu'on tient passe au-dessus de la cible (`null` : plus rien) : de quoi tracer le trait d'insertion. */
-  onHover?: (drag: DayDrag | null) => void,
+  onHover?: (drag: DayDrag | null, place: DropPlace) => void,
 ): RefObject<View | null> {
   const zoneRef = useRef<View | null>(null);
   const latest = useRef({ accepts, onDrop, onHover });
@@ -128,13 +158,14 @@ export function useMomentDropZone(
     const clear = () => {
       zone.style.outline = "";
       zone.style.outlineOffset = "";
-      latest.current.onHover?.(null);
+      latest.current.onHover?.(null, { above: [] });
     };
 
     const over = (event: DragEvent) => {
       const drag = currentDrag(event);
       if (!drag || !event.dataTransfer) return;
-      if (!latest.current.accepts(drag)) {
+      const place = placeOf(zone, drag, event.clientY);
+      if (!latest.current.accepts(drag, place)) {
         clear();
         return;
       }
@@ -142,7 +173,7 @@ export function useMomentDropZone(
       event.dataTransfer.dropEffect = "move";
       zone.style.outline = "2px dashed currentColor";
       zone.style.outlineOffset = "2px";
-      latest.current.onHover?.(drag);
+      latest.current.onHover?.(drag, place);
     };
 
     // Passer d'un élément à l'autre de la zone fait aussi « quitter » le premier : seul compte
@@ -156,10 +187,12 @@ export function useMomentDropZone(
     const drop = (event: DragEvent) => {
       const drag = currentDrag(event);
       clear();
-      if (!drag || !latest.current.accepts(drag)) return;
+      if (!drag) return;
+      const place = placeOf(zone, drag, event.clientY);
+      if (!latest.current.accepts(drag, place)) return;
       event.preventDefault();
       // Ordonnée du lâcher dans la cible : la grille horaire en tire l'heure.
-      latest.current.onDrop(drag, event.clientY - zone.getBoundingClientRect().top);
+      latest.current.onDrop(drag, event.clientY - zone.getBoundingClientRect().top, place);
     };
 
     zone.addEventListener("dragover", over);
