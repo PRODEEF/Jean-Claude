@@ -236,8 +236,10 @@ export const MessageRow = memo(function MessageRow({
 
   return (
     <>
-      {/* La rangée garde toute la largeur du fil, mais seul le texte réagit au survol : sinon les
-          actions s'affichaient dès qu'on passait à côté ou sous le message (Yann, 7 décembre). */}
+      {/* La rangée garde toute la largeur du fil, mais seuls le texte et l'emplacement des commandes
+          réagissent au survol : sinon les actions s'affichaient dès qu'on passait à côté du message
+          (Yann, 7 décembre). L'emplacement, lui, les fait naître depuis le bas : on arrive souvent
+          d'en dessous, et devoir remonter jusqu'au texte les faisait manquer (Yann, 12 décembre). */}
       <View style={own ? styles.rowEnd : styles.rowStart}>
         {author ? (
           <Text style={[styles.author, { color: palette.textMuted }]}>{author}</Text>
@@ -321,7 +323,7 @@ export const MessageRow = memo(function MessageRow({
         {/* Emplacement toujours présent : rendu conditionnellement, il ferait
             sauter le fil d'une trentaine de points à chaque survol. */}
         <Pressable
-          onHoverIn={keep}
+          onHoverIn={reveal}
           onHoverOut={scheduleHide}
           style={[styles.actions, own ? styles.actionsEnd : styles.actionsStart]}
         >
