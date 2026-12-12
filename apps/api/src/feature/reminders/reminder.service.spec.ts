@@ -257,7 +257,7 @@ describe("ReminderService", () => {
       expect(repo.claim).not.toHaveBeenCalled();
       expect(repo.postInChannel).toHaveBeenCalledWith(
         "user-1",
-        "Rappel : Danse, à 19h (dans 30 minutes).\n\n[Voir la liste](/todo?list=list-1)",
+        "Rappel : Danse, à 19h (dans 30 minutes).\n\n[Voir la liste](/calendar?view=todo&day=2026-11-12)",
       );
     });
 
@@ -400,7 +400,7 @@ describe("rédaction des rappels", () => {
 
     expect(repo.postInChannel).toHaveBeenCalledWith(
       "user-1",
-      "Ta danse, c'est à 19h !\n\n[Voir la liste](/todo?list=list-1)",
+      "Ta danse, c'est à 19h !\n\n[Voir la liste](/calendar?view=todo&day=2026-11-12)",
     );
   });
 });
