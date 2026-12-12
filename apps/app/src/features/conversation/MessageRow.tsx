@@ -41,6 +41,13 @@ const COPIED_FEEDBACK_MS = 1500;
 const HOVER_GRACE_MS = 700;
 
 /**
+ * Rangée dont les commandes sont montrées : quand une autre prend le survol, elle se retire aussitôt.
+ * Sans cela, passer d'un message à l'autre laissait les deux rangées visibles le temps du délai
+ * ci-dessus (Yann, 12 décembre : « il y a encore un décalage »).
+ */
+let revealedRow: (() => void) | null = null;
+
+/**
  * Revient à l'état neutre après l'échec d'une notation optimiste.
  *
  * Ne revient en arrière que si le pouce affiché est encore celui de la
@@ -171,11 +178,19 @@ export const MessageRow = memo(function MessageRow({
   const rateMessage = useRateMessage();
   const feedbackContext = useFeedbackContext();
 
+  const hideNow = useCallback(() => {
+    if (hideTimer.current) clearTimeout(hideTimer.current);
+    hideTimer.current = null;
+    setRevealed(false);
+  }, []);
+
   const reveal = useCallback(() => {
     if (hideTimer.current) clearTimeout(hideTimer.current);
     hideTimer.current = null;
+    if (revealedRow && revealedRow !== hideNow) revealedRow();
+    revealedRow = hideNow;
     setRevealed(true);
-  }, []);
+  }, [hideNow]);
 
   const scheduleHide = useCallback(() => {
     if (hideTimer.current) clearTimeout(hideTimer.current);
@@ -188,7 +203,13 @@ export const MessageRow = memo(function MessageRow({
     hideTimer.current = null;
   }, []);
 
-  useEffect(() => () => (hideTimer.current ? clearTimeout(hideTimer.current) : undefined), []);
+  useEffect(
+    () => () => {
+      if (hideTimer.current) clearTimeout(hideTimer.current);
+      if (revealedRow === hideNow) revealedRow = null;
+    },
+    [hideNow],
+  );
 
   if (editing) {
     return (
