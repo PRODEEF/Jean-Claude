@@ -7,6 +7,7 @@ import {
   calendarDayOf,
   dayOfTask,
   dueForMoment,
+  dueForPlace,
   dueOnForDay,
   firstFreeSlot,
   momentOf,
@@ -34,7 +35,12 @@ import { Button } from "@/shared/ui/button";
 import { Icon } from "@/shared/ui/icon";
 import { Text } from "@/shared/ui/text";
 import { EventFormDialog, type EventDialogTarget } from "./EventFormDialog";
-import { useListDragHandle, useMomentDropZone, type DayDrag } from "./lib/list-drag";
+import {
+  useListDragHandle,
+  useMomentDropZone,
+  type DayDrag,
+  type DropPlace,
+} from "./lib/list-drag";
 import { ProposedLists, type TodoProposal } from "./ProposedLists";
 
 /** Heure proposée à un événement créé sur « Journée » puis rendu précis : 9 h. */
@@ -108,11 +114,34 @@ export function DueListsBoard({ days, lists, events, onOpenEvent, proposal }: Du
   const [preview, setPreview] = useState<{ day: number; moment: MomentKey; index: number } | null>(
     null,
   );
+  /**
+   * L'échéance qu'aurait la liste tenue lâchée là : entre la voisine du dessus et celle du dessous,
+   * d'après le curseur — et non plus une heure fixe du moment, qui la rangeait toujours au même endroit.
+   */
+  const placedDue = (
+    day: Date,
+    moment: MomentKey,
+    saved: TaskListWithTasks,
+    inMoment: TaskListWithTasks[],
+    place: DropPlace,
+  ) => {
+    const others = inMoment.filter((item) => item.id !== saved.id && item.dueAt !== null);
+    const before = [...others].reverse().find((item) => place.above.includes(item.id));
+    const after = others.find((item) => !place.above.includes(item.id));
+    return dueForPlace(
+      day,
+      moment,
+      saved,
+      { before: before?.dueAt ?? null, after: after?.dueAt ?? null },
+      bounds,
+    );
+  };
   const showPreview = (
     drag: DayDrag | null,
     day: Date,
     moment: MomentKey,
     inMoment: TaskListWithTasks[],
+    place: DropPlace,
   ) => {
     const saved =
       drag?.kind === "list" ? savedLists?.find((item) => item.id === drag.listId) : null;
@@ -120,7 +149,7 @@ export function DueListsBoard({ days, lists, events, onOpenEvent, proposal }: Du
       setPreview((current) => (current === null ? current : null));
       return;
     }
-    const due = new Date(dueForMoment(day, moment, saved, bounds).dueAt).getTime();
+    const due = new Date(placedDue(day, moment, saved, inMoment, place).dueAt).getTime();
     const index = inMoment.filter(
       (item) => item.dueAt !== null && new Date(item.dueAt).getTime() < due,
     ).length;
@@ -217,13 +246,19 @@ export function DueListsBoard({ days, lists, events, onOpenEvent, proposal }: Du
    * certaines de ses tâches n'a pas d'échéance à elle. Une tâche, elle, n'a
    * pas de créneau — le moment lâché ne compte pas, seul le jour.
    */
-  const move = (drag: DayDrag, day: Date, moment: MomentKey) => {
+  const move = (
+    drag: DayDrag,
+    day: Date,
+    moment: MomentKey,
+    inMoment: TaskListWithTasks[],
+    place: DropPlace,
+  ) => {
     const saved = savedLists?.find((candidate) => candidate.id === drag.listId);
     if (!saved) return;
     setMoveFailure(null);
 
     if (drag.kind === "list") {
-      const patch = dueForMoment(day, moment, saved, bounds);
+      const patch = placedDue(day, moment, saved, inMoment, place);
       const wholeSeries = () => updateList.mutate({ id: drag.listId, patch }, { onError: fail });
       // Une date d'une série : « tous les lundis à 10 h, je veux déplacer celui de lundi
       // prochain mais pas les autres » (Yann, 4 décembre).
@@ -253,7 +288,13 @@ export function DueListsBoard({ days, lists, events, onOpenEvent, proposal }: Du
   };
 
   /** Pas vers la place qu'on occupe déjà. Un jour passé est permis (Yann, 29 novembre). */
-  const canMoveTo = (drag: DayDrag, day: Date, moment: MomentKey) => {
+  const canMoveTo = (
+    drag: DayDrag,
+    day: Date,
+    moment: MomentKey,
+    inMoment: TaskListWithTasks[],
+    place: DropPlace,
+  ) => {
     const saved = savedLists?.find((candidate) => candidate.id === drag.listId);
     if (!saved) return false;
 
@@ -262,7 +303,7 @@ export function DueListsBoard({ days, lists, events, onOpenEvent, proposal }: Du
       return task !== undefined && dayOfTask(saved, task) !== calendarDayOf(day);
     }
     if (saved.dueAt === null) return false;
-    const due = dueForMoment(day, moment, saved, bounds);
+    const due = placedDue(day, moment, saved, inMoment, place);
     return due.dueAt !== saved.dueAt || due.dueAllDay !== saved.dueAllDay;
   };
 
@@ -334,9 +375,15 @@ export function DueListsBoard({ days, lists, events, onOpenEvent, proposal }: Du
               <MomentSection
                 key={group.moment.key}
                 desktop={desktop}
-                accepts={(drag) => canMoveTo(drag, day, group.moment.key)}
-                onDrop={(drag) => move(drag, day, group.moment.key)}
-                onHover={(drag) => showPreview(drag, day, group.moment.key, group.lists)}
+                accepts={(drag, place) =>
+                  canMoveTo(drag, day, group.moment.key, group.lists, place)
+                }
+                onDrop={(drag, _offsetY, place) =>
+                  move(drag, day, group.moment.key, group.lists, place)
+                }
+                onHover={(drag, place) =>
+                  showPreview(drag, day, group.moment.key, group.lists, place)
+                }
               >
                 {/* Bandeau gris sur toute la largeur : le moment structure la
                     journée. Même corps que le reste, mais en minuscules : le
@@ -536,9 +583,9 @@ function MomentSection({
   children,
 }: {
   desktop: boolean;
-  accepts: (drag: DayDrag) => boolean;
-  onDrop: (drag: DayDrag) => void;
-  onHover: (drag: DayDrag | null) => void;
+  accepts: (drag: DayDrag, place: DropPlace) => boolean;
+  onDrop: (drag: DayDrag, offsetY: number, place: DropPlace) => void;
+  onHover: (drag: DayDrag | null, place: DropPlace) => void;
   children: React.ReactNode;
 }) {
   const zoneRef = useMomentDropZone(true, accepts, onDrop, onHover);

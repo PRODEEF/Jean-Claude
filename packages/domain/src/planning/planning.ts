@@ -149,6 +149,64 @@ export function dueForMoment(
   return { dueAt: date.toISOString(), dueAllDay: false };
 }
 
+/**
+ * Échéance d'une liste lâchée entre deux voisines d'un même moment.
+ *
+ * Les listes d'un moment sont rangées par heure : la place se choisit donc en
+ * prenant une heure entre celle de la voisine du dessus et celle du dessous
+ * (demande de Yann, 11 décembre). Sans voisine, c'est `dueForMoment`. Quand
+ * deux heures se touchent (14:00 et 14:01), il n'y a plus de minute entre
+ * elles : la liste prend celle du dessus et se range juste avant.
+ */
+export function dueForPlace(
+  day: Date,
+  moment: MomentKey,
+  current: Pick<TaskList, "dueAt" | "dueAllDay">,
+  neighbours: { before: string | null; after: string | null },
+  bounds: DayPartBounds = DEFAULT_DAY_PART_BOUNDS,
+): { dueAt: string; dueAllDay: boolean } {
+  if (moment === "anytime" || (neighbours.before === null && neighbours.after === null)) {
+    return dueForMoment(day, moment, current, bounds);
+  }
+
+  const from =
+    moment === "morning"
+      ? 0
+      : (moment === "afternoon" ? bounds.afternoonFrom : bounds.eveningFrom) * 60;
+  const to =
+    (moment === "morning"
+      ? bounds.afternoonFrom
+      : moment === "afternoon"
+        ? bounds.eveningFrom
+        : 24) * 60;
+  const minuteOf = (iso: string) => {
+    const date = new Date(iso);
+    return date.getHours() * 60 + date.getMinutes();
+  };
+
+  let minute: number;
+  if (neighbours.before !== null && neighbours.after !== null) {
+    const before = minuteOf(neighbours.before);
+    const after = minuteOf(neighbours.after);
+    const middle = (before + after) / 2;
+    const rounded = Math.round(middle / 5) * 5;
+    minute =
+      after - before < 2
+        ? before
+        : rounded > before && rounded < after
+          ? rounded
+          : Math.floor(middle);
+  } else if (neighbours.before !== null) {
+    minute = Math.min(minuteOf(neighbours.before) + SLOT_SNAP_MINUTES, to - 1);
+  } else {
+    minute = Math.max(minuteOf(neighbours.after ?? "") - SLOT_SNAP_MINUTES, from);
+  }
+
+  const date = startOfDay(day);
+  date.setHours(Math.floor(minute / 60), minute % 60, 0, 0);
+  return { dueAt: date.toISOString(), dueAllDay: false };
+}
+
 /** Pas du glisser dans la grille horaire : un créneau se pose au quart d'heure. */
 const SLOT_SNAP_MINUTES = 15;
 
