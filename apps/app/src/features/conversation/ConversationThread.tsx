@@ -331,7 +331,20 @@ export function ConversationThread({
     if (!stickToBottom.current) return;
     const animated = glide.current;
     if (animated) glidingUntil.current = Date.now() + GLIDE_MS;
-    const scroll = () => listRef.current?.scrollToEnd({ animated });
+    const scroll = () => {
+      const list = listRef.current;
+      if (!list) return;
+      // Web : `scrollToEnd` s'arrête 28 pt avant la fin (il ignore le `gap` et le `padding` de la
+      // liste) : la carte de proposition, dernière du fil, restait coupée sous la saisie (Yann,
+      // 12 décembre). On va donc jusqu'au bas réel du défilement.
+      const node = Platform.OS === "web" ? list.getScrollableNode() : null;
+      if (node instanceof HTMLElement) {
+        if (animated) node.scrollTo({ top: node.scrollHeight, behavior: "smooth" });
+        else node.scrollTop = node.scrollHeight;
+        return;
+      }
+      list.scrollToEnd({ animated });
+    };
     requestAnimationFrame(() => {
       scroll();
       // Web : le Markdown se met en page après la première frame. Sans une
