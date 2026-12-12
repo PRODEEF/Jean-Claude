@@ -116,9 +116,7 @@ export class ReminderService {
       }
       if (recipient.remindByEmail && recipient.email) {
         const mailTo = recipient.email;
-        await this.deliver(run, slot, "email", () =>
-          this.sendEmail({ to: mailTo, message, link }),
-        );
+        await this.deliver(run, slot, "email", () => this.sendEmail({ to: mailTo, message, link }));
       }
     }
 
@@ -139,7 +137,12 @@ export class ReminderService {
           },
           recipient,
         );
-        const link: ReminderLink = { label: "Voir la liste", path: `/todo?list=${list.id}` };
+        // Le calendrier en vue Todo, sur le jour de la liste : c'est là qu'on la lit avec ses voisines
+        // (Yann, 12 décembre), et non l'onglet « Mes listes » qui ne montre pas la date.
+        const link: ReminderLink = {
+          label: "Voir la liste",
+          path: `/calendar?view=todo&day=${calendarDateIn(new Date(occurrenceAt), recipient.timezone)}`,
+        };
         const slot = {
           label: `liste ${list.id}`,
           claim: (channel: ReminderChannel) =>

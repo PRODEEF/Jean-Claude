@@ -99,7 +99,12 @@ export function SuggestionPaneBody({
   );
   const card = renderCard(false);
 
-  const startsAt = proposedDueAt(suggestion);
+  // Une todoliste proposée sans date lisible s'ouvre elle aussi dans « Calendrier – Todo », à
+  // aujourd'hui, la carte au-dessus : « Voir la proposition » ramenait sur « Mes listes »
+  // (Yann, 12 décembre).
+  const startsAt =
+    proposedDueAt(suggestion) ??
+    (suggestion.kind === "create_task_list" ? new Date().toISOString() : null);
   if (startsAt !== null && placeInTodo) {
     return (
       <>{lists ? placeInTodo(renderCard(true), startsAt, lists) : placeInTodo(card, startsAt)}</>

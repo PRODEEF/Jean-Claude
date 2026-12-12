@@ -159,9 +159,14 @@ export function CalendarScreen() {
   const router = useRouter();
   const todoView = useRef<TodoViewHandle>(null);
   // Lien d'un rappel (« Voir le rendez-vous ») : le jour visé, puis le rendez-vous à ouvrir.
-  const { day: dayParam, event: eventParam } = useLocalSearchParams<{
+  const {
+    day: dayParam,
+    event: eventParam,
+    view: viewParam,
+  } = useLocalSearchParams<{
     day?: string;
     event?: string;
+    view?: string;
   }>();
 
   const monthWeeks = useMemo(
@@ -314,6 +319,9 @@ export function CalendarScreen() {
     setSelectedDay(startOfDay(when));
     setPickedDay(null);
     monthGrid.current?.scrollToDate(when, false);
+    // Le rappel d'une liste arrive en vue Todo : la vue se monte sur le jour qu'on vient de poser.
+    if (viewParam === "todo") setView("todo");
+    // Le lien se rejoue : les paramètres sont lus une fois, pas à chaque changement de vue.
   }, [dayParam]);
 
   useEffect(() => {
