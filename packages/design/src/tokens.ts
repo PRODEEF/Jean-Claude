@@ -256,6 +256,6 @@ export const LIST_COLORS = [
  * (contraste d'un élément graphique, testé).
  */
 export const STATUS_COLORS = {
-  light: { action: "#2563EB", new: "#E5560A", done: "#12903C" },
-  dark: { action: "#60A5FA", new: "#FB923C", done: "#4ADE80" },
+  light: { action: "#2563EB", progress: "#12903C" },
+  dark: { action: "#60A5FA", progress: "#4ADE80" },
 } as const;
