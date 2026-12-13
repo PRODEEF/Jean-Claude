@@ -17,6 +17,14 @@ describe("splitForSpeech", () => {
     ]);
   });
 
+  it("garde le premier morceau court pour que la voix démarre vite, les suivants sont plus longs", () => {
+    const sentence = (n: number) => `Phrase numéro ${n} un peu longue pour remplir la place. `;
+    const chunks = splitForSpeech(Array.from({ length: 30 }, (_, n) => sentence(n)).join(""));
+    expect(chunks[0]?.length).toBeLessThanOrEqual(150);
+    expect(chunks[1]?.length).toBeGreaterThan(300);
+    expect(chunks.every((chunk) => chunk.length <= 500)).toBe(true);
+  });
+
   it("coupe entre deux phrases quand le texte dépasse la taille d'un morceau", () => {
     const chunks = splitForSpeech("Première phrase ici. Deuxième phrase là. Troisième.", 25);
     expect(chunks).toEqual(["Première phrase ici.", "Deuxième phrase là.", "Troisième."]);

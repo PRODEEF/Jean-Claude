@@ -339,8 +339,11 @@ export function ConversationThread({
       // 12 décembre). On va donc jusqu'au bas réel du défilement.
       const node = Platform.OS === "web" ? list.getScrollableNode() : null;
       if (node instanceof HTMLElement) {
-        if (animated) node.scrollTo({ top: node.scrollHeight, behavior: "smooth" });
-        else node.scrollTop = node.scrollHeight;
+        // Pas `node.scrollTo(...)` : react-native-web pose sa propre version sur le nœud, qui lit
+        // `{ x, y }` et ignore `top` — le fil sautait tout en haut. On appelle celle du navigateur.
+        Reflect.apply(Element.prototype.scrollTo, node, [
+          { top: node.scrollHeight, behavior: animated ? "smooth" : "auto" },
+        ]);
         return;
       }
       list.scrollToEnd({ animated });
