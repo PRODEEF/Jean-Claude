@@ -115,6 +115,8 @@ export type MessageRowProps = {
   speaking: boolean;
   /** Démarre la lecture à voix haute de ce message, ou l'arrête si en cours. */
   onToggleSpeech: (messageId: string, content: string) => void;
+  /** Le pointeur est sur un bouton de voix : de quoi préparer le début du son avant le clic. */
+  onPrefetchSpeech?: ((content: string) => void) | undefined;
   /** Rejoue la réponse en mode assistant vocal : la fenêtre animée par-dessus le fil. */
   onVoiceAssistant?: ((messageId: string, content: string) => void) | undefined;
 };
@@ -152,6 +154,7 @@ export const MessageRow = memo(function MessageRow({
   busy,
   speaking,
   onToggleSpeech,
+  onPrefetchSpeech,
   onVoiceAssistant,
 }: MessageRowProps) {
   const { palette } = useTheme();
@@ -385,7 +388,10 @@ export const MessageRow = memo(function MessageRow({
                     label={speaking ? "Arrêter la lecture" : "Écouter"}
                     active={speaking}
                     disabled={false}
-                    onHoverIn={reveal}
+                    onHoverIn={() => {
+                      reveal();
+                      onPrefetchSpeech?.(message.content);
+                    }}
                     onHoverOut={keep}
                     onPress={() => onToggleSpeech(message.id, message.content)}
                   />
@@ -394,7 +400,10 @@ export const MessageRow = memo(function MessageRow({
                       icon={AudioLines}
                       label="Assistant vocal"
                       disabled={false}
-                      onHoverIn={reveal}
+                      onHoverIn={() => {
+                        reveal();
+                        onPrefetchSpeech?.(message.content);
+                      }}
                       onHoverOut={keep}
                       onPress={() => onVoiceAssistant(message.id, message.content)}
                     />

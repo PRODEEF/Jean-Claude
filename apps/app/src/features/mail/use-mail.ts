@@ -90,6 +90,20 @@ export function useMailFolders(accountId: string, enabled = true) {
   return { data, isPending: structure.isPending, isError: structure.isError };
 }
 
+/** Les non lus de la réception d'une boîte : une seule lecture partagée par sa pastille et par le total. */
+function inboxUnseenQuery(accountId: string) {
+  return {
+    queryKey: ["mail", "unseen", accountId],
+    queryFn: () => api.mail.unseen(accountId),
+    refetchInterval: UNSEEN_REFRESH_MS,
+  };
+}
+
+/** La pastille d'une boîte : le même nombre que celui qui entre dans « Tous les comptes ». */
+export function useInboxUnseen(accountId: string): number {
+  return useQuery(inboxUnseenQuery(accountId)).data?.unseen ?? 0;
+}
+
 /**
  * Non lus des boîtes de réception, toutes boîtes comprises : la pastille de
  * « Tous les comptes » et celle de l'entrée « Mails » de la barre latérale
@@ -99,13 +113,7 @@ export function useMailFolders(accountId: string, enabled = true) {
 export function useMailUnseen(): number {
   const queryClient = useQueryClient();
   const accounts = useMailAccounts().data ?? [];
-  const counts = useQueries({
-    queries: accounts.map((account) => ({
-      queryKey: ["mail", "unseen", account.id],
-      queryFn: () => api.mail.unseen(account.id),
-      refetchInterval: UNSEEN_REFRESH_MS,
-    })),
-  });
+  const counts = useQueries({ queries: accounts.map((account) => inboxUnseenQuery(account.id)) });
   const unseenOf = (index: number) => counts[index]?.data?.unseen;
 
   // La pastille se met à jour partout, la liste seulement tant que son écran est ouvert : au clic,

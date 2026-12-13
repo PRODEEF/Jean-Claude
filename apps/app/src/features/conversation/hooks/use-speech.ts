@@ -71,6 +71,46 @@ function stopSpeech(): void {
 /** La voix du serveur ne sert que sur le web : le mobile n'a pas encore de lecteur audio embarqué. */
 const SERVER_VOICE_AVAILABLE = Platform.OS === "web" && typeof Audio !== "undefined";
 
+/**
+ * Premier morceau d'un message, déjà demandé au serveur de voix : survoler le bouton de lecture
+ * prend de l'avance sur le clic, et la voix part sans attendre la fabrication du son (Yann,
+ * 13 décembre : « presque 3 secondes de décalage »). Gardé une minute, par texte de morceau.
+ */
+const prefetched = new Map<string, Promise<string>>();
+const PREFETCH_MAX = 4;
+const PREFETCH_TTL_MS = 60_000;
+
+function synthesizeChunk(chunk: string, signal?: AbortSignal): Promise<string> {
+  return api.speech.synthesize(chunk, signal).then(URL.createObjectURL);
+}
+
+/** Le son d'un morceau : celui déjà préparé s'il y en a un, sinon une demande au serveur. */
+function chunkAudio(chunk: string, signal: AbortSignal): Promise<string> {
+  const ready = prefetched.get(chunk);
+  if (!ready) return synthesizeChunk(chunk, signal);
+  prefetched.delete(chunk);
+  // La préparation a pu échouer à l'écart : on redemande, comme si elle n'avait pas eu lieu.
+  return ready.catch(() => synthesizeChunk(chunk, signal));
+}
+
+function prefetchChunk(chunk: string): void {
+  if (prefetched.has(chunk)) return;
+  if (prefetched.size >= PREFETCH_MAX) {
+    const oldest = prefetched.keys().next().value;
+    if (oldest !== undefined) prefetched.delete(oldest);
+  }
+  const audio = synthesizeChunk(chunk);
+  prefetched.set(chunk, audio);
+  audio.catch(() => prefetched.delete(chunk));
+  setTimeout(() => {
+    // Jamais lu : le son est libéré, il ne servirait plus.
+    if (prefetched.get(chunk) === audio) {
+      prefetched.delete(chunk);
+      audio.then(URL.revokeObjectURL).catch(() => undefined);
+    }
+  }, PREFETCH_TTL_MS);
+}
+
 /** Lecteur de la voix du serveur : on lui donne du texte au fil de l'eau, il le dit dans l'ordre. */
 type ServerPlayer = {
   /** Ajoute du texte à dire ; la synthèse part tout de suite, la lecture suit l'ordre d'arrivée. */
@@ -113,7 +153,7 @@ function createServerPlayer(callbacks: {
         if (total + chunk.length > SPEECH_TOTAL_MAX_CHARS) break;
         total += chunk.length;
         lengths.push(chunk.length);
-        const url = api.speech.synthesize(chunk, controller.signal).then(URL.createObjectURL);
+        const url = chunkAudio(chunk, controller.signal);
         // Un échec est lu par la boucle de lecture, à son tour : pas de rejet non traité avant.
         url.catch(() => undefined);
         queue.push(url);
@@ -413,5 +453,15 @@ export function useSpeech() {
     };
   }, [language, finish, speakSystem]);
 
-  return { speakingId, toggle, startLive };
+  /** Prépare le début de la lecture d'un message : appelé au survol de ses boutons de voix. */
+  const prefetch = useCallback(
+    (content: string) => {
+      if (!SERVER_VOICE_AVAILABLE || language !== "fr") return;
+      const [first] = splitForSpeech(speechText(content));
+      if (first) prefetchChunk(first);
+    },
+    [language],
+  );
+
+  return { speakingId, toggle, startLive, prefetch };
 }

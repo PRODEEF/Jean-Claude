@@ -80,7 +80,9 @@ export const conversationRoutes = new Hono<AuthEnv>()
 
   .get("/", listQuery, async (c) => {
     const query = c.req.valid("query");
-    return c.json(await service.list(c.get("user").accessToken, query, query.includeArchived));
+    return c.json(
+      await service.list(c.get("user").accessToken, query, query.includeArchived, query.kind),
+    );
   })
 
   /** Déclaré avant `/:id`, qui capterait sinon `assistant` comme identifiant. */

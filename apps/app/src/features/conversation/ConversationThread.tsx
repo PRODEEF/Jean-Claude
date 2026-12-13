@@ -248,7 +248,7 @@ export function ConversationThread({
     const fresh = pending.find((suggestion) => !known.has(suggestion.id));
     if (fresh) openPane({ kind: "suggestion", conversationId, suggestionId: fresh.id });
   }, [pending, suggestionsLoaded, paneAvailable, openPane, conversationId]);
-  const { speakingId, toggle: toggleSpeech, startLive } = useSpeech();
+  const { speakingId, toggle: toggleSpeech, startLive, prefetch: prefetchSpeech } = useSpeech();
   // Réponse rejouée en mode assistant vocal (bouton du message) : fenêtre animée par-dessus le fil.
   const [voiceReplay, setVoiceReplay] = useState<{ id: string; content: string } | null>(null);
   const openVoiceAssistant = useCallback(
@@ -435,6 +435,7 @@ export function ConversationThread({
             busy={send.isPending}
             speaking={speakingId === message.id}
             onToggleSpeech={toggleSpeech}
+            onPrefetchSpeech={prefetchSpeech}
             onVoiceAssistant={openVoiceAssistant}
           />
 
@@ -464,6 +465,7 @@ export function ConversationThread({
       switchAside.isPending,
       speakingId,
       toggleSpeech,
+      prefetchSpeech,
       openVoiceAssistant,
     ],
   );
