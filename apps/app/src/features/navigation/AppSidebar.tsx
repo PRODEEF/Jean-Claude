@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { PanResponder, ScrollView, View } from "react-native";
 import { useMutation, useQueries, useQueryClient } from "@tanstack/react-query";
 import { usePathname, useRouter } from "expo-router";
@@ -91,6 +91,13 @@ import {
   useSectionOpen,
 } from "./SidebarSection";
 import { UTILITY_LINKS } from "./utility-links";
+import {
+  panelOfPath,
+  PANELS_WITHOUT_MARGIN,
+  setSidebarPanel,
+  useSidebarPanel,
+  type SidebarPanel,
+} from "./sidebar-panel";
 import { useMailUnseen } from "@/features/mail/use-mail";
 import { SECTIONS, type SectionKind } from "@/features/meeting/sections";
 import {
@@ -178,6 +185,15 @@ export function AppSidebar({
   const pathname = usePathname();
   const queryClient = useQueryClient();
   const assistantName = useAssistantName();
+  const panel = useSidebarPanel();
+  // L'écran ouvert désigne son icône : la marge 2 la suit, que l'on arrive par la bande, un lien
+  // d'un rappel ou le bouton précédent.
+  const pathPanel = panelOfPath(pathname);
+  useEffect(() => {
+    if (pathPanel) setSidebarPanel(pathPanel);
+  }, [pathPanel]);
+  /** Ce que la marge 2 montre : seulement dans la barre posée à côté de la bande. */
+  const showPanel = (key: SidebarPanel) => !besideRail || panel === key;
   const isAdmin = useProfile().data?.isAdmin === true;
   const { palette } = useTheme();
   const { groups, all, channel, isLoading, error } = useSidebarData();
@@ -331,6 +347,10 @@ export function AppSidebar({
     groupQueries.flatMap((query) => (query.data ?? []).map(toneOfGroup)),
   );
 
+  // Mails, Calendrier, Mes listes et l'accueil collaboratif ont leur navigation au centre : la
+  // marge 2 laisse la place plutôt que de répéter la bande d'icônes.
+  if (besideRail && PANELS_WITHOUT_MARGIN.has(panel)) return null;
+
   return (
     <View
       className={`h-full border-r border-border ${rail ? "bg-rail" : "bg-sidebar"}`}
@@ -357,7 +377,10 @@ export function AppSidebar({
             label={`Ouvrir le fil permanent avec ${assistantName}`}
             active={pathname === "/assistant"}
             badge={pathname === "/assistant" ? 0 : (channel?.unreadCount ?? 0)}
-            onPress={() => go("/assistant")}
+            onPress={() => {
+              setSidebarPanel("assistant");
+              go("/assistant");
+            }}
           />
           <Button
             variant="ghost"
@@ -372,7 +395,10 @@ export function AppSidebar({
           <RailButton
             label="Espace collaboratif"
             active={pathname === "/collaboration"}
-            onPress={() => go("/collaboration")}
+            onPress={() => {
+              setSidebarPanel("collaboration");
+              go("/collaboration");
+            }}
             symbol={<CollaborationAddIcon size={20} className="text-primary" />}
           />
           {HEADER_SHORTCUTS.map((link) => (
@@ -382,7 +408,12 @@ export function AppSidebar({
               label={link.label}
               active={pathname === link.href}
               badge={link.href === "/mail" ? mailUnseen : 0}
-              onPress={() => go(link.href)}
+              onPress={() => {
+                setSidebarPanel(
+                  link.href === "/mail" ? "mail" : link.href === "/todo" ? "todo" : "calendar",
+                );
+                go(link.href);
+              }}
             />
           ))}
           {SECTION_LIST.map((section) => (
@@ -391,7 +422,10 @@ export function AppSidebar({
               icon={section.icon}
               label={section.label}
               active={pathname === section.href}
-              onPress={() => go(section.href)}
+              onPress={() => {
+                setSidebarPanel(section.kind);
+                go(section.href);
+              }}
             />
           ))}
 
@@ -403,7 +437,9 @@ export function AppSidebar({
             icon={FolderIcon}
             label="Mes dossiers"
             tone={foldersTone}
+            active={railExpanded && panel === "folders"}
             onPress={() => {
+              setSidebarPanel("folders");
               if (!foldersOpen) toggleFolders();
               onExpand?.();
             }}
@@ -412,7 +448,9 @@ export function AppSidebar({
             icon={Users}
             label="Mes collaborations"
             tone={collaborationsTone}
+            active={railExpanded && panel === "collaborations"}
             onPress={() => {
+              setSidebarPanel("collaborations");
               if (!collaborationsOpen) toggleCollaborations();
               onExpand?.();
             }}
@@ -421,7 +459,9 @@ export function AppSidebar({
             icon={MessagesSquare}
             label="Récent"
             tone={recentTone}
+            active={railExpanded && panel === "recents"}
             onPress={() => {
+              setSidebarPanel("recents");
               if (!conversationsOpen) toggleConversations();
               onExpand?.();
             }}
@@ -457,9 +497,18 @@ export function AppSidebar({
         </View>
       ) : (
         <>
-          <View className="gap-2 p-3">
-            {/* Replier et chercher à gauche, courrier à droite. */}
-            {besideRail ? null : (
+          {besideRail ? (
+            <PanelTitle
+              title={
+                panel === "assistant"
+                  ? `${assistantName} - Canal permanent`
+                  : (PANEL_TITLES[panel] ?? "")
+              }
+            />
+          ) : null}
+          {besideRail ? null : (
+            <View className="gap-2 p-3">
+              {/* Replier et chercher à gauche, courrier à droite. */}
               <View className="flex-row items-center justify-between">
                 <View className="flex-row items-center gap-1">
                   {onCollapse ? (
@@ -501,117 +550,132 @@ export function AppSidebar({
                   ) : null}
                 </View>
               </View>
-            )}
 
-            {/* Même pas que la bande d'icônes (rangées de 40 pt, 4 pt d'écart, 12 pt en haut) : chaque
+              {/* Même pas que la bande d'icônes (rangées de 40 pt, 4 pt d'écart, 12 pt en haut) : chaque
                 rangée de ce bloc est sur la même ligne que son icône à gauche (Yann, 7 décembre). */}
-            <View className="gap-1">
-              {besideRail ? (
-                <>
-                  {onCollapse ? (
-                    <NavRow
-                      icon={PanelLeft}
-                      label="Masquer la navigation"
-                      active={false}
-                      onPress={onCollapse}
-                    />
-                  ) : null}
-                  <NavRow
-                    icon={Search}
-                    label="Rechercher"
-                    accessibilityLabel="Rechercher une conversation"
-                    active={false}
-                    onPress={() => openSearch()}
-                  />
-                </>
-              ) : null}
-              {/* Ordre voulu par Yann (7 décembre) : canal permanent, nouvelle conversation,
+              <View className="gap-1">
+                {/* Ordre voulu par Yann (7 décembre) : canal permanent, nouvelle conversation,
                 nouvelle collaboration, puis les raccourcis. La pastille « + » est la même
                 taille que les icônes des autres rangées, pour garder les libellés alignés. */}
-              <NavRow
-                icon={MessageCircle}
-                label={
-                  <>
-                    {/* Sélectionnée, la rangée est pleine : le nom y prend le blanc de la rangée, pas
+                <NavRow
+                  icon={MessageCircle}
+                  label={
+                    <>
+                      {/* Sélectionnée, la rangée est pleine : le nom y prend le blanc de la rangée, pas
                         le noir du semi-gras (il restait sombre sur le fond de la couleur). */}
-                    <Text
-                      className={
-                        pathname === "/assistant"
-                          ? "font-semibold text-primary-foreground"
-                          : "font-semibold text-foreground"
+                      <Text
+                        className={
+                          pathname === "/assistant"
+                            ? "font-semibold text-primary-foreground"
+                            : "font-semibold text-foreground"
+                        }
+                      >
+                        {assistantName}
+                      </Text>
+                      {" - Canal permanent"}
+                    </>
+                  }
+                  accessibilityLabel={`Ouvrir le fil permanent avec ${assistantName}`}
+                  active={pathname === "/assistant"}
+                  onPress={() => go("/assistant")}
+                  trailing={
+                    <UnreadBadge
+                      count={pathname === "/assistant" ? 0 : (channel?.unreadCount ?? 0)}
+                      pendingQuestion={
+                        pathname === "/assistant" ? false : (channel?.hasPendingQuestion ?? false)
                       }
-                    >
-                      {assistantName}
-                    </Text>
-                    {" - Canal permanent"}
-                  </>
-                }
-                accessibilityLabel={`Ouvrir le fil permanent avec ${assistantName}`}
-                active={pathname === "/assistant"}
-                onPress={() => go("/assistant")}
-                trailing={
-                  <UnreadBadge
-                    count={pathname === "/assistant" ? 0 : (channel?.unreadCount ?? 0)}
-                    pendingQuestion={
-                      pathname === "/assistant" ? false : (channel?.hasPendingQuestion ?? false)
-                    }
+                    />
+                  }
+                />
+                <Button
+                  variant="ghost"
+                  onPress={() => go("/chat")}
+                  accessibilityLabel="Démarrer une nouvelle conversation"
+                  // 12 pt comme les autres rangées : leur bouton les prend de lui-même quand
+                  // l'icône est son enfant direct, celle-ci est dans une pastille.
+                  className="justify-start gap-3 px-3"
+                >
+                  <View className="size-4 items-center justify-center rounded-full bg-primary">
+                    <Icon as={Plus} size={12} className="text-primary-foreground" />
+                  </View>
+                  <Text className="flex-1 text-sm font-medium text-foreground" numberOfLines={1}>
+                    Nouvelle conversation
+                  </Text>
+                </Button>
+                <NavRow
+                  leading={<CollaborationAddIcon size={16} className="text-foreground" />}
+                  label="Espace collaboratif"
+                  active={pathname === "/collaboration"}
+                  onPress={() => go("/collaboration")}
+                />
+                {HEADER_SHORTCUTS.map((link) => (
+                  <NavRow
+                    key={link.href}
+                    icon={link.icon}
+                    label={link.label}
+                    active={pathname === link.href}
+                    onPress={() => go(link.href)}
+                    {...(link.href === "/mail"
+                      ? {
+                          trailing: <UnreadBadge count={mailUnseen} />,
+                          accessibilityLabel:
+                            mailUnseen > 0 ? `Mails, ${mailUnseen} non lus` : "Mails",
+                        }
+                      : {})}
                   />
-                }
-              />
-              <Button
-                variant="ghost"
-                onPress={() => go("/chat")}
-                accessibilityLabel="Démarrer une nouvelle conversation"
-                // 12 pt comme les autres rangées : leur bouton les prend de lui-même quand
-                // l'icône est son enfant direct, celle-ci est dans une pastille.
-                className="justify-start gap-3 px-3"
-              >
-                <View className="size-4 items-center justify-center rounded-full bg-primary">
-                  <Icon as={Plus} size={12} className="text-primary-foreground" />
-                </View>
-                <Text className="flex-1 text-sm font-medium text-foreground" numberOfLines={1}>
-                  Nouvelle conversation
-                </Text>
-              </Button>
-              <NavRow
-                leading={<CollaborationAddIcon size={16} className="text-foreground" />}
-                label="Espace collaboratif"
-                active={pathname === "/collaboration"}
-                onPress={() => go("/collaboration")}
-              />
-              {HEADER_SHORTCUTS.map((link) => (
-                <NavRow
-                  key={link.href}
-                  icon={link.icon}
-                  label={link.label}
-                  active={pathname === link.href}
-                  onPress={() => go(link.href)}
-                  {...(link.href === "/mail"
-                    ? {
-                        trailing: <UnreadBadge count={mailUnseen} />,
-                        accessibilityLabel:
-                          mailUnseen > 0 ? `Mails, ${mailUnseen} non lus` : "Mails",
-                      }
-                    : {})}
-                />
-              ))}
-              {SECTION_LIST.map((section) => (
-                <NavRow
-                  key={section.kind}
-                  icon={section.icon}
-                  label={section.label}
-                  active={pathname === section.href}
-                  onPress={() => go(section.href)}
-                />
-              ))}
+                ))}
+                {SECTION_LIST.map((section) => (
+                  <NavRow
+                    key={section.kind}
+                    icon={section.icon}
+                    label={section.label}
+                    active={pathname === section.href}
+                    onPress={() => go(section.href)}
+                  />
+                ))}
+              </View>
             </View>
-          </View>
+          )}
 
           <ScrollView className="flex-1" contentContainerClassName="px-3 pb-4">
             {/* L'en-tête fait office de zone racine : y déposer un dossier le sort
             de son parent. Sans elle, le geste serait à sens unique — on saurait
             ranger un dossier, jamais l'en ressortir. */}
-            {SECTION_LIST.map((section) => (
+            {/* Le canal : sa rangée et de quoi démarrer une conversation, avec les récentes dessous. */}
+            {besideRail && panel === "assistant" ? (
+              <View className="gap-1 pb-2 pt-1">
+                <NavRow
+                  icon={MessageCircle}
+                  label={assistantName}
+                  accessibilityLabel={`Ouvrir le fil permanent avec ${assistantName}`}
+                  active={pathname === "/assistant"}
+                  onPress={() => go("/assistant")}
+                  trailing={
+                    <UnreadBadge
+                      count={pathname === "/assistant" ? 0 : (channel?.unreadCount ?? 0)}
+                      pendingQuestion={
+                        pathname === "/assistant" ? false : (channel?.hasPendingQuestion ?? false)
+                      }
+                    />
+                  }
+                />
+                <Button
+                  variant="ghost"
+                  onPress={() => go("/chat")}
+                  accessibilityLabel="Démarrer une nouvelle conversation"
+                  className="justify-start gap-3 px-3"
+                >
+                  <View className="size-4 items-center justify-center rounded-full bg-primary">
+                    <Icon as={Plus} size={12} className="text-primary-foreground" />
+                  </View>
+                  <Text className="flex-1 text-sm font-medium text-foreground" numberOfLines={1}>
+                    Nouvelle conversation
+                  </Text>
+                </Button>
+              </View>
+            ) : null}
+
+            {SECTION_LIST.filter((section) => showPanel(section.kind)).map((section) => (
               <SectionConversations
                 key={section.kind}
                 kind={section.kind}
@@ -621,168 +685,183 @@ export function AppSidebar({
               />
             ))}
 
-            <View ref={rootDropRef} className={cx("rounded-md", isOverRoot)}>
-              <SectionLabel
-                action={{ label: "Créer un dossier", onPress: createRootFolder }}
-                collapse={{ open: foldersOpen, onToggle: toggleFolders }}
-                unread={0}
-                tone={foldersTone}
-              >
-                Mes dossiers
-              </SectionLabel>
-            </View>
+            {showPanel("folders") ? (
+              <>
+                <View ref={rootDropRef} className={cx("rounded-md", isOverRoot)}>
+                  <SectionLabel
+                    action={{ label: "Créer un dossier", onPress: createRootFolder }}
+                    collapse={{ open: foldersOpen, onToggle: toggleFolders }}
+                    unread={0}
+                    tone={foldersTone}
+                  >
+                    Mes dossiers
+                  </SectionLabel>
+                </View>
 
-            {moveError ? (
-              <Text className="text-destructive px-2 py-1 text-xs">{moveError}</Text>
-            ) : null}
+                {moveError ? (
+                  <Text className="text-destructive px-2 py-1 text-xs">{moveError}</Text>
+                ) : null}
 
-            {extractError ? (
-              <Text className="text-destructive px-2 py-1 text-xs">{extractError}</Text>
-            ) : null}
+                {extractError ? (
+                  <Text className="text-destructive px-2 py-1 text-xs">{extractError}</Text>
+                ) : null}
 
-            {/* Message fixe, et non `error.message` : une erreur brute de fetch ou
+                {/* Message fixe, et non `error.message` : une erreur brute de fetch ou
             du serveur peut porter des fragments de requête, donc des données
             de l'utilisateur. */}
-            {error ? (
-              <Text className="px-2 py-1 text-xs text-destructive">
-                Dossiers indisponibles pour le moment.
-              </Text>
-            ) : null}
-
-            {!error && !isLoading && groups.length === 0 && naming === null ? (
-              <Button
-                variant="ghost"
-                onPress={createRootFolder}
-                className="justify-start gap-2 px-2"
-              >
-                <Icon as={Plus} size={14} className="text-muted-foreground" />
-                <Text className="text-xs font-normal text-muted-foreground">
-                  Créer un premier dossier
-                </Text>
-              </Button>
-            ) : null}
-
-            {foldersOpen
-              ? groups.map((group) => (
-                  <FolderGroup
-                    key={group.folder.id}
-                    group={group}
-                    depth={1}
-                    pathname={pathname}
-                    naming={naming}
-                    renamedConversation={renaming}
-                    onOpen={go}
-                    onMenu={setMenuTarget}
-                    onCloseNaming={() => setNaming(null)}
-                    onNewConversation={(folderId) => go(`/chat?folderId=${folderId}`)}
-                    onConversationMenu={setConversationMenu}
-                    onCloseRenaming={() => setRenaming(null)}
-                    onDropConversation={dropOnFolder}
-                    onDropFolder={moveFolder}
-                  />
-                ))
-              : null}
-
-            {naming?.kind === "create" && naming.parentId === null ? (
-              <FolderNameRow target={naming} onDone={() => setNaming(null)} />
-            ) : null}
-
-            <SectionLabel
-              action={{
-                label: "Créer un espace collaboratif",
-                onPress: () => setCreatingWorkspace(true),
-              }}
-              collapse={{ open: collaborationsOpen, onToggle: toggleCollaborations }}
-              unread={0}
-              tone={collaborationsTone}
-            >
-              Mes collaborations
-            </SectionLabel>
-
-            {collaborationsOpen ? (
-              <>
-                {workspaces.error ? (
+                {error ? (
                   <Text className="px-2 py-1 text-xs text-destructive">
-                    Espaces indisponibles pour le moment.
+                    Dossiers indisponibles pour le moment.
                   </Text>
                 ) : null}
 
-                {workspaceItems.map((workspace) => (
-                  <WorkspaceSidebarBody
-                    key={workspace.id}
-                    workspaceId={workspace.id}
-                    workspaceName={workspace.name}
-                    pathname={pathname}
-                    onNavigate={go}
-                  />
-                ))}
+                {!error && !isLoading && groups.length === 0 && naming === null ? (
+                  <Button
+                    variant="ghost"
+                    onPress={createRootFolder}
+                    className="justify-start gap-2 px-2"
+                  >
+                    <Icon as={Plus} size={14} className="text-muted-foreground" />
+                    <Text className="text-xs font-normal text-muted-foreground">
+                      Créer un premier dossier
+                    </Text>
+                  </Button>
+                ) : null}
+
+                {foldersOpen
+                  ? groups.map((group) => (
+                      <FolderGroup
+                        key={group.folder.id}
+                        group={group}
+                        depth={1}
+                        pathname={pathname}
+                        naming={naming}
+                        renamedConversation={renaming}
+                        onOpen={go}
+                        onMenu={setMenuTarget}
+                        onCloseNaming={() => setNaming(null)}
+                        onNewConversation={(folderId) => go(`/chat?folderId=${folderId}`)}
+                        onConversationMenu={setConversationMenu}
+                        onCloseRenaming={() => setRenaming(null)}
+                        onDropConversation={dropOnFolder}
+                        onDropFolder={moveFolder}
+                      />
+                    ))
+                  : null}
+
+                {naming?.kind === "create" && naming.parentId === null ? (
+                  <FolderNameRow target={naming} onDone={() => setNaming(null)} />
+                ) : null}
               </>
             ) : null}
 
-            {/* Toutes les conversations, personnelles et de groupe, à plat — y
+            {showPanel("collaborations") ? (
+              <>
+                <SectionLabel
+                  action={{
+                    label: "Créer un espace collaboratif",
+                    onPress: () => setCreatingWorkspace(true),
+                  }}
+                  collapse={{ open: collaborationsOpen, onToggle: toggleCollaborations }}
+                  unread={0}
+                  tone={collaborationsTone}
+                >
+                  Mes collaborations
+                </SectionLabel>
+
+                {collaborationsOpen ? (
+                  <>
+                    {workspaces.error ? (
+                      <Text className="px-2 py-1 text-xs text-destructive">
+                        Espaces indisponibles pour le moment.
+                      </Text>
+                    ) : null}
+
+                    {workspaceItems.map((workspace) => (
+                      <WorkspaceSidebarBody
+                        key={workspace.id}
+                        workspaceId={workspace.id}
+                        workspaceName={workspace.name}
+                        pathname={pathname}
+                        onNavigate={go}
+                      />
+                    ))}
+                  </>
+                ) : null}
+              </>
+            ) : null}
+
+            {showPanel("recents") || (besideRail && panel === "assistant") ? (
+              <>
+                {/* Toutes les conversations, personnelles et de groupe, à plat — y
             compris celles déjà rangées dans un dossier. Ce n'est pas une
             duplication : la même conversation reste visible depuis son dossier
             et depuis cette vue chronologique (§5.2, A.1). */}
-            <SectionLabel
-              collapse={{ open: conversationsOpen, onToggle: toggleConversations }}
-              unread={0}
-              tone={recentTone}
-            >
-              Récents
-            </SectionLabel>
+                <SectionLabel
+                  collapse={{ open: conversationsOpen, onToggle: toggleConversations }}
+                  unread={0}
+                  tone={recentTone}
+                >
+                  Récents
+                </SectionLabel>
 
-            {/* Tranche prise dans ce qui est déjà chargé : les dossiers ont besoin
+                {/* Tranche prise dans ce qui est déjà chargé : les dossiers ont besoin
               de toutes les conversations pour se remplir, un chargement paginé
               ne ferait donc qu'un second appel pour les mêmes données. */}
-            {groupsUnavailable ? (
-              <Text className="px-2 py-1 text-xs text-destructive">
-                Conversations de groupe indisponibles pour le moment.
-              </Text>
-            ) : null}
+                {groupsUnavailable ? (
+                  <Text className="px-2 py-1 text-xs text-destructive">
+                    Conversations de groupe indisponibles pour le moment.
+                  </Text>
+                ) : null}
 
-            {extractGroupList.error ? (
-              <Text className="px-2 py-1 text-xs text-destructive">
-                {extractGroupList.error instanceof ApiError && extractGroupList.error.status < 500
-                  ? extractGroupList.error.message
-                  : "La conversion en todoliste a échoué. Réessayez dans un instant."}
-              </Text>
-            ) : null}
+                {extractGroupList.error ? (
+                  <Text className="px-2 py-1 text-xs text-destructive">
+                    {extractGroupList.error instanceof ApiError &&
+                    extractGroupList.error.status < 500
+                      ? extractGroupList.error.message
+                      : "La conversion en todoliste a échoué. Réessayez dans un instant."}
+                  </Text>
+                ) : null}
 
-            {conversationsOpen
-              ? recent
-                  .slice(0, recentLimit)
-                  .map((entry) =>
-                    entry.kind === "personal" ? (
-                      renaming?.id === entry.conversation.id ? (
-                        <ConversationNameRow
-                          key={`personal-${entry.id}`}
-                          conversation={entry.conversation}
-                          onDone={() => setRenaming(null)}
-                        />
-                      ) : (
-                        <ConversationRow
-                          key={`personal-${entry.id}`}
-                          conversation={entry.conversation}
-                          pathname={pathname}
-                          onOpen={go}
-                          onMenu={setConversationMenu}
-                          draggable={false}
-                        />
+                {conversationsOpen
+                  ? recent
+                      .slice(0, recentLimit)
+                      .map((entry) =>
+                        entry.kind === "personal" ? (
+                          renaming?.id === entry.conversation.id ? (
+                            <ConversationNameRow
+                              key={`personal-${entry.id}`}
+                              conversation={entry.conversation}
+                              onDone={() => setRenaming(null)}
+                            />
+                          ) : (
+                            <ConversationRow
+                              key={`personal-${entry.id}`}
+                              conversation={entry.conversation}
+                              pathname={pathname}
+                              onOpen={go}
+                              onMenu={setConversationMenu}
+                              draggable={false}
+                            />
+                          )
+                        ) : (
+                          <RecentGroupRow
+                            key={`group-${entry.id}`}
+                            group={entry.group}
+                            pathname={pathname}
+                            onOpen={go}
+                            onMenu={setGroupMenu}
+                          />
+                        ),
                       )
-                    ) : (
-                      <RecentGroupRow
-                        key={`group-${entry.id}`}
-                        group={entry.group}
-                        pathname={pathname}
-                        onOpen={go}
-                        onMenu={setGroupMenu}
-                      />
-                    ),
-                  )
-              : null}
+                  : null}
 
-            {conversationsOpen && recent.length > recentLimit ? (
-              <ShowMoreRow onPress={() => setRecentLimit((limit) => limit + RECENT_PAGE_SIZE)} />
+                {conversationsOpen && recent.length > recentLimit ? (
+                  <ShowMoreRow
+                    onPress={() => setRecentLimit((limit) => limit + RECENT_PAGE_SIZE)}
+                  />
+                ) : null}
+              </>
             ) : null}
           </ScrollView>
 
@@ -1489,6 +1568,28 @@ function TaskListRow({ list, onOpen }: { list: TaskList; onOpen: (href: string) 
 }
 
 const SECTION_LIST = [SECTIONS.meeting, SECTIONS.visio];
+
+/** Le titre bleu qui ouvre la marge 2, d'après l'icône choisie dans la marge 1 (Yann, 13 décembre). */
+const PANEL_TITLES: Partial<Record<SidebarPanel, string>> = {
+  recents: "Récents",
+  folders: "Dossiers",
+  collaborations: "Collaborations",
+  meeting: "Réunion",
+  visio: "Visio",
+};
+
+function PanelTitle({ title }: { title: string }) {
+  return (
+    <View className="px-4 pb-1 pt-4">
+      <Text
+        className="text-sm font-semibold uppercase tracking-wide text-primary"
+        accessibilityRole="header"
+      >
+        {title}
+      </Text>
+    </View>
+  );
+}
 
 /** La sous-section d'une section (Réunion, Visio) : ses conversations, rangées sous leur titre. */
 function SectionConversations({
