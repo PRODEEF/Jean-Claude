@@ -367,7 +367,7 @@ export const mailbox: IMailbox = {
       if (filtered) {
         const found = await client.search(
           {
-            ...(options.unseenOnly ? { seen: false } : {}),
+            ...(options.unseenOnly ? { seen: false, deleted: false } : {}),
             ...(options.query
               ? {
                   or: [
@@ -504,16 +504,14 @@ export const mailbox: IMailbox = {
   },
 
   async inboxUnseen(credentials) {
-    const client = connect(credentials);
-    await client.connect();
-    try {
-      const status = await client.status(INBOX_PATH, { unseen: true });
-      return status ? (status.unseen ?? 0) : 0;
-    } finally {
-      await client.logout().catch((error: unknown) => {
-        logger.warn(SCOPE, "Fermeture de la connexion en échec.", error);
-      });
-    }
+    // Compté par la même recherche que le filtre « Non lus » (sans les mails marqués supprimés) :
+    // la pastille dit alors ce que le clic montre. `STATUS UNSEEN`, lui, comptait aussi des mails
+    // qu'aucune liste ne montre (Yann, 13 décembre : « 20 au total, alors que la seule boîte qui a
+    // des mails n'en a que 14 »).
+    return withFolder(credentials, INBOX_PATH, async (client) => {
+      const found = await client.search({ seen: false, deleted: false }, { uid: true });
+      return found ? found.length : 0;
+    });
   },
 
   async purgeBin(credentials, now, live) {
