@@ -11,6 +11,13 @@ import { z } from "zod";
 /** Taille maximale d'un morceau : environ quinze secondes de voix, une à deux secondes de synthèse. */
 export const SPEECH_CHUNK_MAX_CHARS = 500;
 
+/**
+ * Taille maximale du tout premier morceau : une phrase ou deux. La voix attend la synthèse de ce
+ * morceau avant de démarrer ; à 500 caractères, la fenêtre vocale restait muette plusieurs
+ * secondes (Yann, 13 décembre : « un très grand écart entre l'ouverture et la parole »).
+ */
+export const SPEECH_FIRST_CHUNK_MAX_CHARS = 150;
+
 /** Au-delà, le reste n'est pas lu : une longue réponse coûterait plusieurs centimes à chaque écoute. */
 export const SPEECH_TOTAL_MAX_CHARS = 3_000;
 
@@ -36,6 +43,9 @@ export function splitForSpeech(
 ): string[] {
   const text = source.replace(/\s+/g, " ").trim();
   if (text.length === 0) return [];
+  // Le premier morceau est court pour que la voix démarre vite ; les suivants ont le temps d'être
+  // synthétisés pendant qu'il se dit.
+  const first = Math.min(SPEECH_FIRST_CHUNK_MAX_CHARS, max);
 
   const sentences = (text.match(SENTENCE) ?? [text]).map((sentence) => sentence.trim());
 
@@ -53,8 +63,9 @@ export function splitForSpeech(
     if (used + sentence.length > total) break;
     used += sentence.length + 1;
 
-    for (const piece of cutLongSentence(sentence, max)) {
-      if (current.length > 0 && current.length + 1 + piece.length > max) flush();
+    for (const piece of cutLongSentence(sentence, chunks.length === 0 ? first : max)) {
+      const limit = chunks.length === 0 ? first : max;
+      if (current.length > 0 && current.length + 1 + piece.length > limit) flush();
       current = current.length > 0 ? `${current} ${piece}` : piece;
     }
   }
