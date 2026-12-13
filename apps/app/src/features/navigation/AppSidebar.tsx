@@ -405,6 +405,7 @@ export function AppSidebar({
           </Button>
           <RailButton
             label="Espace collaboratif"
+            badge={pendingInvitations}
             active={pathname === "/collaboration"}
             onPress={() => {
               setSidebarPanel("collaboration");
