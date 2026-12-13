@@ -24,7 +24,11 @@ import {
  */
 export const DEFAULT_CONVERSATION_TITLE = "Nouvelle conversation";
 
-export const conversationKindSchema = z.enum(["chat", "assistant"]);
+export const conversationKindSchema = z.enum(["chat", "assistant", "meeting", "visio"]);
+
+/** Les types qu'une conversation créée par l'utilisateur peut avoir : le canal permanent n'en fait pas partie. */
+export const userConversationKindSchema = z.enum(["chat", "meeting", "visio"]);
+export type UserConversationKind = z.infer<typeof userConversationKindSchema>;
 export type ConversationKind = z.infer<typeof conversationKindSchema>;
 
 export const conversationSchema = z.object({
@@ -58,6 +62,8 @@ export type Conversation = z.infer<typeof conversationSchema>;
 
 export const createConversationSchema = z.object({
   title: labelSchema.optional(),
+  /** Réunion ou visio : une conversation rangée dans sa section de la barre latérale. Absent : conversation classique. */
+  kind: userConversationKindSchema.optional(),
   folderIds: z.array(uuidSchema).default([]),
 });
 
@@ -73,6 +79,8 @@ export type CreateConversation = z.infer<typeof createConversationSchema>;
  * silencieusement à `false` plutôt que de rendre le 400 attendu.
  */
 export const listConversationsQuerySchema = cursorPaginationSchema.extend({
+  /** Quelle section lire : les conversations classiques par défaut, les réunions ou les visios sur demande. */
+  kind: userConversationKindSchema.default("chat"),
   includeArchived: z
     .enum(["true", "false"])
     .default("false")
