@@ -370,8 +370,9 @@ export function AppSidebar({
             </View>
           </Button>
           <RailButton
-            label="Nouvel espace collaboratif"
-            onPress={() => setCreatingWorkspace(true)}
+            label="Espace collaboratif"
+            active={pathname === "/collaboration"}
+            onPress={() => go("/collaboration")}
             symbol={<CollaborationAddIcon size={20} className="text-primary" />}
           />
           {HEADER_SHORTCUTS.map((link) => (
@@ -574,9 +575,9 @@ export function AppSidebar({
               </Button>
               <NavRow
                 leading={<CollaborationAddIcon size={16} className="text-foreground" />}
-                label="Nouvel espace collaboratif"
-                active={false}
-                onPress={() => setCreatingWorkspace(true)}
+                label="Espace collaboratif"
+                active={pathname === "/collaboration"}
+                onPress={() => go("/collaboration")}
               />
               {HEADER_SHORTCUTS.map((link) => (
                 <NavRow

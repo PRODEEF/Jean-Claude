@@ -1,4 +1,5 @@
 import { StyleSheet, Text, View } from "react-native";
+import type { LucideIcon } from "lucide-react-native";
 import { fontSize, fontWeight, radius, spacing } from "@jc/design";
 import { FONT_FAMILY } from "@/shared/lib/fonts";
 import { useTheme } from "@/shared/providers/theme-provider";
@@ -13,33 +14,64 @@ import { useCreateSectionConversation } from "./use-section-conversations";
  * crée la conversation. Le même écran servira à l'espace collaboratif (Yann, 13 décembre).
  */
 export function SectionHome({ kind }: { kind: SectionKind }) {
-  const { palette } = useTheme();
   const section = SECTIONS[kind];
   const create = useCreateSectionConversation(kind);
 
   return (
     <ScreenShell title={section.label} scrolls={false}>
-      <View style={styles.center}>
-        <View style={[styles.illustration, { borderColor: palette.border }]}>
-          <section.icon size={40} color={palette.accent} strokeWidth={1.5} />
-        </View>
-        <Text style={[styles.heading, { color: palette.text }]}>{section.heading}</Text>
-        <Text style={[styles.text, { color: palette.textMuted }]}>{section.text}</Text>
-        <Button
-          onPress={() => create.mutate()}
-          disabled={create.isPending}
-          accessibilityRole="button"
-          accessibilityLabel={section.cta}
-        >
-          <UiText>{section.cta}</UiText>
-        </Button>
-        {create.isError ? (
-          <Text style={[styles.error, { color: palette.danger }]}>
-            La création a échoué. Réessayez dans un instant.
-          </Text>
-        ) : null}
-      </View>
+      <HomeEmptyState
+        icon={section.icon}
+        heading={section.heading}
+        text={section.text}
+        cta={section.cta}
+        onCreate={() => create.mutate()}
+        pending={create.isPending}
+        failed={create.isError}
+      />
     </ScreenShell>
+  );
+}
+
+/** Le corps de l'écran : une illustration, une phrase, un bouton. Commun aux sections et à l'espace collaboratif. */
+export function HomeEmptyState({
+  icon: SectionIcon,
+  heading,
+  text,
+  cta,
+  onCreate,
+  pending = false,
+  failed = false,
+}: {
+  icon: LucideIcon;
+  heading: string;
+  text: string;
+  cta: string;
+  onCreate: () => void;
+  pending?: boolean;
+  failed?: boolean;
+}) {
+  const { palette } = useTheme();
+  return (
+    <View style={styles.center}>
+      <View style={[styles.illustration, { borderColor: palette.border }]}>
+        <SectionIcon size={40} color={palette.accent} strokeWidth={1.5} />
+      </View>
+      <Text style={[styles.heading, { color: palette.text }]}>{heading}</Text>
+      <Text style={[styles.text, { color: palette.textMuted }]}>{text}</Text>
+      <Button
+        onPress={onCreate}
+        disabled={pending}
+        accessibilityRole="button"
+        accessibilityLabel={cta}
+      >
+        <UiText>{cta}</UiText>
+      </Button>
+      {failed ? (
+        <Text style={[styles.error, { color: palette.danger }]}>
+          La création a échoué. Réessayez dans un instant.
+        </Text>
+      ) : null}
+    </View>
   );
 }
 
