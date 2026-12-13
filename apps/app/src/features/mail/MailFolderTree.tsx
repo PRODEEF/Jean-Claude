@@ -18,7 +18,7 @@ import { Icon } from "@/shared/ui/icon";
 import { Text } from "@/shared/ui/text";
 import { useMailDropZone } from "./mail-drag";
 import { useCollapsed } from "./use-collapsed";
-import { useMailFolders } from "./use-mail";
+import { useInboxUnseen, useMailFolders } from "./use-mail";
 
 /** Ce que la liste de droite montre : tout, ou un dossier d'une boîte. */
 export type MailView = { kind: "all" } | { kind: "folder"; accountId: string; folder: string };
@@ -132,7 +132,7 @@ function AccountNode({
   const open = !collapsed.has(accountKey(account.id));
   const list = folders.data ?? [];
   // La pastille de la boîte compte les non lus de sa réception, comme « Tous les comptes ».
-  const inboxUnseen = list.find((folder) => folder.path === INBOX_PATH)?.unseen ?? 0;
+  const inboxUnseen = useInboxUnseen(account.id);
   const inboxActive =
     view.kind === "folder" && view.accountId === account.id && view.folder === INBOX_PATH;
   // Un dossier est caché dès qu'un de ses ancêtres est replié : on suit la
