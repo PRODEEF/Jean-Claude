@@ -3,22 +3,22 @@ import type { TaskListWithTasks } from "../task/task.schema";
 import type { Conversation } from "./conversation.schema";
 
 /**
- * Ce qu'une pastille de la barre latérale dit, en trois mots (demande de Yann,
- * 4 décembre) :
+ * Ce qu'une pastille de la barre latérale dit, en deux couleurs (demande de Yann, 13 décembre,
+ * qui trouvait l'orange peu net et le rouge inquiétant) :
  *
- * - `action` (bleu) : la balle est chez l'utilisateur — l'assistant a posé une
- *   question restée sans réponse, ou une invitation attend sa réponse ;
- * - `new` (orange) : du nouveau à lire — messages de l'assistant, mails ou
- *   messages d'un groupe non lus ;
- * - `done` (vert) : c'est fait — toutes les listes nées de la conversation sont
- *   terminées.
+ * - `action` (bleu) : il y a quelque chose à faire pour l'utilisateur — une question de
+ *   l'assistant restée sans réponse, une invitation en attente, du nouveau à lire (messages,
+ *   mails, messages de groupe non lus) ;
+ * - `progress` (vert) : quelque chose est en cours — une liste née de la conversation a encore
+ *   des tâches à faire.
  *
- * Le rouge n'est pas utilisé ici : il est gardé pour une vraie panne.
+ * Pas de pastille quand tout est terminé ou qu'il n'y a rien à signaler. Le rouge n'est pas
+ * utilisé ici : il est gardé pour une vraie panne.
  */
-export type StatusTone = "action" | "new" | "done";
+export type StatusTone = "action" | "progress";
 
-/** Du plus pressant au moins pressant : ce qui attend une réponse l'emporte sur ce qui est nouveau. */
-const PRECEDENCE: readonly StatusTone[] = ["action", "new", "done"];
+/** Du plus pressant au moins pressant : ce qui attend l'utilisateur l'emporte sur ce qui avance. */
+const PRECEDENCE: readonly StatusTone[] = ["action", "progress"];
 
 /** La pastille la plus pressante d'un ensemble, `null` s'il n'y en a aucune. */
 export function strongestTone(tones: readonly (StatusTone | null)[]): StatusTone | null {
@@ -26,9 +26,9 @@ export function strongestTone(tones: readonly (StatusTone | null)[]): StatusTone
 }
 
 /**
- * La pastille d'une conversation. « Fait » demande au moins une liste née de la
- * conversation, et qu'elles soient toutes terminées : une conversation sans
- * liste n'a rien à avoir terminé.
+ * La pastille d'une conversation. « En cours » demande au moins une liste née de la
+ * conversation, dont une au moins n'est pas terminée : une conversation sans liste n'a rien en
+ * cours, et des listes toutes terminées non plus.
  */
 export function conversationTone(
   conversation: Pick<Conversation, "id" | "unreadCount" | "hasPendingQuestion">,
@@ -36,8 +36,7 @@ export function conversationTone(
 ): StatusTone | null {
   const own = lists.filter((list) => list.conversationId === conversation.id);
   return strongestTone([
-    conversation.hasPendingQuestion ? "action" : null,
-    conversation.unreadCount > 0 ? "new" : null,
-    own.length > 0 && own.every(isListDone) ? "done" : null,
+    conversation.hasPendingQuestion || conversation.unreadCount > 0 ? "action" : null,
+    own.some((list) => !isListDone(list)) ? "progress" : null,
   ]);
 }

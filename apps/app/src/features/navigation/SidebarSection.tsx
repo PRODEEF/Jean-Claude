@@ -277,14 +277,13 @@ export function FolderToggleIcon({ open }: { open: boolean }) {
 const STATUS_DOT_SIZE = 9;
 
 const TONE_LABELS: Record<StatusTone, string> = {
-  action: "À vous de répondre",
-  new: "Nouveau",
-  done: "Terminé",
+  action: "À faire",
+  progress: "En cours",
 };
 
 /**
  * Pastille d'état : un point de couleur, sans chiffre. Bleu, la balle est chez
- * l'utilisateur ; orange, du nouveau ; vert, c'est fait (`StatusTone`). Le nombre
+ * l'utilisateur (une réponse, du nouveau à lire) ; vert, quelque chose est en cours (`StatusTone`). Le nombre
  * exact reste dans le libellé d'accessibilité de la rangée.
  */
 export function StatusDot({ tone }: { tone: StatusTone | null }) {
@@ -321,8 +320,7 @@ export function UnreadBadge({
   pendingQuestion?: boolean;
   tone?: StatusTone | null;
 }) {
-  const resolved =
-    tone !== undefined ? tone : pendingQuestion ? "action" : count > 0 ? "new" : null;
+  const resolved = tone !== undefined ? tone : pendingQuestion || count > 0 ? "action" : null;
   return <StatusDot tone={resolved} />;
 }
 

@@ -3,6 +3,7 @@ import { useRouter } from "expo-router";
 import { Users } from "lucide-react-native";
 import { HomeEmptyState } from "@/features/meeting/SectionHome";
 import { ScreenShell } from "@/shared/ui/screen-shell";
+import { PendingInvitations } from "./PendingInvitations";
 import { WorkspaceNameDialog } from "./WorkspaceNameDialog";
 
 /**
@@ -15,6 +16,7 @@ export function CollaborationHomeScreen() {
 
   return (
     <ScreenShell title="Collaboration" scrolls={false}>
+      <PendingInvitations />
       <HomeEmptyState
         icon={Users}
         heading="Vos espaces collaboratifs"

@@ -1,6 +1,7 @@
 import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { Redirect } from "expo-router";
 import { useProfile } from "@/shared/hooks/use-profile";
+import { useReceivedInvitations } from "@/features/workspace/hooks/use-workspaces";
 import { useTheme } from "@/shared/providers/theme-provider";
 
 /**
@@ -14,8 +15,9 @@ import { useTheme } from "@/shared/providers/theme-provider";
 export default function Index() {
   const { palette } = useTheme();
   const { isPending } = useProfile();
+  const invitations = useReceivedInvitations();
 
-  if (isPending) {
+  if (isPending || invitations.isPending) {
     return (
       <View style={[styles.root, { backgroundColor: palette.background }]}>
         <ActivityIndicator color={palette.accent} />
@@ -23,7 +25,10 @@ export default function Index() {
     );
   }
 
-  return <Redirect href="/(app)/chat" />;
+  // Une invitation en attente : on arrive sur l'espace collaboratif, où elle se lit et se répond
+  // (Yann, 13 décembre). Une lecture en échec ne retient personne : on ouvre la conversation.
+  const invited = (invitations.data ?? []).some((invitation) => invitation.status === "pending");
+  return <Redirect href={invited ? "/(app)/collaboration" : "/(app)/chat"} />;
 }
 
 const styles = StyleSheet.create({

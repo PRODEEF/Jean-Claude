@@ -17,10 +17,9 @@ function list(conversationId: string | null, done: boolean): TaskListWithTasks {
 }
 
 describe("strongestTone", () => {
-  it("préfère ce qui attend une réponse à ce qui est nouveau, puis à ce qui est fait", () => {
-    expect(strongestTone(["done", "new", "action"])).toBe("action");
-    expect(strongestTone(["done", "new"])).toBe("new");
-    expect(strongestTone([null, "done"])).toBe("done");
+  it("préfère ce qui attend l'utilisateur à ce qui est en cours", () => {
+    expect(strongestTone(["progress", "action"])).toBe("action");
+    expect(strongestTone([null, "progress"])).toBe("progress");
   });
 
   it("ne rend rien quand il n'y a rien à signaler", () => {
@@ -30,33 +29,35 @@ describe("strongestTone", () => {
 });
 
 describe("conversationTone", () => {
-  it("est bleue quand l'assistant attend une réponse, même s'il y a aussi du nouveau", () => {
+  it("est bleue quand l'assistant attend une réponse", () => {
     expect(conversationTone(conversation({ hasPendingQuestion: true, unreadCount: 2 }), [])).toBe(
       "action",
     );
   });
 
-  it("est orange pour des messages non lus", () => {
-    expect(conversationTone(conversation({ unreadCount: 1 }), [])).toBe("new");
+  it("est bleue aussi pour des messages non lus : du nouveau, c'est à lire", () => {
+    expect(conversationTone(conversation({ unreadCount: 1 }), [])).toBe("action");
   });
 
-  it("est verte quand toutes les listes de la conversation sont terminées", () => {
-    expect(conversationTone(conversation(), [list("c1", true), list("c1", true)])).toBe("done");
+  it("est verte tant qu'une liste de la conversation a des tâches à faire", () => {
+    expect(conversationTone(conversation(), [list("c1", true), list("c1", false)])).toBe(
+      "progress",
+    );
   });
 
-  it("n'est pas verte tant qu'une liste de la conversation reste ouverte", () => {
-    expect(conversationTone(conversation(), [list("c1", true), list("c1", false)])).toBeNull();
+  it("n'a pas de pastille quand toutes les listes de la conversation sont terminées", () => {
+    expect(conversationTone(conversation(), [list("c1", true), list("c1", true)])).toBeNull();
   });
 
   it("ignore les listes nées d'une autre conversation", () => {
-    expect(conversationTone(conversation(), [list("c2", true)])).toBeNull();
+    expect(conversationTone(conversation(), [list("c2", false)])).toBeNull();
   });
 
-  it("n'est pas verte sans aucune liste", () => {
+  it("n'a pas de pastille sans aucune liste", () => {
     expect(conversationTone(conversation(), [])).toBeNull();
   });
 
-  it("garde le nouveau avant le fait", () => {
-    expect(conversationTone(conversation({ unreadCount: 1 }), [list("c1", true)])).toBe("new");
+  it("garde le bleu avant le vert", () => {
+    expect(conversationTone(conversation({ unreadCount: 1 }), [list("c1", false)])).toBe("action");
   });
 });

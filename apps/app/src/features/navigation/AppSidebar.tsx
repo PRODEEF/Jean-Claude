@@ -341,7 +341,7 @@ export function AppSidebar({
   const toneOfGroup = (group: Group): StatusTone | null =>
     pathname === `/workspace/${group.workspaceId}/group/${group.id}` || group.unreadCount === 0
       ? null
-      : "new";
+      : "action";
   const recentTone = strongestTone(
     recent.map((entry) =>
       entry.kind === "personal" ? toneOfConversation(entry.conversation) : toneOfGroup(entry.group),
@@ -405,6 +405,7 @@ export function AppSidebar({
           </Button>
           <RailButton
             label="Espace collaboratif"
+            badge={pendingInvitations}
             active={pathname === "/collaboration"}
             onPress={() => {
               setSidebarPanel("collaboration");
