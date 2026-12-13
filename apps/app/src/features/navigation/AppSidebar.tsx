@@ -1580,9 +1580,10 @@ const PANEL_TITLES: Partial<Record<SidebarPanel, string>> = {
 
 function PanelTitle({ title }: { title: string }) {
   return (
-    <View className="px-4 pb-1 pt-4">
+    // Bandeau plein, texte blanc : le titre de la marge 2 se lit d'un coup d'œil (Yann, 13 décembre).
+    <View className="bg-primary px-4 py-3">
       <Text
-        className="text-sm font-semibold uppercase tracking-wide text-primary"
+        className="text-sm font-semibold uppercase tracking-wide text-primary-foreground"
         accessibilityRole="header"
       >
         {title}
