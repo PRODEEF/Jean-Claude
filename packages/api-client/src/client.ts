@@ -10,6 +10,7 @@ import {
   type Conversation,
   type CreateCalendarEvent,
   type CreateConversation,
+  type UserConversationKind,
   type ConnectMailAccount,
   type CreateFeedback,
   type CreateFolder,
@@ -649,8 +650,14 @@ export class JeanClaudeClient {
   };
 
   readonly conversations = {
-    list: (params: { cursor?: string; limit?: number; includeArchived?: boolean } = {}) =>
-      this.http.request<Paginated<Conversation>>("/conversations", { query: params }),
+    list: (
+      params: {
+        cursor?: string;
+        limit?: number;
+        includeArchived?: boolean;
+        kind?: UserConversationKind;
+      } = {},
+    ) => this.http.request<Paginated<Conversation>>("/conversations", { query: params }),
 
     get: (id: string) => this.http.request<Conversation>(`/conversations/${id}`),
 

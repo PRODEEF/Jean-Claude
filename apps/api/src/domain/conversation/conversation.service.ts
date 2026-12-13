@@ -20,6 +20,7 @@ import type {
   CalendarRange,
   Conversation,
   CreateConversation,
+  UserConversationKind,
   CursorPagination,
   EditMessage,
   FolderTreeNode,
@@ -370,11 +371,13 @@ export class ConversationService {
     accessToken: string,
     pagination: CursorPagination,
     includeArchived = false,
+    kind: UserConversationKind = "chat",
   ): Promise<Paginated<Conversation>> {
     return this.conversations.findAll(accessToken, {
       ...(pagination.cursor ? { cursor: pagination.cursor } : {}),
       limit: pagination.limit,
       includeArchived,
+      kind,
     });
   }
 
@@ -385,7 +388,7 @@ export class ConversationService {
   }
 
   create(userId: string, input: CreateConversation, accessToken: string): Promise<Conversation> {
-    return this.conversations.create(userId, input, "chat", accessToken);
+    return this.conversations.create(userId, input, input.kind ?? "chat", accessToken);
   }
 
   /**
@@ -959,7 +962,7 @@ export class ConversationService {
       // conversation encore intitulée par défaut, et seulement la classique (le canal
       // permanent n'a pas de titre à donner).
       const titleSource =
-        conversation.kind === "chat" && conversation.title === DEFAULT_CONVERSATION_TITLE
+        conversation.kind !== "assistant" && conversation.title === DEFAULT_CONVERSATION_TITLE
           ? dialogue.find((message) => message.role === "user")?.content
           : undefined;
       titleJob = titleSource ? this.titleFor(titleSource, turnModel) : null;

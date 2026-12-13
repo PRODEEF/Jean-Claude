@@ -6,12 +6,18 @@ import type {
   Paginated,
   SendMessage,
   UpdateConversation,
+  UserConversationKind,
 } from "@jc/domain";
 
 export interface IConversationRepository {
   findAll(
     accessToken: string,
-    options: { cursor?: string; limit: number; includeArchived: boolean },
+    options: {
+      cursor?: string;
+      limit: number;
+      includeArchived: boolean;
+      kind: UserConversationKind;
+    },
   ): Promise<Paginated<Conversation>>;
 
   findById(id: string, accessToken: string): Promise<Conversation | null>;

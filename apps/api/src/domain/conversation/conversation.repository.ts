@@ -154,7 +154,7 @@ export const conversationRepository: IConversationRepository = {
     let query = forUser(accessToken)
       .from("conversations")
       .select(CONVERSATION_COLUMNS)
-      .eq("kind", "chat")
+      .eq("kind", options.kind)
       .order("last_message_at", { ascending: false, nullsFirst: false })
       // Une ligne de plus que demandé : la présence du surplus indique qu'il
       // reste des résultats, sans requête `count` supplémentaire.

@@ -553,6 +553,50 @@ describe("ConversationService", () => {
     jest.useRealTimers();
   });
 
+  describe("réunions et visios", () => {
+    it("crée une réunion avec son type, une conversation classique sinon", async () => {
+      const repository = makeRepository();
+      const service = makeService(repository, makeLlm());
+
+      await service.create("user-1", { folderIds: [], kind: "meeting" }, TOKEN);
+      await service.create("user-1", { folderIds: [] }, TOKEN);
+
+      expect(repository.create).toHaveBeenNthCalledWith(
+        1,
+        "user-1",
+        expect.anything(),
+        "meeting",
+        TOKEN,
+      );
+      expect(repository.create).toHaveBeenNthCalledWith(
+        2,
+        "user-1",
+        expect.anything(),
+        "chat",
+        TOKEN,
+      );
+    });
+
+    it("lit les conversations classiques par défaut, les visios sur demande", async () => {
+      const repository = makeRepository();
+      const service = makeService(repository, makeLlm());
+
+      await service.list(TOKEN, { limit: 20 });
+      await service.list(TOKEN, { limit: 20 }, false, "visio");
+
+      expect(repository.findAll).toHaveBeenNthCalledWith(
+        1,
+        TOKEN,
+        expect.objectContaining({ kind: "chat" }),
+      );
+      expect(repository.findAll).toHaveBeenNthCalledWith(
+        2,
+        TOKEN,
+        expect.objectContaining({ kind: "visio" }),
+      );
+    });
+  });
+
   describe("getById", () => {
     it("signale une conversation introuvable plutôt que de renvoyer null", async () => {
       const service = makeService(

@@ -92,6 +92,11 @@ import {
 } from "./SidebarSection";
 import { UTILITY_LINKS } from "./utility-links";
 import { useMailUnseen } from "@/features/mail/use-mail";
+import { SECTIONS, type SectionKind } from "@/features/meeting/sections";
+import {
+  useCreateSectionConversation,
+  useSectionConversations,
+} from "@/features/meeting/use-section-conversations";
 
 /** Largeur de la barre latérale avant tout ajustement — les 256 pt de `w-64`. */
 export const SIDEBAR_DEFAULT_WIDTH = 256;
@@ -379,6 +384,15 @@ export function AppSidebar({
               onPress={() => go(link.href)}
             />
           ))}
+          {SECTION_LIST.map((section) => (
+            <RailButton
+              key={section.kind}
+              icon={section.icon}
+              label={section.label}
+              active={pathname === section.href}
+              onPress={() => go(section.href)}
+            />
+          ))}
 
           <View className="my-2 h-px w-6 bg-border" />
 
@@ -580,6 +594,15 @@ export function AppSidebar({
                     : {})}
                 />
               ))}
+              {SECTION_LIST.map((section) => (
+                <NavRow
+                  key={section.kind}
+                  icon={section.icon}
+                  label={section.label}
+                  active={pathname === section.href}
+                  onPress={() => go(section.href)}
+                />
+              ))}
             </View>
           </View>
 
@@ -587,6 +610,16 @@ export function AppSidebar({
             {/* L'en-tête fait office de zone racine : y déposer un dossier le sort
             de son parent. Sans elle, le geste serait à sens unique — on saurait
             ranger un dossier, jamais l'en ressortir. */}
+            {SECTION_LIST.map((section) => (
+              <SectionConversations
+                key={section.kind}
+                kind={section.kind}
+                pathname={pathname}
+                onOpen={go}
+                onMenu={setConversationMenu}
+              />
+            ))}
+
             <View ref={rootDropRef} className={cx("rounded-md", isOverRoot)}>
               <SectionLabel
                 action={{ label: "Créer un dossier", onPress: createRootFolder }}
@@ -1451,6 +1484,50 @@ function TaskListRow({ list, onOpen }: { list: TaskList; onOpen: (href: string) 
         {list.title}
       </Text>
     </Button>
+  );
+}
+
+const SECTION_LIST = [SECTIONS.meeting, SECTIONS.visio];
+
+/** La sous-section d'une section (Réunion, Visio) : ses conversations, rangées sous leur titre. */
+function SectionConversations({
+  kind,
+  pathname,
+  onOpen,
+  onMenu,
+}: {
+  kind: SectionKind;
+  pathname: string;
+  onOpen: (href: string) => void;
+  onMenu: (target: ConversationMenuTarget) => void;
+}) {
+  const section = SECTIONS[kind];
+  const [open, toggle] = useSectionOpen(`section-${kind}`);
+  const items = useSectionConversations(kind).data?.items ?? [];
+  const create = useCreateSectionConversation(kind);
+
+  return (
+    <View>
+      <SectionLabel
+        action={{ label: section.cta, onPress: () => create.mutate() }}
+        collapse={{ open, onToggle: toggle }}
+        unread={0}
+      >
+        {section.listLabel}
+      </SectionLabel>
+      {open
+        ? items.map((conversation) => (
+            <ConversationRow
+              key={conversation.id}
+              conversation={conversation}
+              pathname={pathname}
+              onOpen={onOpen}
+              onMenu={onMenu}
+              draggable={false}
+            />
+          ))
+        : null}
+    </View>
   );
 }
 
