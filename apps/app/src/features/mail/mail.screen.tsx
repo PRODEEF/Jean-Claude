@@ -1,5 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
+import { publishSidebarSlot, useSidebarSlotHosted } from "@/features/navigation/sidebar-slot";
 import { Platform, Pressable, ScrollView, View, type GestureResponderEvent } from "react-native";
 import {
   Archive,
@@ -327,6 +328,15 @@ function Mailbox({
       onCompose={expanded ? undefined : composeNew}
     />
   );
+
+  // L'arborescence est déposée dans la marge 2, qui dit si elle l'affiche : alors la colonne de
+  // l'écran s'efface. Déposée à chaque rendu, retirée au démontage seulement.
+  const hosted = useSidebarSlotHosted();
+  const inMargin = expanded && hosted;
+  useEffect(() => {
+    if (expanded) publishSidebarSlot(foldersPane);
+  });
+  useEffect(() => () => publishSidebarSlot(null), []);
 
   const settingsPane = (
     <MailSettings
@@ -746,17 +756,22 @@ function Mailbox({
         />
       }
       <View className="flex-1 flex-row">
-        <View style={{ width: widths.folders }}>{foldersPane}</View>
-        <ColumnResizer
-          label="Largeur de la colonne des dossiers"
-          width={widths.folders}
-          range={FOLDERS_RANGE}
-          onResize={(folders) => setWidths({ ...widths, folders })}
-          onCommit={(folders) => {
-            setWidths({ ...widths, folders });
-            persist({ ...widths, folders });
-          }}
-        />
+        {/* Dans la marge 2 quand elle le peut (Yann, 13 décembre) ; sinon, colonne de l'écran. */}
+        {inMargin ? null : (
+          <>
+            <View style={{ width: widths.folders }}>{foldersPane}</View>
+            <ColumnResizer
+              label="Largeur de la colonne des dossiers"
+              width={widths.folders}
+              range={FOLDERS_RANGE}
+              onResize={(folders) => setWidths({ ...widths, folders })}
+              onCommit={(folders) => {
+                setWidths({ ...widths, folders });
+                persist({ ...widths, folders });
+              }}
+            />
+          </>
+        )}
         {settingsOpen ? (
           <View className="min-w-0 flex-1">{settingsPane}</View>
         ) : (

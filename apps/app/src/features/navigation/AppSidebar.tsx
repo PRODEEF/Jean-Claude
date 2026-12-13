@@ -98,6 +98,7 @@ import {
   useSidebarPanel,
   type SidebarPanel,
 } from "./sidebar-panel";
+import { setSidebarSlotHosted, useSidebarSlot } from "./sidebar-slot";
 import { useMailUnseen } from "@/features/mail/use-mail";
 import { SECTIONS, type SectionKind } from "@/features/meeting/sections";
 import {
@@ -194,6 +195,14 @@ export function AppSidebar({
   }, [pathPanel]);
   /** Ce que la marge 2 montre : seulement dans la barre posée à côté de la bande. */
   const showPanel = (key: SidebarPanel) => !besideRail || panel === key;
+  // Mails pose son arborescence dans la marge 2 : elle la montre tant que l'écran la fournit.
+  const slot = useSidebarSlot();
+  const hostsSlot = besideRail && panel === "mail" && slot !== null;
+  useEffect(() => {
+    if (!besideRail) return;
+    setSidebarSlotHosted(hostsSlot);
+    return () => setSidebarSlotHosted(false);
+  }, [besideRail, hostsSlot]);
   const isAdmin = useProfile().data?.isAdmin === true;
   const { palette } = useTheme();
   const { groups, all, channel, isLoading, error } = useSidebarData();
@@ -349,7 +358,9 @@ export function AppSidebar({
 
   // Mails, Calendrier, Mes listes et l'accueil collaboratif ont leur navigation au centre : la
   // marge 2 laisse la place plutôt que de répéter la bande d'icônes.
-  if (besideRail && PANELS_WITHOUT_MARGIN.has(panel)) return null;
+  if (besideRail && (PANELS_WITHOUT_MARGIN.has(panel) || (panel === "mail" && slot === null))) {
+    return null;
+  }
 
   return (
     <View
@@ -637,233 +648,237 @@ export function AppSidebar({
             </View>
           )}
 
-          <ScrollView className="flex-1" contentContainerClassName="px-3 pb-4">
-            {/* L'en-tête fait office de zone racine : y déposer un dossier le sort
+          {hostsSlot ? (
+            <View className="flex-1">{slot}</View>
+          ) : (
+            <ScrollView className="flex-1" contentContainerClassName="px-3 pb-4">
+              {/* L'en-tête fait office de zone racine : y déposer un dossier le sort
             de son parent. Sans elle, le geste serait à sens unique — on saurait
             ranger un dossier, jamais l'en ressortir. */}
-            {/* Le canal : sa rangée et de quoi démarrer une conversation, avec les récentes dessous. */}
-            {besideRail && panel === "assistant" ? (
-              <View className="gap-1 pb-2 pt-1">
-                <NavRow
-                  icon={MessageCircle}
-                  label={assistantName}
-                  accessibilityLabel={`Ouvrir le fil permanent avec ${assistantName}`}
-                  active={pathname === "/assistant"}
-                  onPress={() => go("/assistant")}
-                  trailing={
-                    <UnreadBadge
-                      count={pathname === "/assistant" ? 0 : (channel?.unreadCount ?? 0)}
-                      pendingQuestion={
-                        pathname === "/assistant" ? false : (channel?.hasPendingQuestion ?? false)
-                      }
-                    />
-                  }
-                />
-                <Button
-                  variant="ghost"
-                  onPress={() => go("/chat")}
-                  accessibilityLabel="Démarrer une nouvelle conversation"
-                  className="justify-start gap-3 px-3"
-                >
-                  <View className="size-4 items-center justify-center rounded-full bg-primary">
-                    <Icon as={Plus} size={12} className="text-primary-foreground" />
-                  </View>
-                  <Text className="flex-1 text-sm font-medium text-foreground" numberOfLines={1}>
-                    Nouvelle conversation
-                  </Text>
-                </Button>
-              </View>
-            ) : null}
-
-            {SECTION_LIST.filter((section) => showPanel(section.kind)).map((section) => (
-              <SectionConversations
-                key={section.kind}
-                kind={section.kind}
-                pathname={pathname}
-                onOpen={go}
-                onMenu={setConversationMenu}
-              />
-            ))}
-
-            {showPanel("folders") ? (
-              <>
-                <View ref={rootDropRef} className={cx("rounded-md", isOverRoot)}>
-                  <SectionLabel
-                    action={{ label: "Créer un dossier", onPress: createRootFolder }}
-                    collapse={{ open: foldersOpen, onToggle: toggleFolders }}
-                    unread={0}
-                    tone={foldersTone}
-                  >
-                    Mes dossiers
-                  </SectionLabel>
-                </View>
-
-                {moveError ? (
-                  <Text className="text-destructive px-2 py-1 text-xs">{moveError}</Text>
-                ) : null}
-
-                {extractError ? (
-                  <Text className="text-destructive px-2 py-1 text-xs">{extractError}</Text>
-                ) : null}
-
-                {/* Message fixe, et non `error.message` : une erreur brute de fetch ou
-            du serveur peut porter des fragments de requête, donc des données
-            de l'utilisateur. */}
-                {error ? (
-                  <Text className="px-2 py-1 text-xs text-destructive">
-                    Dossiers indisponibles pour le moment.
-                  </Text>
-                ) : null}
-
-                {!error && !isLoading && groups.length === 0 && naming === null ? (
+              {/* Le canal : sa rangée et de quoi démarrer une conversation, avec les récentes dessous. */}
+              {besideRail && panel === "assistant" ? (
+                <View className="gap-1 pb-2 pt-1">
+                  <NavRow
+                    icon={MessageCircle}
+                    label={assistantName}
+                    accessibilityLabel={`Ouvrir le fil permanent avec ${assistantName}`}
+                    active={pathname === "/assistant"}
+                    onPress={() => go("/assistant")}
+                    trailing={
+                      <UnreadBadge
+                        count={pathname === "/assistant" ? 0 : (channel?.unreadCount ?? 0)}
+                        pendingQuestion={
+                          pathname === "/assistant" ? false : (channel?.hasPendingQuestion ?? false)
+                        }
+                      />
+                    }
+                  />
                   <Button
                     variant="ghost"
-                    onPress={createRootFolder}
-                    className="justify-start gap-2 px-2"
+                    onPress={() => go("/chat")}
+                    accessibilityLabel="Démarrer une nouvelle conversation"
+                    className="justify-start gap-3 px-3"
                   >
-                    <Icon as={Plus} size={14} className="text-muted-foreground" />
-                    <Text className="text-xs font-normal text-muted-foreground">
-                      Créer un premier dossier
+                    <View className="size-4 items-center justify-center rounded-full bg-primary">
+                      <Icon as={Plus} size={12} className="text-primary-foreground" />
+                    </View>
+                    <Text className="flex-1 text-sm font-medium text-foreground" numberOfLines={1}>
+                      Nouvelle conversation
                     </Text>
                   </Button>
-                ) : null}
+                </View>
+              ) : null}
 
-                {foldersOpen
-                  ? groups.map((group) => (
-                      <FolderGroup
-                        key={group.folder.id}
-                        group={group}
-                        depth={1}
-                        pathname={pathname}
-                        naming={naming}
-                        renamedConversation={renaming}
-                        onOpen={go}
-                        onMenu={setMenuTarget}
-                        onCloseNaming={() => setNaming(null)}
-                        onNewConversation={(folderId) => go(`/chat?folderId=${folderId}`)}
-                        onConversationMenu={setConversationMenu}
-                        onCloseRenaming={() => setRenaming(null)}
-                        onDropConversation={dropOnFolder}
-                        onDropFolder={moveFolder}
-                      />
-                    ))
-                  : null}
+              {SECTION_LIST.filter((section) => showPanel(section.kind)).map((section) => (
+                <SectionConversations
+                  key={section.kind}
+                  kind={section.kind}
+                  pathname={pathname}
+                  onOpen={go}
+                  onMenu={setConversationMenu}
+                />
+              ))}
 
-                {naming?.kind === "create" && naming.parentId === null ? (
-                  <FolderNameRow target={naming} onDone={() => setNaming(null)} />
-                ) : null}
-              </>
-            ) : null}
+              {showPanel("folders") ? (
+                <>
+                  <View ref={rootDropRef} className={cx("rounded-md", isOverRoot)}>
+                    <SectionLabel
+                      action={{ label: "Créer un dossier", onPress: createRootFolder }}
+                      collapse={{ open: foldersOpen, onToggle: toggleFolders }}
+                      unread={0}
+                      tone={foldersTone}
+                    >
+                      Mes dossiers
+                    </SectionLabel>
+                  </View>
 
-            {showPanel("collaborations") ? (
-              <>
-                <SectionLabel
-                  action={{
-                    label: "Créer un espace collaboratif",
-                    onPress: () => setCreatingWorkspace(true),
-                  }}
-                  collapse={{ open: collaborationsOpen, onToggle: toggleCollaborations }}
-                  unread={0}
-                  tone={collaborationsTone}
-                >
-                  Mes collaborations
-                </SectionLabel>
+                  {moveError ? (
+                    <Text className="text-destructive px-2 py-1 text-xs">{moveError}</Text>
+                  ) : null}
 
-                {collaborationsOpen ? (
-                  <>
-                    {workspaces.error ? (
-                      <Text className="px-2 py-1 text-xs text-destructive">
-                        Espaces indisponibles pour le moment.
+                  {extractError ? (
+                    <Text className="text-destructive px-2 py-1 text-xs">{extractError}</Text>
+                  ) : null}
+
+                  {/* Message fixe, et non `error.message` : une erreur brute de fetch ou
+            du serveur peut porter des fragments de requête, donc des données
+            de l'utilisateur. */}
+                  {error ? (
+                    <Text className="px-2 py-1 text-xs text-destructive">
+                      Dossiers indisponibles pour le moment.
+                    </Text>
+                  ) : null}
+
+                  {!error && !isLoading && groups.length === 0 && naming === null ? (
+                    <Button
+                      variant="ghost"
+                      onPress={createRootFolder}
+                      className="justify-start gap-2 px-2"
+                    >
+                      <Icon as={Plus} size={14} className="text-muted-foreground" />
+                      <Text className="text-xs font-normal text-muted-foreground">
+                        Créer un premier dossier
                       </Text>
-                    ) : null}
+                    </Button>
+                  ) : null}
 
-                    {workspaceItems.map((workspace) => (
-                      <WorkspaceSidebarBody
-                        key={workspace.id}
-                        workspaceId={workspace.id}
-                        workspaceName={workspace.name}
-                        pathname={pathname}
-                        onNavigate={go}
-                      />
-                    ))}
-                  </>
-                ) : null}
-              </>
-            ) : null}
+                  {foldersOpen
+                    ? groups.map((group) => (
+                        <FolderGroup
+                          key={group.folder.id}
+                          group={group}
+                          depth={1}
+                          pathname={pathname}
+                          naming={naming}
+                          renamedConversation={renaming}
+                          onOpen={go}
+                          onMenu={setMenuTarget}
+                          onCloseNaming={() => setNaming(null)}
+                          onNewConversation={(folderId) => go(`/chat?folderId=${folderId}`)}
+                          onConversationMenu={setConversationMenu}
+                          onCloseRenaming={() => setRenaming(null)}
+                          onDropConversation={dropOnFolder}
+                          onDropFolder={moveFolder}
+                        />
+                      ))
+                    : null}
 
-            {showPanel("recents") || (besideRail && panel === "assistant") ? (
-              <>
-                {/* Toutes les conversations, personnelles et de groupe, à plat — y
+                  {naming?.kind === "create" && naming.parentId === null ? (
+                    <FolderNameRow target={naming} onDone={() => setNaming(null)} />
+                  ) : null}
+                </>
+              ) : null}
+
+              {showPanel("collaborations") ? (
+                <>
+                  <SectionLabel
+                    action={{
+                      label: "Créer un espace collaboratif",
+                      onPress: () => setCreatingWorkspace(true),
+                    }}
+                    collapse={{ open: collaborationsOpen, onToggle: toggleCollaborations }}
+                    unread={0}
+                    tone={collaborationsTone}
+                  >
+                    Mes collaborations
+                  </SectionLabel>
+
+                  {collaborationsOpen ? (
+                    <>
+                      {workspaces.error ? (
+                        <Text className="px-2 py-1 text-xs text-destructive">
+                          Espaces indisponibles pour le moment.
+                        </Text>
+                      ) : null}
+
+                      {workspaceItems.map((workspace) => (
+                        <WorkspaceSidebarBody
+                          key={workspace.id}
+                          workspaceId={workspace.id}
+                          workspaceName={workspace.name}
+                          pathname={pathname}
+                          onNavigate={go}
+                        />
+                      ))}
+                    </>
+                  ) : null}
+                </>
+              ) : null}
+
+              {showPanel("recents") || (besideRail && panel === "assistant") ? (
+                <>
+                  {/* Toutes les conversations, personnelles et de groupe, à plat — y
             compris celles déjà rangées dans un dossier. Ce n'est pas une
             duplication : la même conversation reste visible depuis son dossier
             et depuis cette vue chronologique (§5.2, A.1). */}
-                <SectionLabel
-                  collapse={{ open: conversationsOpen, onToggle: toggleConversations }}
-                  unread={0}
-                  tone={recentTone}
-                >
-                  Récents
-                </SectionLabel>
+                  <SectionLabel
+                    collapse={{ open: conversationsOpen, onToggle: toggleConversations }}
+                    unread={0}
+                    tone={recentTone}
+                  >
+                    Récents
+                  </SectionLabel>
 
-                {/* Tranche prise dans ce qui est déjà chargé : les dossiers ont besoin
+                  {/* Tranche prise dans ce qui est déjà chargé : les dossiers ont besoin
               de toutes les conversations pour se remplir, un chargement paginé
               ne ferait donc qu'un second appel pour les mêmes données. */}
-                {groupsUnavailable ? (
-                  <Text className="px-2 py-1 text-xs text-destructive">
-                    Conversations de groupe indisponibles pour le moment.
-                  </Text>
-                ) : null}
+                  {groupsUnavailable ? (
+                    <Text className="px-2 py-1 text-xs text-destructive">
+                      Conversations de groupe indisponibles pour le moment.
+                    </Text>
+                  ) : null}
 
-                {extractGroupList.error ? (
-                  <Text className="px-2 py-1 text-xs text-destructive">
-                    {extractGroupList.error instanceof ApiError &&
-                    extractGroupList.error.status < 500
-                      ? extractGroupList.error.message
-                      : "La conversion en todoliste a échoué. Réessayez dans un instant."}
-                  </Text>
-                ) : null}
+                  {extractGroupList.error ? (
+                    <Text className="px-2 py-1 text-xs text-destructive">
+                      {extractGroupList.error instanceof ApiError &&
+                      extractGroupList.error.status < 500
+                        ? extractGroupList.error.message
+                        : "La conversion en todoliste a échoué. Réessayez dans un instant."}
+                    </Text>
+                  ) : null}
 
-                {conversationsOpen
-                  ? recent
-                      .slice(0, recentLimit)
-                      .map((entry) =>
-                        entry.kind === "personal" ? (
-                          renaming?.id === entry.conversation.id ? (
-                            <ConversationNameRow
-                              key={`personal-${entry.id}`}
-                              conversation={entry.conversation}
-                              onDone={() => setRenaming(null)}
-                            />
+                  {conversationsOpen
+                    ? recent
+                        .slice(0, recentLimit)
+                        .map((entry) =>
+                          entry.kind === "personal" ? (
+                            renaming?.id === entry.conversation.id ? (
+                              <ConversationNameRow
+                                key={`personal-${entry.id}`}
+                                conversation={entry.conversation}
+                                onDone={() => setRenaming(null)}
+                              />
+                            ) : (
+                              <ConversationRow
+                                key={`personal-${entry.id}`}
+                                conversation={entry.conversation}
+                                pathname={pathname}
+                                onOpen={go}
+                                onMenu={setConversationMenu}
+                                draggable={false}
+                              />
+                            )
                           ) : (
-                            <ConversationRow
-                              key={`personal-${entry.id}`}
-                              conversation={entry.conversation}
+                            <RecentGroupRow
+                              key={`group-${entry.id}`}
+                              group={entry.group}
                               pathname={pathname}
                               onOpen={go}
-                              onMenu={setConversationMenu}
-                              draggable={false}
+                              onMenu={setGroupMenu}
                             />
-                          )
-                        ) : (
-                          <RecentGroupRow
-                            key={`group-${entry.id}`}
-                            group={entry.group}
-                            pathname={pathname}
-                            onOpen={go}
-                            onMenu={setGroupMenu}
-                          />
-                        ),
-                      )
-                  : null}
+                          ),
+                        )
+                    : null}
 
-                {conversationsOpen && recent.length > recentLimit ? (
-                  <ShowMoreRow
-                    onPress={() => setRecentLimit((limit) => limit + RECENT_PAGE_SIZE)}
-                  />
-                ) : null}
-              </>
-            ) : null}
-          </ScrollView>
+                  {conversationsOpen && recent.length > recentLimit ? (
+                    <ShowMoreRow
+                      onPress={() => setRecentLimit((limit) => limit + RECENT_PAGE_SIZE)}
+                    />
+                  ) : null}
+                </>
+              ) : null}
+            </ScrollView>
+          )}
 
           {besideRail ? null : <Separator />}
 
@@ -1576,6 +1591,7 @@ const PANEL_TITLES: Partial<Record<SidebarPanel, string>> = {
   collaborations: "Collaborations",
   meeting: "Réunion",
   visio: "Visio",
+  mail: "Mails",
 };
 
 function PanelTitle({ title }: { title: string }) {

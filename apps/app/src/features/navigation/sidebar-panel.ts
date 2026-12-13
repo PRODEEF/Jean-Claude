@@ -3,8 +3,8 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 
 /**
  * Ce que montre la marge 2 (la barre à côté de la bande d'icônes) : celui de l'icône choisie dans la
- * marge 1 (demande de Yann, 13 décembre). Mails, Calendrier, Mes listes et l'accueil de la
- * collaboration portent déjà leur propre navigation au centre : la marge 2 s'efface alors.
+ * marge 1 (demande de Yann, 13 décembre). Calendrier, Mes listes et l'accueil de la collaboration
+ * portent déjà leur propre navigation au centre : la marge 2 s'efface alors. Mails y pose la sienne.
  */
 export type SidebarPanel =
   | "assistant"
@@ -19,7 +19,6 @@ export type SidebarPanel =
   | "collaboration";
 
 export const PANELS_WITHOUT_MARGIN: ReadonlySet<SidebarPanel> = new Set([
-  "mail",
   "calendar",
   "todo",
   "collaboration",
