@@ -51,6 +51,7 @@ import {
   TITLE_INSTRUCTION,
 } from "./conversation-title.js";
 import { claimsCreated, PENDING_REMINDER } from "./conversation-claims.js";
+import { forgetAgendaRecitals } from "./agenda-recital.js";
 import { describeDelay } from "./agenda-time.js";
 import { describePrompt, describeTurn } from "./turn-timing.js";
 import { parseRelativeDateFr } from "../../core/relative-date.js";
@@ -875,7 +876,12 @@ export class ConversationService {
 
     // Les messages `system` stockés ne sont pas rejouables comme des tours de
     // dialogue : la consigne système est reconstruite à chaque appel.
-    const dialogue = forgetSwitchedAside(history.items).filter((m) => m.role !== "system");
+    // Les anciens récapitulatifs d'agenda de l'assistant ne sont pas rejoués : le modèle les recopiait
+    // (une liste « 20h PERSO » inventée revenait de message en message).
+    const dialogue = forgetAgendaRecitals(
+      forgetSwitchedAside(history.items).filter((m) => m.role !== "system"),
+      context.timezone,
+    );
 
     // Une reprise sur le tout premier message le retirerait sans rien laisser
     // à quoi répondre : mieux vaut le dire que d'appeler le modèle à vide.
