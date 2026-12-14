@@ -51,6 +51,7 @@ import {
   TITLE_INSTRUCTION,
 } from "./conversation-title.js";
 import { claimsCreated, PENDING_REMINDER } from "./conversation-claims.js";
+import { forgetAgendaRecitals } from "./agenda-recital.js";
 import { describeDelay } from "./agenda-time.js";
 import { describePrompt, describeTurn } from "./turn-timing.js";
 import { parseRelativeDateFr } from "../../core/relative-date.js";
@@ -875,7 +876,12 @@ export class ConversationService {
 
     // Les messages `system` stockés ne sont pas rejouables comme des tours de
     // dialogue : la consigne système est reconstruite à chaque appel.
-    const dialogue = forgetSwitchedAside(history.items).filter((m) => m.role !== "system");
+    // Les anciens récapitulatifs d'agenda de l'assistant ne sont pas rejoués : le modèle les recopiait
+    // (une liste « 20h PERSO » inventée revenait de message en message).
+    const dialogue = forgetAgendaRecitals(
+      forgetSwitchedAside(history.items).filter((m) => m.role !== "system"),
+      context.timezone,
+    );
 
     // Une reprise sur le tout premier message le retirerait sans rien laisser
     // à quoi répondre : mieux vaut le dire que d'appeler le modèle à vide.
@@ -3999,6 +4005,9 @@ function describeOrganization(
   if (entries.length > 0) {
     lines.push(
       "",
+      `Il est ${hourOf(now)} : c'est « maintenant ». Une heure dite plus haut dans la conversation`,
+      "(« il est 16h ») est périmée.",
+      "",
       `Agenda, d'aujourd'hui à ${AGENDA_WINDOW_DAYS} jours : rendez-vous et listes datées, séries`,
       "dépliées. Les lignes d'aujourd'hui disent si elles sont passées ou dans combien de temps.",
       "Rien n'est lu au-delà : ne conclus pas d'une semaine vide qu'il n'y a rien de prévu plus tard.",
@@ -4026,6 +4035,9 @@ function describeOrganization(
       "pour éviter de proposer un créneau déjà pris, et pour proposer où caser quelque",
       "chose. Ne les récite pas sans qu'on te le demande.",
       "Ne cite jamais une tâche, une liste ou un rendez-vous qui n'est pas écrit ci-dessus.",
+      "Tes messages précédents dans cette conversation peuvent être faux ou périmés (autre heure,",
+      "listes inventées) : pour l'heure, l'agenda et les tâches, ne reprends jamais un chiffre, une",
+      "liste ou une tâche d'un message précédent. Seul ce contexte-ci fait foi.",
       "Quand une liste n'a que son titre et son nombre de tâches (hors aujourd'hui et demain),",
       "dis que tu n'as pas le détail de ses tâches plutôt que d'en inventer.",
     );

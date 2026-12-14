@@ -3961,6 +3961,16 @@ describe("ConversationService", () => {
         expect(system).toContain("c'est tout pour aujourd'hui");
       });
 
+      it("donne l'heure de référence et écarte les messages précédents comme source", async () => {
+        const llm = makeLlm();
+
+        await see(classic(), llm, makeUserRepository(), [dated()]);
+
+        const system = lastRequest(llm).system ?? "";
+        expect(system).toContain("Il est 14:30 : c'est « maintenant »");
+        expect(system).toContain("ne reprends jamais un chiffre");
+      });
+
       it("dit qu'il ne reste plus rien aujourd'hui quand tout est passé", async () => {
         const llm = makeLlm();
 
