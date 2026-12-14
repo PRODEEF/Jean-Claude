@@ -9,6 +9,8 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 export type SidebarPanel =
   | "assistant"
   | "conversations"
+  | "folders"
+  | "recents"
   | "collaborations"
   | "meeting"
   | "visio"
@@ -21,6 +23,8 @@ const STORAGE_KEY = "jc.sidebar.panel";
 const KNOWN: ReadonlySet<string> = new Set<SidebarPanel>([
   "assistant",
   "conversations",
+  "folders",
+  "recents",
   "collaborations",
   "meeting",
   "visio",
