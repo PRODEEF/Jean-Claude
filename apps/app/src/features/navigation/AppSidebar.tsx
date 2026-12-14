@@ -392,7 +392,7 @@ export function AppSidebar({
               setSidebarPanel("assistant");
               go("/assistant");
             }}
-            symbol={<AssistantInitials name={assistantName} active={pathname === "/assistant"} />}
+            symbol={<AssistantInitials name={assistantName} />}
           />
           <Button
             variant="ghost"
@@ -1648,25 +1648,18 @@ function PanelTitle({ title }: { title: string }) {
 }
 
 /** Pastille aux initiales de l'assistant (« JC ») : le raccourci du canal permanent dans la bande d'icônes. */
-function AssistantInitials({ name, active }: { name: string; active: boolean }) {
+function AssistantInitials({ name }: { name: string }) {
   const initials = name
     .split(/[\s-]+/)
     .filter(Boolean)
     .slice(0, 2)
     .map((word) => word.charAt(0).toUpperCase())
     .join("");
-  const disc = (
+  // Le même rond plein que « + », ouvert ou non (Yann, 14 décembre : pas d'anneau autour).
+  return (
     <View className="size-6 items-center justify-center rounded-full bg-primary">
       <Text className="text-[10px] font-bold text-primary-foreground">{initials}</Text>
     </View>
-  );
-  // Au repos, le même rond plein que « + » (Yann, 14 décembre) ; ouvert, un anneau l'entoure.
-  return active ? (
-    <View className="size-8 items-center justify-center rounded-full border-2 border-primary">
-      {disc}
-    </View>
-  ) : (
-    disc
   );
 }
 
