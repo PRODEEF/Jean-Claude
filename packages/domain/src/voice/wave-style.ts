@@ -7,11 +7,26 @@
  */
 
 /** Les familles d'onde : de la plus douce à la plus technique. */
-export const WAVE_STYLES = ["ribbons", "wave", "bars", "ecg", "vintage", "dots"] as const;
+export const WAVE_STYLES = [
+  "ribbons",
+  "silk",
+  "energy",
+  "relief",
+  "spectrum",
+  "wave",
+  "bars",
+  "ecg",
+  "vintage",
+  "dots",
+] as const;
 export type WaveStyle = (typeof WAVE_STYLES)[number];
 
 export const WAVE_STYLE_LABELS: Record<WaveStyle, string> = {
   ribbons: "Rubans",
+  silk: "Soie",
+  energy: "Énergie",
+  relief: "Relief",
+  spectrum: "Spectre",
   wave: "Vague",
   bars: "Barres",
   ecg: "Cardio",
@@ -50,6 +65,11 @@ export type WaveGradientDirection = (typeof WAVE_GRADIENT_DIRECTIONS)[number];
 export const WAVE_THICKNESSES = ["fine", "medium", "bold"] as const;
 export type WaveThickness = (typeof WAVE_THICKNESSES)[number];
 
+/** Vitesse de vibration : le temps de l'onde s'écoule plus ou moins vite que l'horloge. */
+export const WAVE_SPEEDS = ["slow", "normal", "fast"] as const;
+export type WaveSpeed = (typeof WAVE_SPEEDS)[number];
+export const WAVE_SPEED_FACTOR: Record<WaveSpeed, number> = { slow: 0.45, normal: 1, fast: 1.9 };
+
 /** Opacité du filtre sombre posé sur l'interface pendant que la voix parle. */
 export const WAVE_BACKDROPS = ["light", "medium", "deep"] as const;
 export type WaveBackdrop = (typeof WAVE_BACKDROPS)[number];
@@ -70,6 +90,9 @@ export type WaveSettings = {
   /** Onde symétrique par rapport à l'axe central. */
   mirror: boolean;
   backdrop: WaveBackdrop;
+  speed: WaveSpeed;
+  /** L'onde gonfle et retombe avec la voix ; sinon elle ondule à amplitude constante. */
+  followVoice: boolean;
 };
 
 export const DEFAULT_WAVE_SETTINGS: WaveSettings = {
@@ -81,6 +104,8 @@ export const DEFAULT_WAVE_SETTINGS: WaveSettings = {
   glow: true,
   mirror: true,
   backdrop: "medium",
+  speed: "normal",
+  followVoice: true,
 };
 
 const HEX = /^#[0-9a-fA-F]{6}$/;
@@ -123,6 +148,8 @@ export function parseWaveSettings(raw: unknown): WaveSettings {
     glow: read("glow") !== false,
     mirror: read("mirror") !== false,
     backdrop: oneOf(read("backdrop"), WAVE_BACKDROPS, DEFAULT_WAVE_SETTINGS.backdrop),
+    speed: oneOf(read("speed"), WAVE_SPEEDS, DEFAULT_WAVE_SETTINGS.speed),
+    followVoice: read("followVoice") !== false,
   };
 }
 
