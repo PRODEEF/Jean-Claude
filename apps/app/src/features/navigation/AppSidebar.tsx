@@ -102,8 +102,8 @@ import {
   useSectionConversations,
 } from "@/features/meeting/use-section-conversations";
 
-/** Largeur de la barre latérale avant tout ajustement — les 256 pt de `w-64`. */
-export const SIDEBAR_DEFAULT_WIDTH = 256;
+/** Largeur de la barre latérale avant tout ajustement (Yann, 14 décembre : 200 pt). */
+export const SIDEBAR_DEFAULT_WIDTH = 200;
 
 /**
  * Bornes du redimensionnement.
@@ -194,6 +194,9 @@ export function AppSidebar({
   }, [pathPanel]);
   /** Ce que la marge 2 montre : seulement dans la barre posée à côté de la bande. */
   const showPanel = (key: SidebarPanel) => !besideRail || panel === key;
+  // Dossiers et Récents ont leur propre icône, et se retrouvent aussi dans la marge « Conversations ».
+  const showConversationPart = (part: "folders" | "recents") =>
+    !besideRail || panel === "conversations" || panel === part;
   // Mails pose son arborescence dans la marge 2 : elle la montre tant que l'écran la fournit.
   const slot = useSidebarSlot();
   const hostsSlot = besideRail && (panel === "mail" || panel === "settings") && slot !== null;
@@ -389,7 +392,7 @@ export function AppSidebar({
               setSidebarPanel("assistant");
               go("/assistant");
             }}
-            symbol={<AssistantInitials name={assistantName} active={pathname === "/assistant"} />}
+            symbol={<AssistantInitials name={assistantName} />}
           />
           <Button
             variant="ghost"
@@ -405,10 +408,20 @@ export function AppSidebar({
           <RailButton
             icon={MessageCircle}
             label="Conversations"
-            tone={strongestTone([recentTone, foldersTone])}
             active={railExpanded && panel === "conversations"}
             onPress={() => {
               setSidebarPanel("conversations");
+              onExpand?.();
+            }}
+          />
+          <RailButton
+            icon={FolderIcon}
+            label="Mes dossiers"
+            tone={foldersTone}
+            active={railExpanded && panel === "folders"}
+            onPress={() => {
+              setSidebarPanel("folders");
+              if (!foldersOpen) toggleFolders();
               onExpand?.();
             }}
           />
@@ -429,6 +442,17 @@ export function AppSidebar({
             active={railExpanded && panel === "collaborations"}
             onPress={() => {
               setSidebarPanel("collaborations");
+              onExpand?.();
+            }}
+          />
+          <RailButton
+            icon={MessagesSquare}
+            label="Récents"
+            tone={recentTone}
+            active={railExpanded && panel === "recents"}
+            onPress={() => {
+              setSidebarPanel("recents");
+              if (!conversationsOpen) toggleConversations();
               onExpand?.();
             }}
           />
@@ -677,7 +701,7 @@ export function AppSidebar({
                 />
               ))}
 
-              {showPanel("conversations") ? (
+              {showConversationPart("folders") ? (
                 <>
                   <View ref={rootDropRef} className={cx("rounded-md", isOverRoot)}>
                     <SectionLabel
@@ -803,7 +827,7 @@ export function AppSidebar({
                 </>
               ) : null}
 
-              {showPanel("conversations") ? (
+              {showConversationPart("recents") ? (
                 <>
                   {/* Toutes les conversations, personnelles et de groupe, à plat — y
             compris celles déjà rangées dans un dossier. Ce n'est pas une
@@ -1585,6 +1609,8 @@ const SECTION_LIST = [SECTIONS.meeting, SECTIONS.visio];
 /** Le titre bleu qui ouvre la marge 2, d'après l'icône choisie dans la marge 1 (Yann, 13 décembre). */
 const PANEL_TITLES: Partial<Record<SidebarPanel, string>> = {
   conversations: "Conversations",
+  folders: "Dossiers",
+  recents: "Récents",
   collaborations: "Collaborations",
   meeting: "Réunion",
   visio: "Visio",
@@ -1622,25 +1648,17 @@ function PanelTitle({ title }: { title: string }) {
 }
 
 /** Pastille aux initiales de l'assistant (« JC ») : le raccourci du canal permanent dans la bande d'icônes. */
-function AssistantInitials({ name, active }: { name: string; active: boolean }) {
+function AssistantInitials({ name }: { name: string }) {
   const initials = name
     .split(/[\s-]+/)
     .filter(Boolean)
     .slice(0, 2)
     .map((word) => word.charAt(0).toUpperCase())
     .join("");
+  // Le même rond plein que « + », ouvert ou non (Yann, 14 décembre : pas d'anneau autour).
   return (
-    <View
-      className={cn(
-        "size-6 items-center justify-center rounded-full border-2 border-primary",
-        active ? "bg-primary" : "",
-      )}
-    >
-      <Text
-        className={cn("text-[10px] font-bold", active ? "text-primary-foreground" : "text-primary")}
-      >
-        {initials}
-      </Text>
+    <View className="size-6 items-center justify-center rounded-full bg-primary">
+      <Text className="text-[10px] font-bold text-primary-foreground">{initials}</Text>
     </View>
   );
 }
