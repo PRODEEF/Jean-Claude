@@ -3,42 +3,34 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 
 /**
  * Ce que montre la marge 2 (la barre à côté de la bande d'icônes) : celui de l'icône choisie dans la
- * marge 1 (demande de Yann, 13 décembre). Calendrier, Mes listes et l'accueil de la collaboration
- * portent déjà leur propre navigation au centre : la marge 2 s'efface alors. Mails y pose la sienne.
+ * marge 1 (demande de Yann, 13 décembre). Chaque panneau porte son bandeau bleu ; Calendrier et Mes
+ * listes n'ont encore rien dessous, Réglages y range ses rubriques, Mails son arborescence.
  */
 export type SidebarPanel =
   | "assistant"
-  | "recents"
-  | "folders"
+  | "conversations"
   | "collaborations"
   | "meeting"
   | "visio"
   | "mail"
   | "calendar"
   | "todo"
-  | "collaboration";
-
-export const PANELS_WITHOUT_MARGIN: ReadonlySet<SidebarPanel> = new Set([
-  "calendar",
-  "todo",
-  "collaboration",
-]);
+  | "settings";
 
 const STORAGE_KEY = "jc.sidebar.panel";
 const KNOWN: ReadonlySet<string> = new Set<SidebarPanel>([
   "assistant",
-  "recents",
-  "folders",
+  "conversations",
   "collaborations",
   "meeting",
   "visio",
   "mail",
   "calendar",
   "todo",
-  "collaboration",
+  "settings",
 ]);
 
-let current: SidebarPanel = "recents";
+let current: SidebarPanel = "conversations";
 const listeners = new Set<() => void>();
 
 // Partagé entre la bande et la barre : ce sont deux instances du même composant.
@@ -49,7 +41,7 @@ AsyncStorage.getItem(STORAGE_KEY)
       listeners.forEach((listener) => listener());
     }
   })
-  // Stockage indisponible (navigation privée) : on repart de « Récents ».
+  // Stockage indisponible (navigation privée) : on repart de « Conversations ».
   .catch(() => undefined);
 
 export function setSidebarPanel(panel: SidebarPanel): void {
@@ -72,7 +64,7 @@ export function useSidebarPanel(): SidebarPanel {
   );
 }
 
-/** L'icône dont l'écran ouvert dépend ; `null` quand l'écran n'en désigne aucune (une conversation, les réglages). */
+/** L'icône dont l'écran ouvert dépend ; `null` quand l'écran n'en désigne aucune (le diagnostic, la revue des retours). */
 export function panelOfPath(pathname: string): SidebarPanel | null {
   if (pathname === "/assistant") return "assistant";
   if (pathname === "/mail") return "mail";
@@ -80,7 +72,8 @@ export function panelOfPath(pathname: string): SidebarPanel | null {
   if (pathname === "/todo") return "todo";
   if (pathname === "/meeting") return "meeting";
   if (pathname === "/visio") return "visio";
-  if (pathname === "/collaboration") return "collaboration";
-  if (pathname.startsWith("/workspace/")) return "collaborations";
+  if (pathname === "/settings") return "settings";
+  if (pathname === "/collaboration" || pathname.startsWith("/workspace/")) return "collaborations";
+  if (pathname === "/chat" || pathname.startsWith("/chat/")) return "conversations";
   return null;
 }
