@@ -96,7 +96,7 @@ export default function AppLayout() {
                 onCollapse={() => setPreference(false)}
               />
             ) : null}
-            <SidebarChromeProvider collapsed={!visible && !docked}>
+            <SidebarChromeProvider collapsed={!visible && !docked} marginShown={docked && visible}>
               {/* Le volet de droite n'existe que sur grand écran : sur téléphone, il
              deviendra une page à part, et en attendant l'écran garde son geste. */}
               <DetailPaneProvider available={expanded}>
