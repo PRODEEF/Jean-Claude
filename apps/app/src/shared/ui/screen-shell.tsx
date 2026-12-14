@@ -11,6 +11,7 @@ import {
 import { ChevronLeft, Search, X } from "lucide-react-native";
 import { fontSize, fontWeight, MIN_TOUCH_TARGET, spacing } from "@jc/design";
 import { FONT_FAMILY } from "@/shared/lib/fonts";
+import { NotificationBell } from "@/features/notifications/NotificationBell";
 import { APP_VERSION } from "@/shared/lib/version";
 import { useBreakpoint } from "@/shared/hooks/use-breakpoint";
 import { useShortcuts } from "@/shared/providers/shortcuts";
@@ -203,6 +204,7 @@ export function ScreenHeader({ title, search: ownSearch, action, onBack }: Scree
 
       {/* À l'extrême droite, après la commande : le même repère sur tous les
           écrans pour dire quelle version on regarde. */}
+      <NotificationBell />
       <VersionLabel />
     </View>
   );
