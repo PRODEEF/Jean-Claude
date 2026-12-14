@@ -3924,6 +3924,55 @@ describe("ConversationService", () => {
         expect(system).toContain("dans 1 liste");
       });
 
+      it("détaille d'abord ce qui reste aujourd'hui, avant les listes du matin déjà passées", async () => {
+        const llm = makeLlm();
+        // Sept listes passées de quinze tâches : 105 lignes, plus que la réserve de détail.
+        const morning = Array.from({ length: 7 }, (_, index) =>
+          dated({
+            id: `matin-${index}`,
+            title: `MATIN ${index}`,
+            dueAt: `2026-09-02T0${index + 1}:00:00.000Z`,
+            tasks: Array.from({ length: 15 }, (_unused, task) =>
+              makeTaskListItem({ id: `m${index}-${task}`, title: `Tâche ${index}-${task}` }),
+            ),
+          }),
+        );
+        const evening = dated({
+          id: "soir",
+          title: "SOIR",
+          dueAt: "2026-09-02T15:00:00.000Z",
+          tasks: [makeTaskListItem({ id: "s1", title: "Appeler le garage", done: false })],
+        });
+
+        await see(classic(), llm, makeUserRepository(), [...morning, evening]);
+
+        expect(lastRequest(llm).system ?? "").toContain("• Appeler le garage");
+      });
+
+      it("dit quel est le dernier élément d'aujourd'hui pour conclure « c'est tout »", async () => {
+        const llm = makeLlm();
+
+        await see(classic(), llm, makeUserRepository(), [
+          dated({ title: "SOIR", dueAt: "2026-09-02T15:00:00.000Z" }),
+        ]);
+
+        const system = lastRequest(llm).system ?? "";
+        expect(system).toContain("Dernier élément d'aujourd'hui : « SOIR » à 17:00");
+        expect(system).toContain("c'est tout pour aujourd'hui");
+      });
+
+      it("dit qu'il ne reste plus rien aujourd'hui quand tout est passé", async () => {
+        const llm = makeLlm();
+
+        await see(classic(), llm, makeUserRepository(), [
+          dated({ title: "MATIN", dueAt: "2026-09-02T08:00:00.000Z" }),
+        ]);
+
+        expect(lastRequest(llm).system ?? "").toContain(
+          "Plus rien de prévu aujourd'hui à partir de maintenant",
+        );
+      });
+
       it("ne remet pas une liste datée hors de la fenêtre de sept jours", async () => {
         const llm = makeLlm();
 
