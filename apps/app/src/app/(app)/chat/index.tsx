@@ -10,6 +10,7 @@ import { ThinkingIndicator } from "@/features/conversation/ThinkingIndicator";
 import { useAttachmentPicker } from "@/features/conversation/hooks/use-attachment-picker";
 import { useComposerAttachments } from "@/features/conversation/hooks/use-composer-attachments";
 import { Icon } from "@/shared/ui/icon";
+import { NotificationBell } from "@/features/notifications/NotificationBell";
 import { VersionLabel } from "@/shared/ui/screen-shell";
 import { Text } from "@/shared/ui/text";
 import { useCurrentUser } from "@/shared/hooks/use-current-user";
@@ -117,7 +118,8 @@ export default function ChatHomeScreen() {
         breakpoint === "expanded" ? "p-6" : "p-4",
       )}
     >
-      <View style={styles.version}>
+      <View style={[styles.version, { flexDirection: "row", alignItems: "center" }]}>
+        <NotificationBell />
         <VersionLabel />
       </View>
 
