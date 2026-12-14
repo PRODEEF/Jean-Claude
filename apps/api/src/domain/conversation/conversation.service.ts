@@ -90,6 +90,7 @@ import type { DueOccurrence, TaskService } from "../task/task.service.js";
 import type { IMemoryRepository } from "../memory/memory.repository.interface.js";
 import type { IUserRepository } from "../user/user.repository.interface.js";
 import type { IConversationRepository } from "./conversation.repository.interface.js";
+import type { InvitationAnnouncer } from "./invitation-announcement.js";
 
 /** Nombre de messages de contexte envoyés au modèle à chaque tour. */
 const CONTEXT_WINDOW_MESSAGES = 40;
@@ -365,6 +366,8 @@ export class ConversationService {
     private readonly memories?: IMemoryRepository,
     /** Les tests du rangement le rétablissent ; en production, c'est `FOLDER_SUGGESTIONS_ENABLED`. */
     private readonly proposeFolders: boolean = FOLDER_SUGGESTIONS_ENABLED,
+    /** Absent (tests) : le canal ne dit rien des invitations. */
+    private readonly invitations?: InvitationAnnouncer,
   ) {}
 
   list(
@@ -397,7 +400,12 @@ export class ConversationService {
    * L'unicité est garantie par un index partiel en base : deux requêtes
    * concurrentes ne peuvent pas créer deux canaux pour le même utilisateur.
    */
-  async getOrCreateAssistantChannel(userId: string, accessToken: string): Promise<Conversation> {
+  async getOrCreateAssistantChannel(
+    userId: string,
+    accessToken: string,
+    /** Adresse de l'utilisateur : sans elle, le canal ne parle pas des invitations. */
+    email?: string,
+  ): Promise<Conversation> {
     const existing = await this.conversations.findAssistantChannel(accessToken);
     const context = await this.contextFor(userId, accessToken);
 
@@ -434,6 +442,20 @@ export class ConversationService {
       // trigger vient de poser, sans quoi la pastille resterait éteinte à la
       // toute première connexion malgré la question qui attend une réponse.
       return this.getById(channel.id, accessToken);
+    }
+
+    // Une invitation en attente est dite tout de suite, mais après l'accueil : la première
+    // connexion commence par se présenter (Yann, 13 décembre).
+    if (!context.onboarding && this.invitations && email) {
+      const posted = await this.invitations.announce({
+        userId,
+        email,
+        displayName: context.displayName,
+        channelId: channel.id,
+        accessToken,
+      });
+      // Relu : le message posé a fait monter le compteur de non lus.
+      if (posted) return this.getById(channel.id, accessToken);
     }
 
     return channel;
