@@ -55,6 +55,8 @@ export * from "./task/series";
 export * from "./diagnostic/call-log";
 export * from "./user/remembered-theme";
 export * from "./voice/hud";
+export * from "./voice/wave-style";
+export * from "./voice/wave-geometry";
 export * from "./voice/greeting";
 export * from "./voice/speech";
 export * from "./voice/speech-text";
