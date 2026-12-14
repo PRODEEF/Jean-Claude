@@ -1,15 +1,19 @@
 import { useEffect, useRef, useState } from "react";
-import { Modal, Pressable, useWindowDimensions, View } from "react-native";
+import { Modal, Platform, Pressable, View } from "react-native";
 import { X } from "lucide-react-native";
-import { buildPalette } from "@jc/design";
-import { speakingDurationMs, stripSpeechSymbols, subtitleAt } from "@jc/domain";
+import {
+  speakingDurationMs,
+  stripSpeechSymbols,
+  subtitleAt,
+  WAVE_BACKDROP_OPACITY,
+} from "@jc/domain";
 import {
   serverSpeechActive,
   speechProgress,
   useSpeech,
 } from "@/features/conversation/hooks/use-speech";
 import { useProfile } from "@/shared/hooks/use-profile";
-import { useTheme } from "@/shared/providers/theme-provider";
+import { useVoiceWaveSettings } from "@/shared/lib/voice-wave-settings";
 import { markdownToSpeech } from "@/shared/lib/markdown";
 import { Button } from "@/shared/ui/button";
 import { Icon } from "@/shared/ui/icon";
@@ -42,10 +46,6 @@ export function VoiceWindow({
   onClose: () => void;
 }) {
   const name = useProfile().data?.preferences.assistantName ?? "Jean-Claude";
-  const { palette } = useTheme();
-  // Même fond que l'écran de voix (toujours sombre) : les boutons ne forment pas une bande à part.
-  const darkBackground = buildPalette("dark", palette.accent).background;
-  const { width } = useWindowDimensions();
   const { speakingId, toggle } = useSpeech();
 
   // Sous-titres sans signes décoratifs ; les capitales restent comme écrites (seule la voix les change).
@@ -129,41 +129,45 @@ export function VoiceWindow({
       : phase === "waiting"
         ? `${name} a un message pour vous`
         : "";
-  const side = Math.min(400, width - 32);
+  const [waveSettings] = useVoiceWaveSettings();
+  const veil = WAVE_BACKDROP_OPACITY[waveSettings.backdrop];
 
   return (
     <Modal transparent animationType="fade" visible onRequestClose={close}>
-      <View className="flex-1 items-center justify-center bg-black/70">
-        <View
-          className="overflow-hidden rounded-3xl border border-border"
-          style={{ width: side }}
-          accessibilityViewIsModal
-        >
-          <VoiceHud state={state} subtitle={subtitle} title={name} />
+      {/* Un filtre sombre sur toute l'interface, l'onde par-dessus : plus une fenêtre, un voile
+          (Yann, 14 décembre). Sur le web, l'interface derrière est aussi légèrement floutée. */}
+      <View
+        className="flex-1 items-center justify-center"
+        style={[
+          { backgroundColor: `rgba(0,0,0,${veil})` },
+          Platform.OS === "web" ? ({ backdropFilter: "blur(6px)" } as object) : null,
+        ]}
+        accessibilityViewIsModal
+      >
+        <VoiceHud state={state} subtitle={subtitle} title={name} />
 
-          <View className="absolute right-2 top-2">
-            <Button
-              variant="ghost"
-              size="icon"
-              onPress={close}
-              accessibilityLabel="Fermer"
-              className="bg-transparent"
-            >
-              <Icon as={X} size={18} className="text-muted-foreground" />
-            </Button>
-          </View>
-
-          {phase === "waiting" ? (
-            <View className="items-center gap-2 pb-6" style={{ backgroundColor: darkBackground }}>
-              <Button onPress={start} accessibilityLabel="Écouter le message de Jean-Claude">
-                <Text>Écouter</Text>
-              </Button>
-              <Pressable onPress={close} accessibilityRole="button" accessibilityLabel="Plus tard">
-                <Text className="text-sm text-muted-foreground">Plus tard</Text>
-              </Pressable>
-            </View>
-          ) : null}
+        <View className="absolute right-4 top-4">
+          <Button
+            variant="ghost"
+            size="icon"
+            onPress={close}
+            accessibilityLabel="Fermer"
+            className="bg-transparent"
+          >
+            <Icon as={X} size={22} color="#FFFFFF" />
+          </Button>
         </View>
+
+        {phase === "waiting" ? (
+          <View className="absolute inset-x-0 bottom-12 items-center gap-3">
+            <Button onPress={start} accessibilityLabel="Écouter le message de Jean-Claude">
+              <Text>Écouter</Text>
+            </Button>
+            <Pressable onPress={close} accessibilityRole="button" accessibilityLabel="Plus tard">
+              <Text className="text-sm text-white/70">Plus tard</Text>
+            </Pressable>
+          </View>
+        ) : null}
       </View>
     </Modal>
   );

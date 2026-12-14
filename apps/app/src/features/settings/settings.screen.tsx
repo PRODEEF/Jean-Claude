@@ -15,6 +15,7 @@ import {
   MORNING_BRIEF_HOUR_CHOICES,
   ASSISTANT_MODELS,
   DEFAULT_DAY_PART_BOUNDS,
+  DEFAULT_WAVE_SETTINGS,
   EVENING_FROM_CHOICES,
   LANGUAGE_NAMES,
   LANGUAGES,
@@ -44,6 +45,8 @@ import { FORM_MAX_WIDTH, ScreenShell } from "@/shared/ui/screen-shell";
 import { SegmentedControl } from "@/shared/ui/segmented-control";
 import { Select } from "@/shared/ui/select";
 import { useCalendarSettings } from "@/shared/lib/calendar-settings";
+import { useVoiceWaveSettings } from "@/shared/lib/voice-wave-settings";
+import { WavePalettePicker, WavePreview, WaveStylePicker } from "./VoiceWaveDesigner";
 import { Separator } from "@/shared/ui/separator";
 import { Switch } from "@/shared/ui/switch";
 import { useVoiceGreetingSetting } from "@/shared/lib/voice-greeting-setting";
@@ -176,6 +179,7 @@ export function SettingsScreen() {
   const [voiceGreeting, setVoiceGreeting] = useVoiceGreetingSetting();
   const [voiceReply, setVoiceReply] = useVoiceReplySetting();
   const [calendarSettings, updateCalendarSettings] = useCalendarSettings();
+  const [waveSettings, updateWave] = useVoiceWaveSettings();
   const { displayName, initials } = useCurrentUser();
   const { data: profile } = useProfile();
   const updateProfile = useUpdateProfile();
@@ -575,6 +579,75 @@ export function SettingsScreen() {
               value={profile?.preferences.calendarDefaultView ?? "todo"}
               onChange={(value) => updateProfile.mutate({ calendarDefaultView: value })}
             />
+          </SettingRow>
+        </Section>
+
+        <Section
+          title="Onde de la voix"
+          description="Dessinez l'onde qui s'affiche quand Jean-Claude vous parle. Réglage de cet appareil seulement."
+        >
+          <View className="px-4 py-3">
+            <WavePreview settings={waveSettings} />
+          </View>
+          <WaveStylePicker settings={waveSettings} onChange={(style) => updateWave({ style })} />
+          <WavePalettePicker settings={waveSettings} onChange={updateWave} />
+          <SettingRow label="Sens du dégradé" stackOnPhone>
+            <SegmentedControl
+              options={[
+                { value: "horizontal", label: "Horizontal" },
+                { value: "vertical", label: "Vertical" },
+              ]}
+              value={waveSettings.gradient}
+              onChange={(gradient) => updateWave({ gradient })}
+            />
+          </SettingRow>
+          <SettingRow label="Épaisseur du trait" stackOnPhone>
+            <SegmentedControl
+              options={[
+                { value: "fine", label: "Fin" },
+                { value: "medium", label: "Moyen" },
+                { value: "bold", label: "Épais" },
+              ]}
+              value={waveSettings.thickness}
+              onChange={(thickness) => updateWave({ thickness })}
+            />
+          </SettingRow>
+          <SettingRow label="Halo lumineux" hint="Une lueur douce autour du trait.">
+            <Switch
+              value={waveSettings.glow}
+              onValueChange={(glow) => updateWave({ glow })}
+              accessibilityLabel="Halo lumineux"
+            />
+          </SettingRow>
+          <SettingRow label="Onde en miroir" hint="Symétrique de part et d'autre de l'axe central.">
+            <Switch
+              value={waveSettings.mirror}
+              onValueChange={(mirror) => updateWave({ mirror })}
+            />
+          </SettingRow>
+          <SettingRow
+            label="Voile sur l'application"
+            hint="Plus il est sombre, mieux l'onde se détache de ce qu'il y a derrière."
+            stackOnPhone
+          >
+            <SegmentedControl
+              options={[
+                { value: "light", label: "Léger" },
+                { value: "medium", label: "Moyen" },
+                { value: "deep", label: "Sombre" },
+              ]}
+              value={waveSettings.backdrop}
+              onChange={(backdrop) => updateWave({ backdrop })}
+            />
+          </SettingRow>
+          <SettingRow label="Revenir au dessin d'origine">
+            <Pressable
+              onPress={() => updateWave(DEFAULT_WAVE_SETTINGS)}
+              accessibilityRole="button"
+              accessibilityLabel="Revenir au dessin d'origine de l'onde"
+            >
+              <Text className="text-sm font-medium text-primary">Réinitialiser</Text>
+            </Pressable>
           </SettingRow>
         </Section>
 
