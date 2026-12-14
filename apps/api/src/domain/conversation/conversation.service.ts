@@ -3912,6 +3912,25 @@ function describeOrganization(
     return lines;
   };
 
+  // Le détail se distribue par utilité, pas par ordre d'horloge : ce qui reste aujourd'hui d'abord,
+  // puis demain, enfin ce qui est déjà passé. Dans l'ordre de la journée, les listes du matin
+  // épuisaient la réserve et celles de la fin n'avaient plus que leur titre (Yann, 14 décembre :
+  // « il a pris les deux premières tâches alors que la logique était de prendre celles de fin »).
+  const details = new Map<DueOccurrence, string[]>();
+  organization.due
+    .filter(({ occurrence }) => {
+      const day = calendarDateIn(new Date(occurrence.startsAt), zone);
+      return (day === today || day === tomorrow) && occurrence.doneAt === null;
+    })
+    .map((item) => {
+      const start = new Date(item.occurrence.startsAt).getTime();
+      const isToday = calendarDateIn(new Date(item.occurrence.startsAt), zone) === today;
+      const rank = !isToday ? 1 : item.occurrence.allDay || start >= nowMs ? 0 : 2;
+      return { item, start, rank };
+    })
+    .sort((a, b) => a.rank - b.rank || a.start - b.start)
+    .forEach(({ item }) => details.set(item, taskLines(item.list)));
+
   const entries = [
     ...organization.events.map((event) => ({
       at: new Date(event.startsAt).getTime(),
@@ -3919,10 +3938,9 @@ function describeOrganization(
         `- ${describeWhen(event.startsAt, event.allDay, timezone)}${timing(event.startsAt, event.allDay)} — ${event.title}${idOfEvent(event)}`,
       ],
     })),
-    ...organization.due.map(({ list, occurrence }) => {
-      const day = calendarDateIn(new Date(occurrence.startsAt), zone);
-      const detail =
-        (day === today || day === tomorrow) && occurrence.doneAt === null ? taskLines(list) : [];
+    ...organization.due.map((item) => {
+      const { list, occurrence } = item;
+      const detail = details.get(item) ?? [];
       return {
         at: new Date(occurrence.startsAt).getTime(),
         lines: [
@@ -3943,6 +3961,30 @@ function describeOrganization(
       calendarDateIn(new Date(occurrence.startsAt), zone) === today &&
       new Date(occurrence.startsAt).getTime() >= nowMs,
   );
+  // La fin de la journée, dite : sans elle le modèle ne sait pas conclure « c'est tout pour aujourd'hui ».
+  const hourOf = (instant: Date): string =>
+    new Intl.DateTimeFormat("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone: zone }).format(
+      instant,
+    );
+  const upcomingMoments = [
+    ...organization.events
+      .filter(
+        (event) =>
+          !event.allDay &&
+          calendarDateIn(new Date(event.startsAt), zone) === today &&
+          new Date(event.startsAt).getTime() >= nowMs,
+      )
+      .map((event) => ({ at: new Date(event.startsAt), title: event.title })),
+    ...upcomingToday.map(({ list, occurrence }) => ({
+      at: new Date(occurrence.startsAt),
+      title: list.title,
+    })),
+  ].sort((a, b) => a.at.getTime() - b.at.getTime());
+  const lastMoment = upcomingMoments[upcomingMoments.length - 1];
+  const endOfDay = lastMoment
+    ? `Dernier élément d'aujourd'hui : « ${lastMoment.title} » à ${hourOf(lastMoment.at)}. Après lui, il n'y a plus rien de prévu aujourd'hui : dis-le (« c'est tout pour aujourd'hui »).`
+    : "Plus rien de prévu aujourd'hui à partir de maintenant : dis-le (« c'est tout pour aujourd'hui »).";
+
   const remainingTasks = upcomingToday.reduce(
     (sum, { list }) => sum + list.tasks.filter((task) => !task.done).length,
     0,
@@ -3964,6 +4006,7 @@ function describeOrganization(
       "",
       `Reste à faire aujourd'hui à partir de maintenant : ${remainingTasks} tâche${remainingTasks > 1 ? "s" : ""}`,
       `dans ${upcomingToday.length} liste${upcomingToday.length > 1 ? "s" : ""} (les lignes « passé » ne comptent pas). Recopie ce total, ne le recalcule pas.`,
+      endOfDay,
     );
   }
   if (open.length > 0) {
