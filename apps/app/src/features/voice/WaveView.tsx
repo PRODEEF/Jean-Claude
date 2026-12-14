@@ -3,6 +3,7 @@ import { View, type LayoutChangeEvent } from "react-native";
 import Svg, { Defs, LinearGradient, Path, Stop } from "react-native-svg";
 import {
   simulatedLevel,
+  WAVE_SPEED_FACTOR,
   waveColors,
   waveformSamples,
   waveShapes,
@@ -17,6 +18,8 @@ const THICKNESS: Record<WaveThickness, number> = { fine: 1.5, medium: 3, bold: 5
 const SAMPLES = 96;
 /** Images par seconde : le dessin se refait à chaque image, 30 suffisent à l'œil. */
 const FRAME_MS = 33;
+/** Niveau de l'onde quand elle ne suit pas la voix : assez haut pour bien remplir l'écran. */
+const STEADY_LEVEL = 0.38;
 
 /**
  * L'onde de la voix, dessinée d'après les réglages de l'utilisateur (type, couleurs, dégradé,
@@ -58,12 +61,16 @@ export function WaveView({
   const onLayout = (event: LayoutChangeEvent) => setWidth(event.nativeEvent.layout.width);
 
   const colors = waveColors(settings, accent);
+  // La vitesse de vibration étire ou resserre le temps de l'onde, rythme des syllabes compris.
+  const time = still ? seconds : seconds * WAVE_SPEED_FACTOR[settings.speed];
   // Gonflé : une onde au niveau brut occupait un tiers de sa hauteur, loin de « une bonne partie de
   // l'écran » (Yann, 14 décembre).
-  const raw = still ? 0.75 : (level ?? simulatedLevel(seconds, state));
+  // Sans « suivre la voix », l'amplitude reste constante : l'onde ondule sans gonfler ni retomber.
+  const followed = level ?? simulatedLevel(time, state);
+  const raw = still ? 0.75 : settings.followVoice || state === "idle" ? followed : STEADY_LEVEL;
   const current = Math.min(1, raw * 1.7);
   // Un filet de repos quand la voix se tait : l'onde ne disparaît pas, elle respire.
-  const samples = waveformSamples(seconds, state === "idle" && !still ? 0.06 : current, SAMPLES);
+  const samples = waveformSamples(time, state === "idle" && !still ? 0.06 : current, SAMPLES);
   const thickness = THICKNESS[settings.thickness];
   const shapes =
     width > 0
@@ -73,7 +80,7 @@ export function WaveView({
           height,
           thickness,
           mirror: settings.mirror,
-          seconds,
+          seconds: time,
         })
       : [];
   const horizontal = settings.gradient === "horizontal";
@@ -103,7 +110,7 @@ export function WaveView({
               strokeLinejoin: "round" as const,
             };
             const parts = [];
-            if (settings.glow) {
+            if (settings.glow && shape.halo !== false) {
               parts.push(
                 shape.stroke ? (
                   <Path

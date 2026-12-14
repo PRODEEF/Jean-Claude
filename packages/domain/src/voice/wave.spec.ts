@@ -4,6 +4,7 @@ import {
   DEFAULT_WAVE_SETTINGS,
   parseWaveSettings,
   WAVE_PALETTES,
+  WAVE_SPEED_FACTOR,
   WAVE_STYLES,
   waveColors,
 } from "./wave-style";
@@ -40,6 +41,35 @@ describe("waveShapes", () => {
     for (const style of WAVE_STYLES) {
       expect(waveShapes(style, quiet).length).toBeGreaterThan(0);
     }
+  });
+});
+
+describe("nouvelles familles d'onde", () => {
+  it("la soie et le relief empilent des dizaines de filets", () => {
+    expect(waveShapes("silk", input(false)).length).toBeGreaterThanOrEqual(18);
+    expect(waveShapes("relief", input(false)).length).toBeGreaterThanOrEqual(12);
+  });
+
+  it("l'énergie ferme ses voiles pour les remplir", () => {
+    const veils = waveShapes("energy", input(true)).filter((shape) => !shape.stroke);
+    expect(veils.length).toBeGreaterThan(0);
+    for (const veil of veils) expect(veil.d.endsWith("Z")).toBe(true);
+  });
+});
+
+describe("vitesse et suivi de la voix", () => {
+  it("accélère de lente à rapide", () => {
+    expect(WAVE_SPEED_FACTOR.slow).toBeLessThan(WAVE_SPEED_FACTOR.normal);
+    expect(WAVE_SPEED_FACTOR.normal).toBeLessThan(WAVE_SPEED_FACTOR.fast);
+  });
+
+  it("relit la vitesse et le suivi, et retombe sur le défaut sinon", () => {
+    expect(parseWaveSettings({ speed: "fast", followVoice: false })).toMatchObject({
+      speed: "fast",
+      followVoice: false,
+    });
+    expect(parseWaveSettings({ speed: "turbo" }).speed).toBe(DEFAULT_WAVE_SETTINGS.speed);
+    expect(parseWaveSettings({}).followVoice).toBe(true);
   });
 });
 

@@ -612,6 +612,27 @@ export function SettingsScreen() {
               onChange={(thickness) => updateWave({ thickness })}
             />
           </SettingRow>
+          <SettingRow label="Vitesse de vibration" stackOnPhone>
+            <SegmentedControl
+              options={[
+                { value: "slow", label: "Lente" },
+                { value: "normal", label: "Normale" },
+                { value: "fast", label: "Rapide" },
+              ]}
+              value={waveSettings.speed}
+              onChange={(speed) => updateWave({ speed })}
+            />
+          </SettingRow>
+          <SettingRow
+            label="Suivre le rythme de la voix"
+            hint="L'onde gonfle et retombe avec la voix. Décochée, elle ondule à amplitude constante."
+          >
+            <Switch
+              value={waveSettings.followVoice}
+              onValueChange={(followVoice) => updateWave({ followVoice })}
+              accessibilityLabel="Suivre le rythme de la voix"
+            />
+          </SettingRow>
           <SettingRow label="Halo lumineux" hint="Une lueur douce autour du trait.">
             <Switch
               value={waveSettings.glow}
