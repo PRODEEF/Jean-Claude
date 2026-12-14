@@ -100,6 +100,7 @@ import {
 } from "./sidebar-panel";
 import { setSidebarSlotHosted, useSidebarSlot } from "./sidebar-slot";
 import { useMailUnseen } from "@/features/mail/use-mail";
+import { NotificationBell } from "@/features/notifications/NotificationBell";
 import { SECTIONS, type SectionKind } from "@/features/meeting/sections";
 import {
   useCreateSectionConversation,
@@ -481,16 +482,7 @@ export function AppSidebar({
 
           <View className="flex-1" />
 
-          <RailButton
-            icon={Mail}
-            label={
-              pendingInvitations > 0
-                ? `Invitations, ${pendingInvitations} en attente`
-                : "Invitations"
-            }
-            badge={pendingInvitations}
-            onPress={() => setInvitationsOpen(true)}
-          />
+          <NotificationBell rail />
           <Button
             variant="ghost"
             size="icon"

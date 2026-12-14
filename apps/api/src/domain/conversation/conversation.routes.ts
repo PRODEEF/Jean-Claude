@@ -31,6 +31,9 @@ import { memoryRepository } from "../memory/memory.repository.js";
 import { userRepository } from "../user/user.repository.js";
 import { conversationRepository } from "./conversation.repository.js";
 import { ConversationService } from "./conversation.service.js";
+import { InvitationAnnouncer } from "./invitation-announcement.js";
+import { invitationAnnouncementRepository } from "./invitation-announcement.repository.js";
+import { workspaceRepository } from "../workspace/workspace.repository.js";
 import { workspaceEventRepository } from "../workspace-event/workspace-event.repository.js";
 import { WorkspaceEventService } from "../workspace-event/workspace-event.service.js";
 
@@ -49,6 +52,12 @@ const service = new ConversationService(
   new TaskService(taskRepository, calendarRepository, userRepository),
   attachmentRepository,
   memoryRepository,
+  undefined,
+  new InvitationAnnouncer(
+    workspaceRepository,
+    invitationAnnouncementRepository,
+    conversationRepository,
+  ),
 );
 
 const idParam = validate("param", z.object({ id: uuidSchema }));
@@ -88,7 +97,7 @@ export const conversationRoutes = new Hono<AuthEnv>()
   /** Déclaré avant `/:id`, qui capterait sinon `assistant` comme identifiant. */
   .get("/assistant", async (c) => {
     const user = c.get("user");
-    return c.json(await service.getOrCreateAssistantChannel(user.id, user.accessToken));
+    return c.json(await service.getOrCreateAssistantChannel(user.id, user.accessToken, user.email));
   })
 
   .get("/:id", idParam, async (c) =>

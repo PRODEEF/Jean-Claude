@@ -33,6 +33,7 @@ import {
   foldTaskListIntoRecurringEvent,
   withUserWording,
 } from "./conversation.service.js";
+import type { InvitationAnnouncer } from "./invitation-announcement.js";
 import type { IConversationRepository } from "./conversation.repository.interface.js";
 import type { IWorkspaceEventRepository } from "../workspace-event/workspace-event.repository.interface.js";
 import { WorkspaceEventService } from "../workspace-event/workspace-event.service.js";
@@ -492,6 +493,7 @@ function makeService(
   memories?: IMemoryRepository,
   // Les tests existants éprouvent le rangement, mis de côté en production.
   proposeFolders = true,
+  invitations?: InvitationAnnouncer,
 ): ConversationService {
   return new ConversationService(
     repo,
@@ -504,6 +506,7 @@ function makeService(
     attachments,
     memories,
     proposeFolders,
+    invitations,
   );
 }
 
@@ -618,6 +621,80 @@ describe("ConversationService", () => {
 
       expect(repo.markRead).toHaveBeenCalledWith("conv-1", TOKEN);
       expect(conversation.unreadCount).toBe(0);
+    });
+  });
+
+  describe("invitations annoncées dans le canal", () => {
+    const announcer = () =>
+      ({ announce: jest.fn().mockResolvedValue(true) }) as unknown as InvitationAnnouncer & {
+        announce: jest.Mock;
+      };
+    const channel = makeConversation({ id: "canal", kind: "assistant", title: "Jean-Claude" });
+    const repo = () =>
+      makeRepository({ findAssistantChannel: jest.fn().mockResolvedValue(channel) });
+
+    it("les annonce une fois l'accueil terminé, puis relit le canal", async () => {
+      const invitations = announcer();
+      const conversations = repo();
+
+      await makeService(
+        conversations,
+        makeLlm(),
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        true,
+        invitations,
+      ).getOrCreateAssistantChannel(USER, TOKEN, "camille@exemple.fr");
+
+      expect(invitations.announce).toHaveBeenCalledWith(
+        expect.objectContaining({ channelId: "canal", email: "camille@exemple.fr" }),
+      );
+      expect(conversations.findById).toHaveBeenCalledWith("canal", TOKEN);
+    });
+
+    it("attend la fin de l'accueil : la première connexion commence par se présenter", async () => {
+      const invitations = announcer();
+
+      await makeService(
+        repo(),
+        makeLlm(),
+        undefined,
+        undefined,
+        makeUserRepository({}, { onboardingCompletedAt: null }),
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        true,
+        invitations,
+      ).getOrCreateAssistantChannel(USER, TOKEN, "camille@exemple.fr");
+
+      expect(invitations.announce).not.toHaveBeenCalled();
+    });
+
+    it("ne dit rien sans adresse", async () => {
+      const invitations = announcer();
+
+      await makeService(
+        repo(),
+        makeLlm(),
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        true,
+        invitations,
+      ).getOrCreateAssistantChannel(USER, TOKEN);
+
+      expect(invitations.announce).not.toHaveBeenCalled();
     });
   });
 
