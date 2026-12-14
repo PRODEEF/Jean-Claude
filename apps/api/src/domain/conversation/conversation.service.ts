@@ -51,6 +51,7 @@ import {
   TITLE_INSTRUCTION,
 } from "./conversation-title.js";
 import { claimsCreated, PENDING_REMINDER } from "./conversation-claims.js";
+import { describeDelay } from "./agenda-time.js";
 import { describePrompt, describeTurn } from "./turn-timing.js";
 import { parseRelativeDateFr } from "../../core/relative-date.js";
 import {
@@ -1481,7 +1482,7 @@ export class ConversationService {
       const [decided, tree, organization] = await Promise.all([
         this.suggestions.listForConversation(conversation.id, accessToken),
         this.folders.getTree(accessToken),
-        this.organizationFor(scope, now, userId, accessToken),
+        this.organizationFor(scope, now, context.timezone, userId, accessToken),
       ]);
 
       // Une proposition qui attend un geste retire son outil, comme en
@@ -1524,7 +1525,7 @@ export class ConversationService {
       // Les listes nées de ce fil, pour que « complète la liste » ait de quoi
       // désigner celle dont on parle plutôt qu'une seconde à créer.
       this.tasks.listForConversation(conversation.id, accessToken),
-      this.organizationFor(scope, now, userId, accessToken),
+      this.organizationFor(scope, now, context.timezone, userId, accessToken),
     ]);
 
     const tools = allowed(CHAT_TOOLS, scope).filter(
@@ -1603,12 +1604,13 @@ export class ConversationService {
   private async organizationFor(
     scope: AssistantScope,
     now: Date,
+    timezone: string,
     userId: string,
     accessToken: string,
   ): Promise<Organization | null> {
     if (!scope.readsAgenda) return null;
 
-    const range = agendaWindow(now);
+    const range = agendaWindow(now, timezone);
     // Chaque lecture échoue pour son compte : des listes illisibles ne cachent
     // pas les rendez-vous, et inversement.
     const lenient = async <T>(what: string, read: () => Promise<T>, fallback: T): Promise<T> => {
@@ -3548,7 +3550,12 @@ function buildSystemPrompt(
       ...TOOL_ANSWER_RULE,
       "Seule exception : `open_new_conversation`, après lequel tu n'écris rien.",
       ...FORMAT_RULES,
-      ...describeOrganization(todo.organization, context.timezone, canEditOrganization(todo.tools)),
+      ...describeOrganization(
+        todo.organization,
+        context.timezone,
+        now,
+        canEditOrganization(todo.tools),
+      ),
     ];
 
     const known = todo.channel?.folders ?? [];
@@ -3606,7 +3613,12 @@ function buildSystemPrompt(
     ...TOOL_ANSWER_RULE,
     ...FORMAT_RULES,
     ...describeMemory(context.memory),
-    ...describeOrganization(todo.organization, context.timezone, canEditOrganization(todo.tools)),
+    ...describeOrganization(
+      todo.organization,
+      context.timezone,
+      now,
+      canEditOrganization(todo.tools),
+    ),
   ];
 
   if (todo.tools.includes(SUGGEST_MEMORY)) lines.push(...MEMORY_RULES);
@@ -3838,6 +3850,9 @@ type Organization = {
 /** Au-delà, la consigne grossit pour rien : le modèle n'a pas besoin du mois entier. */
 const MAX_AGENDA_LINES = 40;
 const MAX_UNDATED_LISTS = 12;
+/** Tâches détaillées par liste, et au total : aujourd'hui et demain seulement, le reste se compte. */
+const MAX_TASKS_PER_LIST = 15;
+const MAX_DETAILED_TASKS = 90;
 
 /**
  * Agenda des jours qui viennent et listes en cours, remis au modèle quand
@@ -3848,13 +3863,20 @@ const MAX_UNDATED_LISTS = 12;
  * que les premiers conclurait à tort qu'une journée est libre. Les séries sont
  * dépliées. La limite de fenêtre est dite au modèle plutôt que laissée à
  * deviner : une semaine vide ne veut pas dire qu'il n'y a rien au-delà.
+ *
+ * Trois choses évitent au modèle d'inventer (Yann, 14 décembre : « liste-moi les 10 tâches » de
+ * « DEV : JEAN CLAUDE » donnait dix tâches qui n'existaient pas) : les tâches de aujourd'hui et de
+ * demain sont écrites une par une, chaque ligne du jour dit si elle est passée ou dans combien de
+ * temps, et le reste à faire d'aujourd'hui est compté ici, pas laissé à son calcul.
  */
 function describeOrganization(
   organization: Organization | null,
   timezone: string,
+  now: Date,
   withIds = false,
 ): string[] {
   if (!organization) return [];
+  const zone = usableTimezone(timezone);
 
   // Les identifiants ne sont donnés que si un outil peut les consommer : ils
   // allongent la consigne pour rien sinon. Un événement d'espace partagé n'a
@@ -3865,18 +3887,66 @@ function describeOrganization(
       : "";
   const idOfList = (list: TaskListWithTasks): string => (withIds ? ` [liste ${list.id}]` : "");
 
+  const today = calendarDateIn(now, zone);
+  const tomorrow = calendarDateIn(new Date(now.getTime() + 86_400_000), zone);
+  const nowMs = now.getTime();
+
+  /** « passé depuis 2 h » ou « dans 48 min » pour une ligne d'aujourd'hui ; rien pour un autre jour. */
+  const timing = (startsAt: string, allDay: boolean): string => {
+    if (allDay) return "";
+    const start = new Date(startsAt);
+    if (calendarDateIn(start, zone) !== today) return "";
+    return ` [${describeDelay((start.getTime() - nowMs) / 60_000)}]`;
+  };
+
+  let detailed = 0;
+  /** Les tâches encore à faire d'une liste, une par ligne, sous-tâches en retrait. */
+  const taskLines = (list: TaskListWithTasks): string[] => {
+    const open = list.tasks.filter((task) => !task.done);
+    const shown = open.slice(0, Math.min(MAX_TASKS_PER_LIST, MAX_DETAILED_TASKS - detailed));
+    detailed += shown.length;
+    const lines = shown.map(
+      (task) => `${task.parentId === null ? "    • " : "        – "}${task.title}`,
+    );
+    if (open.length > shown.length) lines.push(`    … et ${open.length - shown.length} autres`);
+    return lines;
+  };
+
   const entries = [
     ...organization.events.map((event) => ({
       at: new Date(event.startsAt).getTime(),
-      line: `- ${describeWhen(event.startsAt, event.allDay, timezone)} — ${event.title}${idOfEvent(event)}`,
+      lines: [
+        `- ${describeWhen(event.startsAt, event.allDay, timezone)}${timing(event.startsAt, event.allDay)} — ${event.title}${idOfEvent(event)}`,
+      ],
     })),
-    ...organization.due.map(({ list, occurrence }) => ({
-      at: new Date(occurrence.startsAt).getTime(),
-      line: `- ${describeWhen(occurrence.startsAt, occurrence.allDay, timezone)} — ${list.title} (${describeListState(list, occurrence.doneAt !== null)})${idOfList(list)}`,
-    })),
+    ...organization.due.map(({ list, occurrence }) => {
+      const day = calendarDateIn(new Date(occurrence.startsAt), zone);
+      const detail =
+        (day === today || day === tomorrow) && occurrence.doneAt === null ? taskLines(list) : [];
+      return {
+        at: new Date(occurrence.startsAt).getTime(),
+        lines: [
+          `- ${describeWhen(occurrence.startsAt, occurrence.allDay, timezone)}${timing(occurrence.startsAt, occurrence.allDay)} — ${list.title} (${describeListState(list, occurrence.doneAt !== null)})${idOfList(list)}`,
+          ...detail,
+        ],
+      };
+    }),
   ]
     .sort((a, b) => a.at - b.at)
     .slice(0, MAX_AGENDA_LINES);
+
+  // Ce qui reste aujourd'hui, compté ici : « il est 16h » ne se règle pas en additionnant au jugé.
+  const upcomingToday = organization.due.filter(
+    ({ occurrence }) =>
+      !occurrence.allDay &&
+      occurrence.doneAt === null &&
+      calendarDateIn(new Date(occurrence.startsAt), zone) === today &&
+      new Date(occurrence.startsAt).getTime() >= nowMs,
+  );
+  const remainingTasks = upcomingToday.reduce(
+    (sum, { list }) => sum + list.tasks.filter((task) => !task.done).length,
+    0,
+  );
 
   const open = organization.undated
     .map((list) => ({ list, todo: list.tasks.filter((task) => !task.done).length }))
@@ -3887,10 +3957,13 @@ function describeOrganization(
   if (entries.length > 0) {
     lines.push(
       "",
-      `Agenda des ${AGENDA_WINDOW_DAYS} prochains jours : rendez-vous et listes datées, séries`,
-      "dépliées. Rien n'est lu au-delà : ne conclus pas d'une semaine vide qu'il n'y a",
-      "rien de prévu plus tard.",
-      ...entries.map((entry) => entry.line),
+      `Agenda, d'aujourd'hui à ${AGENDA_WINDOW_DAYS} jours : rendez-vous et listes datées, séries`,
+      "dépliées. Les lignes d'aujourd'hui disent si elles sont passées ou dans combien de temps.",
+      "Rien n'est lu au-delà : ne conclus pas d'une semaine vide qu'il n'y a rien de prévu plus tard.",
+      ...entries.flatMap((entry) => entry.lines),
+      "",
+      `Reste à faire aujourd'hui à partir de maintenant : ${remainingTasks} tâche${remainingTasks > 1 ? "s" : ""}`,
+      `dans ${upcomingToday.length} liste${upcomingToday.length > 1 ? "s" : ""} (les lignes « passé » ne comptent pas). Recopie ce total, ne le recalcule pas.`,
     );
   }
   if (open.length > 0) {
@@ -3909,6 +3982,9 @@ function describeOrganization(
       "Sers-toi de cet agenda et de ces listes pour répondre à « qu'est-ce que j'ai ? »,",
       "pour éviter de proposer un créneau déjà pris, et pour proposer où caser quelque",
       "chose. Ne les récite pas sans qu'on te le demande.",
+      "Ne cite jamais une tâche, une liste ou un rendez-vous qui n'est pas écrit ci-dessus.",
+      "Quand une liste n'a que son titre et son nombre de tâches (hors aujourd'hui et demain),",
+      "dis que tu n'as pas le détail de ses tâches plutôt que d'en inventer.",
     );
   }
   return lines;
@@ -4178,10 +4254,29 @@ function isPending(suggestions: Suggestion[], kind: Suggestion["kind"]): boolean
   );
 }
 
-/** Fenêtre d'agenda remise au canal : de maintenant à `AGENDA_WINDOW_DAYS` jours. */
-function agendaWindow(now: Date): CalendarRange {
+/** Un fuseau illisible retombe sur le défaut : le tour garde son agenda plutôt que d'échouer. */
+function usableTimezone(timezone: string): string {
+  try {
+    new Intl.DateTimeFormat("fr-FR", { timeZone: timezone });
+    return timezone;
+  } catch {
+    return DEFAULT_TIMEZONE;
+  }
+}
+
+/**
+ * Fenêtre d'agenda remise au modèle : du début de la journée d'aujourd'hui à `AGENDA_WINDOW_DAYS`
+ * jours d'ici. Elle commence à minuit et non à l'instant : sans ce qui est déjà passé, « que me
+ * reste-t-il ? » ne se distingue pas de « qu'ai-je ? », et le modèle ne sait pas ce qui a eu lieu.
+ */
+function agendaWindow(now: Date, timezone: string): CalendarRange {
+  const zone = usableTimezone(timezone);
+  const startOfDay = fromWall(
+    Math.floor(toWall(now, zone).getTime() / 86_400_000) * 86_400_000,
+    zone,
+  );
   const to = new Date(now.getTime() + AGENDA_WINDOW_DAYS * 24 * 60 * 60 * 1000);
-  return { from: now.toISOString(), to: to.toISOString() };
+  return { from: startOfDay.toISOString(), to: to.toISOString() };
 }
 
 /**
