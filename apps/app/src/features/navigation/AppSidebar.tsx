@@ -72,6 +72,7 @@ import { Text } from "@/shared/ui/text";
 import { useShortcuts } from "@/shared/providers/shortcuts";
 import { useCurrentUser } from "@/shared/hooks/use-current-user";
 import { cn } from "@/shared/lib/utils";
+import { HEADER_HEIGHT } from "@/shared/ui/screen-shell";
 import { useAssistantName, useProfile } from "@/shared/hooks/use-profile";
 import { useAuth } from "@/shared/providers/auth-provider";
 import { useTheme } from "@/shared/providers/theme-provider";
@@ -91,13 +92,7 @@ import {
   useSectionOpen,
 } from "./SidebarSection";
 import { UTILITY_LINKS } from "./utility-links";
-import {
-  panelOfPath,
-  PANELS_WITHOUT_MARGIN,
-  setSidebarPanel,
-  useSidebarPanel,
-  type SidebarPanel,
-} from "./sidebar-panel";
+import { panelOfPath, setSidebarPanel, useSidebarPanel, type SidebarPanel } from "./sidebar-panel";
 import { setSidebarSlotHosted, useSidebarSlot } from "./sidebar-slot";
 import { useMailUnseen } from "@/features/mail/use-mail";
 import { NotificationBell } from "@/features/notifications/NotificationBell";
@@ -187,7 +182,10 @@ export function AppSidebar({
   const pathname = usePathname();
   const queryClient = useQueryClient();
   const assistantName = useAssistantName();
-  const panel = useSidebarPanel();
+  const storedPanel = useSidebarPanel();
+  // Les rubriques des réglages n'ont de sens que sur l'écran des réglages.
+  const panel: SidebarPanel =
+    storedPanel === "settings" && pathname !== "/settings" ? "conversations" : storedPanel;
   // L'écran ouvert désigne son icône : la marge 2 la suit, que l'on arrive par la bande, un lien
   // d'un rappel ou le bouton précédent.
   const pathPanel = panelOfPath(pathname);
@@ -198,7 +196,7 @@ export function AppSidebar({
   const showPanel = (key: SidebarPanel) => !besideRail || panel === key;
   // Mails pose son arborescence dans la marge 2 : elle la montre tant que l'écran la fournit.
   const slot = useSidebarSlot();
-  const hostsSlot = besideRail && panel === "mail" && slot !== null;
+  const hostsSlot = besideRail && (panel === "mail" || panel === "settings") && slot !== null;
   useEffect(() => {
     if (!besideRail) return;
     setSidebarSlotHosted(hostsSlot);
@@ -357,9 +355,8 @@ export function AppSidebar({
     groupQueries.flatMap((query) => (query.data ?? []).map(toneOfGroup)),
   );
 
-  // Mails, Calendrier, Mes listes et l'accueil collaboratif ont leur navigation au centre : la
-  // marge 2 laisse la place plutôt que de répéter la bande d'icônes.
-  if (besideRail && (PANELS_WITHOUT_MARGIN.has(panel) || (panel === "mail" && slot === null))) {
+  // Mails porte sa navigation au centre tant que sa marge n'accueille pas son arborescence.
+  if (besideRail && panel === "mail" && slot === null) {
     return null;
   }
 
@@ -385,7 +382,6 @@ export function AppSidebar({
             onPress={() => openSearch()}
           />
           <RailButton
-            icon={MessageCircle}
             label={`Ouvrir le fil permanent avec ${assistantName}`}
             active={pathname === "/assistant"}
             badge={pathname === "/assistant" ? 0 : (channel?.unreadCount ?? 0)}
@@ -393,6 +389,7 @@ export function AppSidebar({
               setSidebarPanel("assistant");
               go("/assistant");
             }}
+            symbol={<AssistantInitials name={assistantName} active={pathname === "/assistant"} />}
           />
           <Button
             variant="ghost"
@@ -404,15 +401,36 @@ export function AppSidebar({
               <Icon as={Plus} size={16} className="text-primary-foreground" />
             </View>
           </Button>
+          {/* Conversations : « Nouvelle conversation », les dossiers puis les récentes (Yann, 14 décembre). */}
+          <RailButton
+            icon={MessageCircle}
+            label="Conversations"
+            tone={strongestTone([recentTone, foldersTone])}
+            active={railExpanded && panel === "conversations"}
+            onPress={() => {
+              setSidebarPanel("conversations");
+              onExpand?.();
+            }}
+          />
           <RailButton
             label="Espace collaboratif"
             badge={pendingInvitations}
             active={pathname === "/collaboration"}
             onPress={() => {
-              setSidebarPanel("collaboration");
+              setSidebarPanel("collaborations");
               go("/collaboration");
             }}
             symbol={<CollaborationAddIcon size={20} className="text-primary" />}
+          />
+          <RailButton
+            icon={Users}
+            label="Mes collaborations"
+            tone={collaborationsTone}
+            active={railExpanded && panel === "collaborations"}
+            onPress={() => {
+              setSidebarPanel("collaborations");
+              onExpand?.();
+            }}
           />
           {HEADER_SHORTCUTS.map((link) => (
             <RailButton
@@ -441,44 +459,6 @@ export function AppSidebar({
               }}
             />
           ))}
-
-          <View className="my-2 h-px w-6 bg-border" />
-
-          {/* Chaque section devient son symbole ; l'appui rouvre la barre sur
-              elle, dépliée. */}
-          <RailButton
-            icon={FolderIcon}
-            label="Mes dossiers"
-            tone={foldersTone}
-            active={railExpanded && panel === "folders"}
-            onPress={() => {
-              setSidebarPanel("folders");
-              if (!foldersOpen) toggleFolders();
-              onExpand?.();
-            }}
-          />
-          <RailButton
-            icon={Users}
-            label="Mes collaborations"
-            tone={collaborationsTone}
-            active={railExpanded && panel === "collaborations"}
-            onPress={() => {
-              setSidebarPanel("collaborations");
-              if (!collaborationsOpen) toggleCollaborations();
-              onExpand?.();
-            }}
-          />
-          <RailButton
-            icon={MessagesSquare}
-            label="Récent"
-            tone={recentTone}
-            active={railExpanded && panel === "recents"}
-            onPress={() => {
-              setSidebarPanel("recents");
-              if (!conversationsOpen) toggleConversations();
-              onExpand?.();
-            }}
-          />
 
           <View className="flex-1" />
 
@@ -648,7 +628,7 @@ export function AppSidebar({
               {/* L'en-tête fait office de zone racine : y déposer un dossier le sort
             de son parent. Sans elle, le geste serait à sens unique — on saurait
             ranger un dossier, jamais l'en ressortir. */}
-              {/* Le canal : sa rangée et de quoi démarrer une conversation, avec les récentes dessous. */}
+              {/* Canal permanent : la conversation avec l'assistant, rien d'autre. */}
               {besideRail && panel === "assistant" ? (
                 <View className="gap-1 pb-2 pt-1">
                   <NavRow
@@ -666,6 +646,11 @@ export function AppSidebar({
                       />
                     }
                   />
+                </View>
+              ) : null}
+
+              {besideRail && panel === "conversations" ? (
+                <View className="pb-1 pt-1">
                   <Button
                     variant="ghost"
                     onPress={() => go("/chat")}
@@ -692,7 +677,7 @@ export function AppSidebar({
                 />
               ))}
 
-              {showPanel("folders") ? (
+              {showPanel("conversations") ? (
                 <>
                   <View ref={rootDropRef} className={cx("rounded-md", isOverRoot)}>
                     <SectionLabel
@@ -764,19 +749,39 @@ export function AppSidebar({
 
               {showPanel("collaborations") ? (
                 <>
-                  <SectionLabel
-                    action={{
-                      label: "Créer un espace collaboratif",
-                      onPress: () => setCreatingWorkspace(true),
-                    }}
-                    collapse={{ open: collaborationsOpen, onToggle: toggleCollaborations }}
-                    unread={0}
-                    tone={collaborationsTone}
-                  >
-                    Mes collaborations
-                  </SectionLabel>
+                  {besideRail ? (
+                    // Le bandeau bleu dit déjà « Collaborations » : une rangée d'action à la place du titre.
+                    <Button
+                      variant="ghost"
+                      onPress={() => setCreatingWorkspace(true)}
+                      accessibilityLabel="Créer un espace collaboratif"
+                      className="justify-start gap-3 px-3"
+                    >
+                      <View className="size-4 items-center justify-center rounded-full bg-primary">
+                        <Icon as={Plus} size={12} className="text-primary-foreground" />
+                      </View>
+                      <Text
+                        className="flex-1 text-sm font-medium text-foreground"
+                        numberOfLines={1}
+                      >
+                        Nouvelle collaboration
+                      </Text>
+                    </Button>
+                  ) : (
+                    <SectionLabel
+                      action={{
+                        label: "Créer un espace collaboratif",
+                        onPress: () => setCreatingWorkspace(true),
+                      }}
+                      collapse={{ open: collaborationsOpen, onToggle: toggleCollaborations }}
+                      unread={0}
+                      tone={collaborationsTone}
+                    >
+                      Mes collaborations
+                    </SectionLabel>
+                  )}
 
-                  {collaborationsOpen ? (
+                  {besideRail || collaborationsOpen ? (
                     <>
                       {workspaces.error ? (
                         <Text className="px-2 py-1 text-xs text-destructive">
@@ -798,7 +803,7 @@ export function AppSidebar({
                 </>
               ) : null}
 
-              {showPanel("recents") || (besideRail && panel === "assistant") ? (
+              {showPanel("conversations") ? (
                 <>
                   {/* Toutes les conversations, personnelles et de groupe, à plat — y
             compris celles déjà rangées dans un dossier. Ce n'est pas une
@@ -1579,23 +1584,62 @@ const SECTION_LIST = [SECTIONS.meeting, SECTIONS.visio];
 
 /** Le titre bleu qui ouvre la marge 2, d'après l'icône choisie dans la marge 1 (Yann, 13 décembre). */
 const PANEL_TITLES: Partial<Record<SidebarPanel, string>> = {
-  recents: "Récents",
-  folders: "Dossiers",
+  conversations: "Conversations",
   collaborations: "Collaborations",
   meeting: "Réunion",
   visio: "Visio",
   mail: "Mails",
+  calendar: "Calendrier",
+  todo: "Mes listes",
+  settings: "Réglages",
 };
 
 function PanelTitle({ title }: { title: string }) {
+  const { palette } = useTheme();
   return (
-    // Bandeau plein, texte blanc : le titre de la marge 2 se lit d'un coup d'œil (Yann, 13 décembre).
-    <View className="bg-primary px-4 py-3">
+    // Même hauteur et même filet que le bandeau des écrans : les deux se lisent sur une seule ligne.
+    <View
+      style={{
+        height: HEADER_HEIGHT,
+        justifyContent: "center",
+        paddingHorizontal: 12,
+        borderBottomWidth: 1,
+        borderBottomColor: palette.border,
+      }}
+    >
+      {/* Bloc plein à coins arrondis, texte blanc, comme un gros bouton qui ne se clique pas (Yann, 14 décembre). */}
+      <View className="h-10 justify-center rounded-lg bg-primary px-3">
+        <Text
+          className="text-[11px] font-semibold uppercase text-primary-foreground"
+          accessibilityRole="header"
+          numberOfLines={1}
+        >
+          {title}
+        </Text>
+      </View>
+    </View>
+  );
+}
+
+/** Pastille aux initiales de l'assistant (« JC ») : le raccourci du canal permanent dans la bande d'icônes. */
+function AssistantInitials({ name, active }: { name: string; active: boolean }) {
+  const initials = name
+    .split(/[\s-]+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((word) => word.charAt(0).toUpperCase())
+    .join("");
+  return (
+    <View
+      className={cn(
+        "size-6 items-center justify-center rounded-full border-2 border-primary",
+        active ? "bg-primary" : "",
+      )}
+    >
       <Text
-        className="text-sm font-semibold uppercase tracking-wide text-primary-foreground"
-        accessibilityRole="header"
+        className={cn("text-[10px] font-bold", active ? "text-primary-foreground" : "text-primary")}
       >
-        {title}
+        {initials}
       </Text>
     </View>
   );

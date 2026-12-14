@@ -15,7 +15,10 @@ import { NotificationBell } from "@/features/notifications/NotificationBell";
 import { APP_VERSION } from "@/shared/lib/version";
 import { useBreakpoint } from "@/shared/hooks/use-breakpoint";
 import { useShortcuts } from "@/shared/providers/shortcuts";
-import { useSidebarCollapsed } from "@/shared/providers/sidebar-chrome";
+import { usePathname } from "expo-router";
+import { panelOfPath } from "@/features/navigation/sidebar-panel";
+import { useSidebarSlotHosted } from "@/features/navigation/sidebar-slot";
+import { useSidebarCollapsed, useSidebarMarginShown } from "@/shared/providers/sidebar-chrome";
 import { useTheme } from "@/shared/providers/theme-provider";
 import { HeaderSearchBar, type HeaderSearch } from "@/shared/ui/header-search";
 
@@ -103,6 +106,14 @@ export function ScreenHeader({ title, search: ownSearch, action, onBack }: Scree
     [ownSearch, openSearch],
   );
   const collapsed = useSidebarCollapsed();
+  // Le bandeau bleu de la marge 2 porte déjà le titre : le redire en noir ici en ferait un double
+  // (Yann, 14 décembre). Mails garde le sien tant que sa marge n'accueille pas son arborescence.
+  const pathname = usePathname();
+  const mailHosted = useSidebarSlotHosted();
+  const titleInMargin =
+    useSidebarMarginShown() &&
+    panelOfPath(pathname) !== null &&
+    (pathname !== "/mail" || mailHosted);
   // Le bandeau se mesure lui-même : le volet de droite lui retire de la place sans que la
   // fenêtre change, et la barre de recherche venait alors recouvrir les boutons
   // (Yann, 4 décembre : calendrier poussé par le volet, bandeau écrasé).
@@ -171,16 +182,23 @@ export function ScreenHeader({ title, search: ownSearch, action, onBack }: Scree
         </Pressable>
       ) : null}
 
-      <Text
-        numberOfLines={1}
-        style={[
-          styles.title,
-          search && !compact ? styles.titleBesideSearch : null,
-          { color: palette.text },
-        ]}
-      >
-        {title}
-      </Text>
+      {titleInMargin ? (
+        // Sans titre, un espace pousse la commande de droite au bord quand la recherche n'est pas là.
+        search && !compact ? null : (
+          <View style={{ flex: 1 }} />
+        )
+      ) : (
+        <Text
+          numberOfLines={1}
+          style={[
+            styles.title,
+            search && !compact ? styles.titleBesideSearch : null,
+            { color: palette.text },
+          ]}
+        >
+          {title}
+        </Text>
+      )}
 
       {/* Au centre du bandeau sur ordinateur, comme Outlook ; en loupe sur téléphone. */}
       {search && !compact ? (
