@@ -3778,7 +3778,7 @@ describe("ConversationService", () => {
       expect(system).toContain("jeudi 3 septembre 2026 à 18:00");
     });
 
-    it("borne la fenêtre d'agenda à sept jours à partir du tour", async () => {
+    it("ouvre la fenêtre d'agenda au début de la journée et la borne à sept jours du tour", async () => {
       const calendar = makeCalendarRepository();
 
       await drain(
@@ -3793,7 +3793,8 @@ describe("ConversationService", () => {
       );
 
       expect(calendar.findInRange).toHaveBeenCalledWith(
-        { from: "2026-09-02T12:30:00.000Z", to: "2026-09-09T12:30:00.000Z" },
+        // Minuit à Paris (UTC+2 en septembre) : ce qui est déjà passé aujourd'hui reste lisible.
+        { from: "2026-09-01T22:00:00.000Z", to: "2026-09-09T12:30:00.000Z" },
         TOKEN,
       );
     });
@@ -3867,6 +3868,60 @@ describe("ConversationService", () => {
         const system = lastRequest(llm).system ?? "";
         expect(system).toContain("FINANCE (liste de tâches, 1 à faire)");
         expect(system.indexOf("FINANCE")).toBeLessThan(system.indexOf("Kiné"));
+      });
+
+      it("écrit une à une les tâches à faire d'aujourd'hui et de demain, pas celles déjà cochées", async () => {
+        const llm = makeLlm();
+
+        await see(classic(), llm, makeUserRepository(), [dated()]);
+
+        const system = lastRequest(llm).system ?? "";
+        expect(system).toContain("• Relancer");
+        expect(system).not.toContain("Payer");
+      });
+
+      it("ne détaille pas les tâches d'une liste plus lointaine et dit de ne rien inventer", async () => {
+        const llm = makeLlm();
+
+        await see(classic(), llm, makeUserRepository(), [
+          dated({
+            title: "LOINTAINE",
+            dueAt: "2026-09-07T08:00:00.000Z",
+            tasks: [makeTaskListItem({ id: "t9", title: "Secrète", done: false })],
+          }),
+        ]);
+
+        const system = lastRequest(llm).system ?? "";
+        expect(system).toContain("LOINTAINE (liste de tâches, 1 à faire)");
+        expect(system).not.toContain("Secrète");
+        expect(system).toContain("Ne cite jamais une tâche");
+      });
+
+      it("marque ce qui est passé aujourd'hui et compte lui-même le reste à faire", async () => {
+        const llm = makeLlm();
+
+        await see(classic(), llm, makeUserRepository(), [
+          // NOW est 14h30 à Paris : 12h est passée, 17h arrive.
+          dated({
+            title: "MATIN",
+            dueAt: "2026-09-02T10:00:00.000Z",
+            tasks: [
+              makeTaskListItem({ id: "m1", title: "Un", done: false }),
+              makeTaskListItem({ id: "m2", title: "Deux", done: false }),
+            ],
+          }),
+          dated({
+            title: "SOIR",
+            dueAt: "2026-09-02T15:00:00.000Z",
+            tasks: [makeTaskListItem({ id: "s1", title: "Trois", done: false })],
+          }),
+        ]);
+
+        const system = lastRequest(llm).system ?? "";
+        expect(system).toContain("[passé depuis 2 h 30]");
+        expect(system).toContain("[dans 2 h 30]");
+        expect(system).toContain("Reste à faire aujourd'hui à partir de maintenant : 1 tâche");
+        expect(system).toContain("dans 1 liste");
       });
 
       it("ne remet pas une liste datée hors de la fenêtre de sept jours", async () => {
