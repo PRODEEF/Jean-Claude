@@ -3999,6 +3999,9 @@ function describeOrganization(
   if (entries.length > 0) {
     lines.push(
       "",
+      `Il est ${hourOf(now)} : c'est « maintenant ». Une heure dite plus haut dans la conversation`,
+      "(« il est 16h ») est périmée.",
+      "",
       `Agenda, d'aujourd'hui à ${AGENDA_WINDOW_DAYS} jours : rendez-vous et listes datées, séries`,
       "dépliées. Les lignes d'aujourd'hui disent si elles sont passées ou dans combien de temps.",
       "Rien n'est lu au-delà : ne conclus pas d'une semaine vide qu'il n'y a rien de prévu plus tard.",
@@ -4026,6 +4029,9 @@ function describeOrganization(
       "pour éviter de proposer un créneau déjà pris, et pour proposer où caser quelque",
       "chose. Ne les récite pas sans qu'on te le demande.",
       "Ne cite jamais une tâche, une liste ou un rendez-vous qui n'est pas écrit ci-dessus.",
+      "Tes messages précédents dans cette conversation peuvent être faux ou périmés (autre heure,",
+      "listes inventées) : pour l'heure, l'agenda et les tâches, ne reprends jamais un chiffre, une",
+      "liste ou une tâche d'un message précédent. Seul ce contexte-ci fait foi.",
       "Quand une liste n'a que son titre et son nombre de tâches (hors aujourd'hui et demain),",
       "dis que tu n'as pas le détail de ses tâches plutôt que d'en inventer.",
     );
