@@ -102,8 +102,8 @@ import {
   useSectionConversations,
 } from "@/features/meeting/use-section-conversations";
 
-/** Largeur de la barre latérale avant tout ajustement — les 256 pt de `w-64`. */
-export const SIDEBAR_DEFAULT_WIDTH = 256;
+/** Largeur de la barre latérale avant tout ajustement (Yann, 14 décembre : 200 pt). */
+export const SIDEBAR_DEFAULT_WIDTH = 200;
 
 /**
  * Bornes du redimensionnement.

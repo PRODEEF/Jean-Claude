@@ -3,7 +3,7 @@ import { Pressable, useWindowDimensions, View } from "react-native";
 import { Slot } from "expo-router";
 import { PanelLeft } from "lucide-react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { AppSidebar, SIDEBAR_MAX_WIDTH, SIDEBAR_MIN_WIDTH } from "@/features/navigation/AppSidebar";
+import { AppSidebar, SIDEBAR_DEFAULT_WIDTH } from "@/features/navigation/AppSidebar";
 import { useAssistantChannel } from "@/features/navigation/use-sidebar-data";
 import { Button } from "@/shared/ui/button";
 import { Icon } from "@/shared/ui/icon";
@@ -63,13 +63,9 @@ export default function AppLayout() {
   const visible = preference ?? (docked && windowWidth >= SIDEBAR_OPEN_MIN_WIDTH);
 
   // La largeur vit ici et non dans la barre : celle-ci est démontée à chaque
-  // repli, et l'ajustement de l'utilisateur serait perdu au passage. 20 % de
-  // la fenêtre au chargement, borné aux mêmes limites que la poignée — sans
-  // ça, un écran étroit ouvrait la barre sous 200 pt et le geste de resize
-  // rentrait en conflit avec l'état initial.
-  const [sidebarWidth, setSidebarWidth] = useState(() =>
-    Math.min(SIDEBAR_MAX_WIDTH, Math.max(SIDEBAR_MIN_WIDTH, Math.round(windowWidth * 0.2))),
-  );
+  // repli, et l'ajustement de l'utilisateur serait perdu au passage. 200 pt au
+  // chargement (demande de Yann, 14 décembre), la borne basse de la poignée.
+  const [sidebarWidth, setSidebarWidth] = useState(SIDEBAR_DEFAULT_WIDTH);
 
   return (
     <SeriesChoiceProvider>
