@@ -341,6 +341,17 @@ export const taskRepository: ITaskRepository = {
     const client = forUser(accessToken);
     const written: Task[] = [];
 
+    // Avant l'écriture : voir `detach` dans le service.
+    if (content.detach.length > 0) {
+      const { error } = await client
+        .from("tasks")
+        .update({ parent_id: null })
+        .eq("list_id", listId)
+        .in("id", content.detach);
+
+      if (error) throw new Error(error.message);
+    }
+
     if (content.rows.length > 0) {
       const payload = content.rows.map((row: TaskRowInput) => ({
         id: row.id,
