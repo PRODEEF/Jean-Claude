@@ -131,7 +131,7 @@ export interface ITaskRepository {
   replaceTasks(
     userId: string,
     listId: string,
-    content: { rows: TaskRowInput[]; removed: string[] },
+    content: { rows: TaskRowInput[]; removed: string[]; detach: string[] },
     accessToken: string,
   ): Promise<Task[]>;
 }
