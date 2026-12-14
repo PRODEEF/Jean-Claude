@@ -753,7 +753,11 @@ describe("TaskService", () => {
 
   describe("replaceTasks", () => {
     /** Ce que le service a demandé d'écrire, tel que le Repository le reçoit. */
-    function written(repo: ITaskRepository): { rows: TaskRowInput[]; removed: string[] } {
+    function written(repo: ITaskRepository): {
+      rows: TaskRowInput[];
+      removed: string[];
+      detach: string[];
+    } {
       return (repo.replaceTasks as jest.Mock).mock.calls[0][2];
     }
 
@@ -779,6 +783,67 @@ describe("TaskService", () => {
       expect(rows[0]).toMatchObject({ id: "task-1", parentId: null, position: 0 });
       expect(rows[1]).toMatchObject({ parentId: "task-1", position: 1 });
       expect(rows[2]).toMatchObject({ parentId: "task-1", position: 2 });
+    });
+
+    it("remonte d'abord au premier niveau les sous-lignes dont le parent change", async () => {
+      // « Bloc » porte « Sous-ligne » ; on met « Bloc » en retrait sous « Autre » : la sous-ligne
+      // suit et change de parent, la base ne doit pas voir l'ancien rattachement pendant l'écriture.
+      const repo = makeRepository({
+        findById: jest.fn().mockResolvedValue(
+          makeList({
+            tasks: [
+              makeTask({ id: "autre", title: "Autre", position: 0 }),
+              makeTask({ id: "bloc", title: "Bloc", position: 1 }),
+              makeTask({ id: "fille", title: "Sous-ligne", position: 2, parentId: "bloc" }),
+            ],
+          }),
+        ),
+      });
+
+      await makeService(repo).replaceTasks(
+        USER,
+        LIST,
+        {
+          items: [
+            { id: "autre", title: "Autre", depth: 0 },
+            { id: "bloc", title: "Bloc", depth: 1 },
+            { id: "fille", title: "Sous-ligne", depth: 1 },
+          ],
+        },
+        TOKEN,
+      );
+
+      const { rows, detach } = written(repo);
+      expect(rows[1]).toMatchObject({ id: "bloc", parentId: "autre" });
+      expect(rows[2]).toMatchObject({ id: "fille", parentId: "autre" });
+      expect(detach).toEqual(["fille"]);
+    });
+
+    it("ne détache rien quand les rattachements ne bougent pas", async () => {
+      const repo = makeRepository({
+        findById: jest.fn().mockResolvedValue(
+          makeList({
+            tasks: [
+              makeTask({ id: "bloc", title: "Bloc", position: 0 }),
+              makeTask({ id: "fille", title: "Sous-ligne", position: 1, parentId: "bloc" }),
+            ],
+          }),
+        ),
+      });
+
+      await makeService(repo).replaceTasks(
+        USER,
+        LIST,
+        {
+          items: [
+            { id: "bloc", title: "Bloc", depth: 0 },
+            { id: "fille", title: "Sous-ligne", depth: 1 },
+          ],
+        },
+        TOKEN,
+      );
+
+      expect(written(repo).detach).toEqual([]);
     });
 
     it("date une ligne nouvelle du jour où elle a été saisie", async () => {
@@ -875,7 +940,7 @@ describe("TaskService", () => {
       expect(repo.replaceTasks).toHaveBeenCalledWith(
         USER,
         LIST,
-        { rows: [], removed: ["task-1"] },
+        { rows: [], removed: ["task-1"], detach: [] },
         TOKEN,
       );
     });

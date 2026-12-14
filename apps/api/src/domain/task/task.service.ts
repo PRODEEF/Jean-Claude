@@ -449,8 +449,19 @@ export class TaskService {
 
     const kept = new Set(rows.map((row) => row.id));
     const removed = list.tasks.map((task) => task.id).filter((id) => !kept.has(id));
+    // Les sous-lignes dont le parent change sont d'abord remontées au premier niveau : le garde-fou
+    // de profondeur de la base lit l'état d'avant l'écriture, et refusait de mettre en retrait une
+    // ligne qui portait encore ses anciennes sous-lignes (« Cette tâche a des sous-tâches… »).
+    const detach = rows
+      .filter((row) => {
+        const previous = known.get(row.id);
+        return (
+          previous !== undefined && previous.parentId !== null && previous.parentId !== row.parentId
+        );
+      })
+      .map((row) => row.id);
 
-    return this.lists.replaceTasks(userId, listId, { rows, removed }, accessToken);
+    return this.lists.replaceTasks(userId, listId, { rows, removed, detach }, accessToken);
   }
 
   async deleteTask(listId: string, taskId: string, accessToken: string): Promise<void> {
