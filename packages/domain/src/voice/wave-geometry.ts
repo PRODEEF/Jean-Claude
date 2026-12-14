@@ -13,6 +13,8 @@ export type WaveShape = {
   /** Épaisseur relative : 1 pour le trait du réglage, plus pour un halo, moins pour un filet. */
   weight: number;
   opacity: number;
+  /** Faux : pas de halo pour ce tracé (les filets fins : vingt halos d'un coup brouilleraient l'image). */
+  halo?: boolean;
 };
 
 export type WaveInput = {
@@ -59,6 +61,36 @@ function atX(input: WaveInput, scale = 1, phase = 0): [number, number][] {
   });
 }
 
+/** Valeur de l'onde à une position fractionnaire ; hors de l'onde, ses extrémités (nulles). */
+function sampleAt(samples: readonly number[], position: number): number {
+  const last = samples.length - 1;
+  const p = Math.min(last, Math.max(0, position));
+  const i = Math.floor(p);
+  const a = samples[i] ?? 0;
+  const b = samples[Math.min(last, i + 1)] ?? a;
+  return a + (b - a) * (p - i);
+}
+
+/**
+ * Une couche de l'onde décalée de `shift` échantillons (l'onde voyage d'une couche à l'autre) et
+ * affinée sur les bords, pour que les couches se rejoignent aux deux extrémités.
+ */
+function layerPoints(
+  input: WaveInput,
+  shift: number,
+  scale: number,
+  centerY: number,
+  halfHeight: number,
+): [number, number][] {
+  const n = input.samples.length;
+  return input.samples.map((_, i) => {
+    const x = i / (n - 1);
+    const taper = Math.sin(Math.PI * x) ** 0.7;
+    const value = sampleAt(input.samples, i + shift) * taper;
+    return [x * input.width, centerY - value * scale * halfHeight] as [number, number];
+  });
+}
+
 function ribbons(input: WaveInput): WaveShape[] {
   const out: WaveShape[] = [];
   const layers = [
@@ -85,6 +117,153 @@ function ribbons(input: WaveInput): WaveShape[] {
     }
   }
   return out;
+}
+
+/** Soie : un faisceau de filets fins qui se déploie en nappe, comme des fils de soie dans le vent. */
+function silk(input: WaveInput): WaveShape[] {
+  const { height, mirror } = input;
+  const count = 18;
+  const shapes: WaveShape[] = [];
+  for (let k = 0; k < count; k += 1) {
+    const t = (k / (count - 1)) * 2 - 1;
+    const near = 1 - Math.abs(t);
+    const points = layerPoints(
+      input,
+      t * 16,
+      1 - Math.abs(t) * 0.45,
+      height / 2 + t * height * 0.05,
+      (height / 2) * 0.9,
+    );
+    shapes.push({
+      d: smooth(points),
+      stroke: true,
+      weight: 0.3 + near * 0.25,
+      opacity: 0.25 + near * 0.6,
+      halo: false,
+    });
+    if (mirror) {
+      shapes.push({
+        d: smooth(
+          layerPoints(
+            input,
+            t * 16 + 4,
+            -(1 - Math.abs(t) * 0.45) * 0.85,
+            height / 2 - t * height * 0.05,
+            (height / 2) * 0.9,
+          ),
+        ),
+        stroke: true,
+        weight: 0.25 + near * 0.2,
+        opacity: 0.15 + near * 0.4,
+        halo: false,
+      });
+    }
+  }
+  return shapes;
+}
+
+/** Énergie : des voiles translucides superposés, qui s'additionnent en un cœur lumineux. */
+function energy(input: WaveInput): WaveShape[] {
+  const { height, mirror } = input;
+  const mid = height / 2;
+  const half = mid * 0.92;
+  const layers = 7;
+  const shapes: WaveShape[] = [];
+  for (let j = 0; j < layers; j += 1) {
+    const shift = (j - (layers - 1) / 2) * 3.2;
+    const scale = 1 - j * 0.11;
+    const top = layerPoints(input, shift, scale, mid, half);
+    const bottom = mirror
+      ? layerPoints(input, shift + 2, -scale * 0.92, mid, half)
+      : layerPoints(input, shift, 0, mid, half);
+    const veil = `${smooth(top)}${smooth([...bottom].reverse()).replace(/^M/, "L")}Z`;
+    shapes.push({ d: veil, stroke: false, weight: 1, opacity: 0.14 });
+    shapes.push({ d: smooth(top), stroke: true, weight: 0.4, opacity: 0.55, halo: false });
+    if (mirror) {
+      shapes.push({ d: smooth(bottom), stroke: true, weight: 0.3, opacity: 0.35, halo: false });
+    }
+  }
+  return shapes;
+}
+
+/** Relief : un paysage filaire, des courbes en perspective reliées entre elles comme un maillage. */
+function relief(input: WaveInput): WaveShape[] {
+  const { width, height } = input;
+  const rows = 12;
+  const columns = 18;
+  const n = input.samples.length;
+  const centerX = width / 2;
+  const grid: [number, number][][] = [];
+  const shapes: WaveShape[] = [];
+  for (let r = 0; r < rows; r += 1) {
+    const depth = r / (rows - 1);
+    // Le fond (peu de relief) en haut, l'avant (grandes vagues) en bas : tout reste dans le cadre.
+    const baseY = height * (0.3 + depth * 0.38);
+    const row = layerPoints(input, r * 2.4, 1, baseY, height * (0.08 + depth * 0.2)).map(
+      ([x, y]) => [centerX + (x - centerX) * (0.72 + depth * 0.28), y] as [number, number],
+    );
+    grid.push(row);
+    shapes.push({
+      d: smooth(row),
+      stroke: true,
+      weight: 0.35 + depth * 0.5,
+      opacity: 0.3 + depth * 0.65,
+      halo: depth > 0.8,
+    });
+  }
+  let mesh = "";
+  for (let c = 0; c < columns; c += 1) {
+    const i = Math.round((c / (columns - 1)) * (n - 1));
+    for (let r = 0; r < rows - 1; r += 1) {
+      const a = grid[r]?.[i];
+      const b = grid[r + 1]?.[i];
+      if (a && b) mesh += `M${f(a[0])} ${f(a[1])}L${f(b[0])} ${f(b[1])}`;
+    }
+  }
+  shapes.push({ d: mesh, stroke: true, weight: 0.25, opacity: 0.3, halo: false });
+  return shapes;
+}
+
+/** Spectre : des barres fines en lobes, un cœur plus vif, et des filets d'onde par-dessus. */
+function spectrum(input: WaveInput): WaveShape[] {
+  const { samples, width, height, mirror } = input;
+  const count = Math.max(14, Math.min(110, Math.floor(width / 6)));
+  const mid = height / 2;
+  const level = samples.map((v) => Math.abs(v));
+  const at = (i: number) => level[Math.min(level.length - 1, Math.max(0, i))] ?? 0;
+  let outer = "";
+  let core = "";
+  for (let i = 0; i < count; i += 1) {
+    const center = Math.round((i / (count - 1)) * (samples.length - 1));
+    // Lissage sur les voisines : les barres forment des lobes au lieu d'un hérissement.
+    const smoothed =
+      (at(center - 2) + at(center - 1) + at(center) + at(center + 1) + at(center + 2)) / 5;
+    const x = (i / (count - 1)) * width;
+    const halfOuter = Math.max(2, smoothed * mid * 1.7);
+    const halfCore = halfOuter * 0.55;
+    const range = (h: number) => `M${f(x)} ${f(mirror ? mid - h : mid)}L${f(x)} ${f(mid + h)}`;
+    outer += range(halfOuter);
+    core += range(halfCore);
+  }
+  const shapes: WaveShape[] = [
+    { d: outer, stroke: true, weight: 0.5, opacity: 0.45, halo: false },
+    { d: core, stroke: true, weight: 0.5, opacity: 0.95 },
+  ];
+  for (const [shift, scale] of [
+    [0, 0.55],
+    [6, 0.42],
+    [12, 0.3],
+    [18, 0.2],
+  ] as const) {
+    shapes.push({
+      d: smooth(layerPoints(input, shift, scale, mid, mid)),
+      stroke: true,
+      weight: 0.25,
+      opacity: 0.55,
+      halo: false,
+    });
+  }
+  return shapes;
 }
 
 function wave(input: WaveInput): WaveShape[] {
@@ -159,6 +338,10 @@ function dots(input: WaveInput): WaveShape[] {
 
 const BUILDERS: Record<WaveStyle, (input: WaveInput) => WaveShape[]> = {
   ribbons,
+  silk,
+  energy,
+  relief,
+  spectrum,
   wave,
   bars,
   ecg,
