@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
+import type { Conversation, Paginated } from "@jc/domain";
 import { api } from "@/shared/lib/api";
 import type { SectionKind } from "./sections";
 
@@ -21,6 +22,13 @@ export function useCreateSectionConversation(kind: SectionKind) {
   return useMutation({
     mutationFn: () => api.conversations.create({ kind, folderIds: [] }),
     onSuccess: (conversation) => {
+      // La conversation est ajoutée à la liste avant l'ouverture : la marge la reconnaît tout de
+      // suite comme une réunion (ou une visio) et ne repasse pas un instant sur « Conversations ».
+      queryClient.setQueryData<Paginated<Conversation>>(
+        ["conversations", "section", kind],
+        (previous) =>
+          previous ? { ...previous, items: [conversation, ...previous.items] } : previous,
+      );
       void queryClient.invalidateQueries({ queryKey: ["conversations"] });
       router.push({ pathname: "/chat/[id]", params: { id: conversation.id } });
     },
