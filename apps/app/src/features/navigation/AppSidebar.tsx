@@ -188,7 +188,20 @@ export function AppSidebar({
     storedPanel === "settings" && pathname !== "/settings" ? "conversations" : storedPanel;
   // L'écran ouvert désigne son icône : la marge 2 la suit, que l'on arrive par la bande, un lien
   // d'un rappel ou le bouton précédent.
-  const pathPanel = panelOfPath(pathname);
+  // Une réunion ou une visio ouverte garde sa marge : sans cela, créer une réunion ouvrait la
+  // conversation et la marge repassait sur « Conversations », avec toutes les autres (Yann, 15 décembre).
+  const meetings = useSectionConversations("meeting").data?.items;
+  const visios = useSectionConversations("visio").data?.items;
+  const openId = pathname.startsWith("/chat/") ? pathname.slice("/chat/".length) : null;
+  const sectionOfOpen: SidebarPanel | null =
+    openId === null
+      ? null
+      : meetings?.some((conversation) => conversation.id === openId)
+        ? "meeting"
+        : visios?.some((conversation) => conversation.id === openId)
+          ? "visio"
+          : null;
+  const pathPanel = sectionOfOpen ?? panelOfPath(pathname);
   useEffect(() => {
     if (pathPanel) setSidebarPanel(pathPanel);
   }, [pathPanel]);
