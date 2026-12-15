@@ -450,7 +450,7 @@ export function ListCard({
               onOpenTask={onOpenTask}
               {...(visibleTaskIds ? { visibleTaskIds } : {})}
               {...(dueOnForNew ? { dueOnForNew } : {})}
-              {...(flat ? { addPlaceholder: "..." } : {})}
+              {...(flat ? { addPlaceholder: "" } : {})}
             />
           </TaskListCardBody>
         </CollapsibleContent>

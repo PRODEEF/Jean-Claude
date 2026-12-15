@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
 import type { Conversation, Paginated } from "@jc/domain";
 import { api } from "@/shared/lib/api";
+import { attachMeetingRecording, startMeetingRecording } from "./meeting-recorder";
 import type { SectionKind } from "./sections";
 
 /**
@@ -20,8 +21,14 @@ export function useCreateSectionConversation(kind: SectionKind) {
   const queryClient = useQueryClient();
   const router = useRouter();
   return useMutation({
-    mutationFn: () => api.conversations.create({ kind, folderIds: [] }),
+    mutationFn: () => {
+      // Une réunion s'enregistre tout de suite, depuis le geste de l'utilisateur : le navigateur
+      // n'accorde le micro qu'à un appui, et attendre la création ferait perdre les premiers mots.
+      if (kind === "meeting") void startMeetingRecording();
+      return api.conversations.create({ kind, folderIds: [] });
+    },
     onSuccess: (conversation) => {
+      if (kind === "meeting") attachMeetingRecording(conversation.id);
       // La conversation est ajoutée à la liste avant l'ouverture : la marge la reconnaît tout de
       // suite comme une réunion (ou une visio) et ne repasse pas un instant sur « Conversations ».
       queryClient.setQueryData<Paginated<Conversation>>(
