@@ -632,6 +632,66 @@ describe("ConversationService", () => {
     });
   });
 
+  describe("titre d'une réunion ou d'une visio", () => {
+    it("titre la réunion de sa date et de son heure quand aucun titre n'est donné", async () => {
+      const repository = makeRepository();
+
+      await makeService(repository, makeLlm()).create(
+        "user-1",
+        { folderIds: [], kind: "meeting" },
+        TOKEN,
+      );
+
+      // NOW est 14h30 à Paris, le 2 septembre 2026.
+      expect(repository.create).toHaveBeenCalledWith(
+        "user-1",
+        expect.objectContaining({ title: "Réunion du 02/09/2026 14:30" }),
+        "meeting",
+        TOKEN,
+      );
+    });
+
+    it("titre la visio de la même façon, et garde un titre donné", async () => {
+      const repository = makeRepository();
+      const service = makeService(repository, makeLlm());
+
+      await service.create("user-1", { folderIds: [], kind: "visio" }, TOKEN);
+      await service.create(
+        "user-1",
+        { folderIds: [], kind: "meeting", title: "Point Supordo" },
+        TOKEN,
+      );
+
+      expect(repository.create).toHaveBeenNthCalledWith(
+        1,
+        "user-1",
+        expect.objectContaining({ title: "Visio du 02/09/2026 14:30" }),
+        "visio",
+        TOKEN,
+      );
+      expect(repository.create).toHaveBeenNthCalledWith(
+        2,
+        "user-1",
+        expect.objectContaining({ title: "Point Supordo" }),
+        "meeting",
+        TOKEN,
+      );
+    });
+
+    it("ne titre pas une conversation classique", async () => {
+      const repository = makeRepository();
+
+      await makeService(repository, makeLlm()).create("user-1", { folderIds: [] }, TOKEN);
+
+      expect(repository.create).toHaveBeenCalledWith(
+        "user-1",
+        expect.not.objectContaining({ title: expect.anything() }),
+        "chat",
+        TOKEN,
+      );
+    });
+  });
+
   describe("réunions et visios", () => {
     it("crée une réunion avec son type, une conversation classique sinon", async () => {
       const repository = makeRepository();
