@@ -14,11 +14,13 @@ import {
   MessageSquareWarning,
   MessagesSquare,
   Mail,
+  Mic,
   PanelLeft,
   Plus,
   Search,
   Settings,
   Users,
+  Video,
   type LucideIcon,
 } from "lucide-react-native";
 import { ApiError } from "@jc/api-client";
@@ -1762,7 +1764,18 @@ function ConversationRow({
         {...contextMenuProps((x, y) => onMenu({ conversation, x, y }))}
         className="min-w-0 flex-1 justify-start gap-2 px-2"
       >
-        <Icon as={MessageCircle} size={14} className={rowIcon(active)} />
+        {/* Une réunion porte son micro, une visio sa caméra : la même conversation, un autre symbole. */}
+        <Icon
+          as={
+            conversation.kind === "meeting"
+              ? Mic
+              : conversation.kind === "visio"
+                ? Video
+                : MessageCircle
+          }
+          size={14}
+          className={rowIcon(active)}
+        />
         <Text className={rowLabel(active, unread > 0)} numberOfLines={1}>
           {conversation.title}
         </Text>

@@ -94,6 +94,9 @@ import type { IUserRepository } from "../user/user.repository.interface.js";
 import type { IConversationRepository } from "./conversation.repository.interface.js";
 import type { InvitationAnnouncer } from "./invitation-announcement.js";
 
+/** Dossiers où se rangent d'office les réunions et les visios. */
+const SECTION_FOLDER_NAMES = { meeting: "Réunion", visio: "Visio" } as const;
+
 /** Nombre de messages de contexte envoyés au modèle à chaque tour. */
 const CONTEXT_WINDOW_MESSAGES = 40;
 
@@ -392,8 +395,48 @@ export class ConversationService {
     return conversation;
   }
 
-  create(userId: string, input: CreateConversation, accessToken: string): Promise<Conversation> {
-    return this.conversations.create(userId, input, input.kind ?? "chat", accessToken);
+  async create(
+    userId: string,
+    input: CreateConversation,
+    accessToken: string,
+  ): Promise<Conversation> {
+    const kind = input.kind ?? "chat";
+    const filed =
+      kind === "meeting" || kind === "visio"
+        ? await this.withSectionFolder(userId, kind, input, accessToken)
+        : input;
+    return this.conversations.create(userId, filed, kind, accessToken);
+  }
+
+  /**
+   * Une réunion ou une visio se range d'office dans le dossier « Réunion » ou « Visio » (Yann,
+   * 15 décembre) : un vrai dossier, créé à la première fois, visible dans « Mes dossiers ». La
+   * conversation y est rattachée comme à n'importe quel dossier (§5.2, A.1) et reste aussi dans
+   * « Conversations ». Si le dossier ne peut pas être lu ou créé, la conversation se crée quand
+   * même : un rangement raté ne doit pas coûter une réunion.
+   */
+  private async withSectionFolder(
+    userId: string,
+    kind: "meeting" | "visio",
+    input: CreateConversation,
+    accessToken: string,
+  ): Promise<CreateConversation> {
+    const name = SECTION_FOLDER_NAMES[kind];
+    try {
+      const tree = await this.folders.getTree(accessToken);
+      const existing = tree.find(
+        (node) => node.parentId === null && node.name.trim().toLowerCase() === name.toLowerCase(),
+      );
+      const id = existing?.id ?? (await this.folders.create(userId, { name }, accessToken)).id;
+      return { ...input, folderIds: [...new Set([...input.folderIds, id])] };
+    } catch (error) {
+      logger.warn(
+        SCOPE,
+        `Dossier « ${name} » indisponible, la conversation se crée sans lui :`,
+        error instanceof Error ? error.message : error,
+      );
+      return input;
+    }
   }
 
   /**
