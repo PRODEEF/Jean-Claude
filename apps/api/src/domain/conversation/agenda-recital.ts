@@ -20,27 +20,35 @@ export function isAgendaRecital(text: string): boolean {
 }
 
 /**
- * L'historique rejoué au modèle, sans les récapitulatifs d'agenda de l'assistant : chacun est
- * remplacé par une note qui dit à quelle heure il a été écrit et qu'il est périmé. Le fil affiché à
- * l'utilisateur n'est pas touché, seul ce qui part au modèle change.
+ * L'historique rejoué au modèle, sans les récapitulatifs d'agenda de l'assistant ni la question de
+ * l'utilisateur qui les a provoqués. Le fil affiché à l'utilisateur n'est pas touché, seul ce qui
+ * part au modèle change.
+ *
+ * Retirés, et non remplacés par une note : en V0.00.68 une note « récapitulatif périmé » mise à la
+ * place a été imitée par le modèle, qui l'a recopiée comme réponse à un « Oui » (Yann, 15 décembre).
+ * Retirer la question avec la réponse garde l'alternance des tours ; les messages de même rôle qui
+ * se retrouveraient côte à côte sont fondus en un seul.
  */
-export function forgetAgendaRecitals(messages: Message[], timezone: string): Message[] {
-  return messages.map((message) => {
-    if (message.role !== "assistant" || !isAgendaRecital(message.content)) return message;
-
-    let at = "plus tôt";
-    try {
-      at = `à ${new Intl.DateTimeFormat("fr-FR", {
-        hour: "2-digit",
-        minute: "2-digit",
-        timeZone: timezone,
-      }).format(new Date(message.createdAt))}`;
-    } catch {
-      // Fuseau ou date illisible : la note reste utile sans l'heure.
-    }
-    return {
-      ...message,
-      content: `[Récapitulatif d'agenda écrit ${at}, périmé : ne pas le reprendre. L'agenda à jour est dans la consigne.]`,
-    };
+export function forgetAgendaRecitals(messages: Message[]): Message[] {
+  const dropped = new Set<number>();
+  messages.forEach((message, index) => {
+    if (message.role !== "assistant" || !isAgendaRecital(message.content)) return;
+    dropped.add(index);
+    // Seulement la question qui précède immédiatement : « donne-moi les tâches » n'a plus d'objet
+    // sans sa réponse.
+    if (messages[index - 1]?.role === "user") dropped.add(index - 1);
   });
+  if (dropped.size === 0) return messages;
+
+  const kept: Message[] = [];
+  messages.forEach((message, index) => {
+    if (dropped.has(index)) return;
+    const previous = kept[kept.length - 1];
+    if (previous !== undefined && previous.role === message.role) {
+      kept[kept.length - 1] = { ...previous, content: `${previous.content}\n\n${message.content}` };
+      return;
+    }
+    kept.push(message);
+  });
+  return kept;
 }
