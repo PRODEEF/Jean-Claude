@@ -52,6 +52,7 @@ import {
 } from "./conversation-title.js";
 import { claimsCreated, PENDING_REMINDER } from "./conversation-claims.js";
 import { forgetAgendaRecitals } from "./agenda-recital.js";
+import { sectionTitle } from "./section-title.js";
 import { describeDelay } from "./agenda-time.js";
 import { describePrompt, describeTurn } from "./turn-timing.js";
 import { parseRelativeDateFr } from "../../core/relative-date.js";
@@ -401,11 +402,34 @@ export class ConversationService {
     accessToken: string,
   ): Promise<Conversation> {
     const kind = input.kind ?? "chat";
-    const filed =
-      kind === "meeting" || kind === "visio"
-        ? await this.withSectionFolder(userId, kind, input, accessToken)
-        : input;
-    return this.conversations.create(userId, filed, kind, accessToken);
+    if (kind !== "meeting" && kind !== "visio") {
+      return this.conversations.create(userId, input, kind, accessToken);
+    }
+
+    const filed = await this.withSectionFolder(userId, kind, input, accessToken);
+    // Sans titre donné, « Réunion du 15/12/2026 14:30 » : un titre qui dit déjà laquelle c'est.
+    const titled = filed.title
+      ? filed
+      : { ...filed, title: await this.sectionTitleFor(userId, kind, accessToken) };
+    return this.conversations.create(userId, titled, kind, accessToken);
+  }
+
+  private async sectionTitleFor(
+    userId: string,
+    kind: "meeting" | "visio",
+    accessToken: string,
+  ): Promise<string> {
+    let timezone = DEFAULT_TIMEZONE;
+    try {
+      timezone = (await this.users.findById(userId, accessToken))?.preferences.timezone ?? timezone;
+    } catch (error) {
+      logger.warn(
+        SCOPE,
+        "Profil illisible pour titrer la conversation, fuseau par défaut :",
+        error instanceof Error ? error.message : error,
+      );
+    }
+    return sectionTitle(kind, new Date(), timezone, DEFAULT_TIMEZONE);
   }
 
   /**
