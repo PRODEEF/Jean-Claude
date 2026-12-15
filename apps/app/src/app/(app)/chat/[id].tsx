@@ -6,6 +6,7 @@ import { Pressable, StyleSheet } from "react-native";
 import { api } from "@/shared/lib/api";
 import { ConversationDialog } from "@/features/conversation/ConversationDialog";
 import { ConversationThread } from "@/features/conversation/ConversationThread";
+import { MeetingRecorderBar } from "@/features/meeting/MeetingRecorderBar";
 import { ScreenShell } from "@/shared/ui/screen-shell";
 import { useBreakpoint } from "@/shared/hooks/use-breakpoint";
 import { useTheme } from "@/shared/providers/theme-provider";
@@ -54,6 +55,9 @@ export default function ConversationScreen() {
       // virtualisation dans le `ScrollView` du shell.
       scrolls={false}
     >
+      {/* La réunion enregistrée montre son bandeau : point rouge, temps, ligne audio qui défile. */}
+      {conversation.data?.kind === "meeting" ? <MeetingRecorderBar conversationId={id} /> : null}
+
       <ConversationThread
         conversationId={id}
         initialDraft={draft}
