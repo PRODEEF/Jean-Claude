@@ -1,4 +1,4 @@
-import { StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import type { LucideIcon } from "lucide-react-native";
 import { fontSize, fontWeight, radius, spacing } from "@jc/design";
 import { FONT_FAMILY } from "@/shared/lib/fonts";
@@ -27,6 +27,7 @@ export function SectionHome({ kind }: { kind: SectionKind }) {
         onCreate={() => create.mutate()}
         pending={create.isPending}
         failed={create.isError}
+        bigButton
       />
     </ScreenShell>
   );
@@ -41,6 +42,7 @@ export function HomeEmptyState({
   onCreate,
   pending = false,
   failed = false,
+  bigButton = false,
 }: {
   icon: LucideIcon;
   heading: string;
@@ -49,8 +51,43 @@ export function HomeEmptyState({
   onCreate: () => void;
   pending?: boolean;
   failed?: boolean;
+  /**
+   * Le grand carré lui-même est le bouton : bleu, symbole blanc (Yann, 15 décembre), avec le
+   * libellé de l'action dessous. Sans cela, le carré en pointillés est une simple illustration.
+   */
+  bigButton?: boolean;
 }) {
   const { palette } = useTheme();
+
+  if (bigButton) {
+    return (
+      <View style={styles.center}>
+        <Pressable
+          onPress={onCreate}
+          disabled={pending}
+          accessibilityRole="button"
+          accessibilityLabel={cta}
+          style={({ pressed }) => [
+            styles.bigButton,
+            { backgroundColor: palette.accent, opacity: pending ? 0.6 : pressed ? 0.85 : 1 },
+          ]}
+        >
+          <SectionIcon size={56} color="#FFFFFF" strokeWidth={1.75} />
+        </Pressable>
+        {/* Le libellé de l'action fait office de titre : deux lignes semi-grasses se doubleraient. */}
+        <Text accessibilityRole="header" style={[styles.cta, { color: palette.text }]}>
+          {cta}
+        </Text>
+        <Text style={[styles.text, { color: palette.textMuted }]}>{text}</Text>
+        {failed ? (
+          <Text style={[styles.error, { color: palette.danger }]}>
+            La création a échoué. Réessayez dans un instant.
+          </Text>
+        ) : null}
+      </View>
+    );
+  }
+
   return (
     <View style={styles.center}>
       <View style={[styles.illustration, { borderColor: palette.border }]}>
@@ -94,6 +131,15 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     marginBottom: spacing.sm,
   },
+  bigButton: {
+    width: 128,
+    height: 128,
+    borderRadius: radius.lg,
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: spacing.sm,
+  },
+  cta: { fontFamily: FONT_FAMILY, fontSize: fontSize.lg, fontWeight: fontWeight.semibold },
   heading: { fontFamily: FONT_FAMILY, fontSize: fontSize.lg, fontWeight: fontWeight.semibold },
   text: {
     fontFamily: FONT_FAMILY,

@@ -556,6 +556,82 @@ describe("ConversationService", () => {
     jest.useRealTimers();
   });
 
+  describe("dossier d'une réunion ou d'une visio", () => {
+    const createdFolder = makeFolder({ id: "dossier-reunion", name: "Réunion" });
+
+    it("crée le dossier « Réunion » la première fois et y range la conversation", async () => {
+      const repository = makeRepository();
+      const folders = makeFolderRepository([]);
+      (folders.create as jest.Mock).mockResolvedValue(createdFolder);
+
+      await makeService(repository, makeLlm(), makeSuggestionRepository(), folders).create(
+        "user-1",
+        { folderIds: [], kind: "meeting" },
+        TOKEN,
+      );
+
+      expect(folders.create).toHaveBeenCalledWith("user-1", { name: "Réunion" }, TOKEN);
+      expect(repository.create).toHaveBeenCalledWith(
+        "user-1",
+        expect.objectContaining({ folderIds: ["dossier-reunion"] }),
+        "meeting",
+        TOKEN,
+      );
+    });
+
+    it("réutilise le dossier « Visio » qui existe déjà, sans en créer un second", async () => {
+      const repository = makeRepository();
+      const folders = makeFolderRepository([makeFolder({ id: "dossier-visio", name: "Visio" })]);
+
+      await makeService(repository, makeLlm(), makeSuggestionRepository(), folders).create(
+        "user-1",
+        { folderIds: ["autre"], kind: "visio" },
+        TOKEN,
+      );
+
+      expect(folders.create).not.toHaveBeenCalled();
+      expect(repository.create).toHaveBeenCalledWith(
+        "user-1",
+        expect.objectContaining({ folderIds: ["autre", "dossier-visio"] }),
+        "visio",
+        TOKEN,
+      );
+    });
+
+    it("ne range pas une conversation classique", async () => {
+      const repository = makeRepository();
+      const folders = makeFolderRepository([]);
+
+      await makeService(repository, makeLlm(), makeSuggestionRepository(), folders).create(
+        "user-1",
+        { folderIds: [] },
+        TOKEN,
+      );
+
+      expect(folders.findAll).not.toHaveBeenCalled();
+      expect(folders.create).not.toHaveBeenCalled();
+    });
+
+    it("crée quand même la réunion quand le dossier est indisponible", async () => {
+      const repository = makeRepository();
+      const folders = makeFolderRepository([]);
+      (folders.findAll as jest.Mock).mockRejectedValue(new Error("base indisponible"));
+
+      await makeService(repository, makeLlm(), makeSuggestionRepository(), folders).create(
+        "user-1",
+        { folderIds: [], kind: "meeting" },
+        TOKEN,
+      );
+
+      expect(repository.create).toHaveBeenCalledWith(
+        "user-1",
+        expect.objectContaining({ folderIds: [] }),
+        "meeting",
+        TOKEN,
+      );
+    });
+  });
+
   describe("réunions et visios", () => {
     it("crée une réunion avec son type, une conversation classique sinon", async () => {
       const repository = makeRepository();
