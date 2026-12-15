@@ -14,11 +14,13 @@ import {
   MessageSquareWarning,
   MessagesSquare,
   Mail,
+  Mic,
   PanelLeft,
   Plus,
   Search,
   Settings,
   Users,
+  Video,
   type LucideIcon,
 } from "lucide-react-native";
 import { ApiError } from "@jc/api-client";
@@ -188,7 +190,20 @@ export function AppSidebar({
     storedPanel === "settings" && pathname !== "/settings" ? "conversations" : storedPanel;
   // L'écran ouvert désigne son icône : la marge 2 la suit, que l'on arrive par la bande, un lien
   // d'un rappel ou le bouton précédent.
-  const pathPanel = panelOfPath(pathname);
+  // Une réunion ou une visio ouverte garde sa marge : sans cela, créer une réunion ouvrait la
+  // conversation et la marge repassait sur « Conversations », avec toutes les autres (Yann, 15 décembre).
+  const meetings = useSectionConversations("meeting").data?.items;
+  const visios = useSectionConversations("visio").data?.items;
+  const openId = pathname.startsWith("/chat/") ? pathname.slice("/chat/".length) : null;
+  const sectionOfOpen: SidebarPanel | null =
+    openId === null
+      ? null
+      : meetings?.some((conversation) => conversation.id === openId)
+        ? "meeting"
+        : visios?.some((conversation) => conversation.id === openId)
+          ? "visio"
+          : null;
+  const pathPanel = sectionOfOpen ?? panelOfPath(pathname);
   useEffect(() => {
     if (pathPanel) setSidebarPanel(pathPanel);
   }, [pathPanel]);
@@ -1749,7 +1764,18 @@ function ConversationRow({
         {...contextMenuProps((x, y) => onMenu({ conversation, x, y }))}
         className="min-w-0 flex-1 justify-start gap-2 px-2"
       >
-        <Icon as={MessageCircle} size={14} className={rowIcon(active)} />
+        {/* Une réunion porte son micro, une visio sa caméra : la même conversation, un autre symbole. */}
+        <Icon
+          as={
+            conversation.kind === "meeting"
+              ? Mic
+              : conversation.kind === "visio"
+                ? Video
+                : MessageCircle
+          }
+          size={14}
+          className={rowIcon(active)}
+        />
         <Text className={rowLabel(active, unread > 0)} numberOfLines={1}>
           {conversation.title}
         </Text>

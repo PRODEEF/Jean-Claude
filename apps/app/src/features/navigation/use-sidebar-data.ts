@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import type { Conversation, FolderTreeNode, TaskList } from "@jc/domain";
 import { useTaskLists } from "@/shared/hooks/use-task-lists";
 import { api } from "@/shared/lib/api";
+import { useSectionConversations } from "@/features/meeting/use-section-conversations";
 
 /**
  * Canal permanent Jean-Claude (A.10).
@@ -70,6 +71,12 @@ export function useSidebarData(): SidebarData {
     queryFn: () => api.conversations.list({ limit: 100 }),
   });
 
+  // Une réunion ou une visio est une conversation (Yann, 15 décembre) : elle se range dans ses
+  // dossiers et figure dans « Récents » comme les autres. Leurs listes sont déjà lues par la marge
+  // des sections, sous les mêmes clés.
+  const meetings = useSectionConversations("meeting");
+  const visios = useSectionConversations("visio");
+
   const taskLists = useTaskLists();
 
   // Sa pastille de non-lu se lit comme celle de n'importe quelle conversation
@@ -81,7 +88,12 @@ export function useSidebarData(): SidebarData {
   return useMemo(() => {
     // Le canal permanent a son entrée dédiée en haut de la barre (A.10) : le
     // laisser aussi dans la liste le ferait apparaître deux fois.
-    const items = (conversations.data?.items ?? []).filter((item) => item.kind !== "assistant");
+    const known = new Set((conversations.data?.items ?? []).map((item) => item.id));
+    const items = [
+      ...(conversations.data?.items ?? []),
+      ...(meetings.data?.items ?? []).filter((item) => !known.has(item.id)),
+      ...(visios.data?.items ?? []).filter((item) => !known.has(item.id)),
+    ].filter((item) => item.kind !== "assistant");
 
     // Les todolistes ne pèsent ni sur `isLoading` ni sur `error` : une panne
     // de leur côté ne doit pas effacer l'arborescence des conversations, qui
@@ -109,6 +121,8 @@ export function useSidebarData(): SidebarData {
     conversations.data,
     conversations.isLoading,
     conversations.error,
+    meetings.data,
+    visios.data,
     taskLists.data,
     channel.data,
   ]);

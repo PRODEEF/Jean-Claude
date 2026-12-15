@@ -28,7 +28,7 @@ export const SECTIONS: Record<SectionKind, SectionConfig> = {
     icon: Mic,
     heading: "Vos réunions",
     text: "Une conversation dédiée à chaque réunion : vous y notez ce qui se dit, et vous le retrouvez ici.",
-    cta: "Créer une nouvelle réunion",
+    cta: "Commencer l'enregistrement de ma réunion",
   },
   visio: {
     kind: "visio",
@@ -38,6 +38,6 @@ export const SECTIONS: Record<SectionKind, SectionConfig> = {
     icon: Video,
     heading: "Vos visios",
     text: "Une conversation dédiée à chaque visio : vous y préparez le point, et vous le retrouvez ici.",
-    cta: "Créer une nouvelle visio",
+    cta: "Démarrer une visio",
   },
 };
