@@ -62,18 +62,24 @@ export function HomeEmptyState({
   if (bigButton) {
     return (
       <View style={styles.center}>
-        <Pressable
-          onPress={onCreate}
-          disabled={pending}
-          accessibilityRole="button"
-          accessibilityLabel={cta}
-          style={({ pressed }) => [
-            styles.bigButton,
-            { backgroundColor: palette.accent, opacity: pending ? 0.6 : pressed ? 0.85 : 1 },
-          ]}
-        >
-          <SectionIcon size={56} color="#FFFFFF" strokeWidth={1.75} />
-        </Pressable>
+        {/* Au survol le carré grossit et s'éclaircit : on comprend que c'est un bouton, pas une
+            illustration (Yann, 15 décembre). Du CSS pur, porté par l'enveloppe : la classe posée sur
+            le Pressable lui faisait perdre son style. */}
+        <View className="transition-transform duration-150 hover:scale-105 hover:brightness-110">
+          <Pressable
+            onPress={onCreate}
+            disabled={pending}
+            accessibilityRole="button"
+            accessibilityLabel={cta}
+            style={({ pressed }) => [
+              styles.bigButton,
+              { backgroundColor: palette.accent, opacity: pending ? 0.6 : pressed ? 0.85 : 1 },
+            ]}
+          >
+            <SectionIcon size={52} color="#FFFFFF" strokeWidth={1.75} />
+            <Text style={styles.launch}>Lancer</Text>
+          </Pressable>
+        </View>
         {/* Le libellé de l'action fait office de titre : deux lignes semi-grasses se doubleraient. */}
         <Text accessibilityRole="header" style={[styles.cta, { color: palette.text }]}>
           {cta}
@@ -138,6 +144,13 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     marginBottom: spacing.sm,
+  },
+  launch: {
+    fontFamily: FONT_FAMILY,
+    fontSize: fontSize.md,
+    fontWeight: fontWeight.semibold,
+    color: "#FFFFFF",
+    marginTop: spacing.xs,
   },
   cta: { fontFamily: FONT_FAMILY, fontSize: fontSize.lg, fontWeight: fontWeight.semibold },
   heading: { fontFamily: FONT_FAMILY, fontSize: fontSize.lg, fontWeight: fontWeight.semibold },
