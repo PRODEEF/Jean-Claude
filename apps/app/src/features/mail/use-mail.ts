@@ -273,6 +273,9 @@ export function useMailMessage(accountId: string | null, folder: string, uid: nu
       const message = await api.mail.message(accountId as string, uid as number, folder);
       showSeen(queryClient, accountId as string, uid as number, true);
       void queryClient.invalidateQueries({ queryKey: ["mail", "folders", accountId] });
+      // Aussi la pastille de la boîte et le total « Tous les comptes » : ils lisent la réception à
+      // part des dossiers, et restaient à 3 après la lecture d'un mail (Yann, 15 décembre).
+      void queryClient.invalidateQueries({ queryKey: ["mail", "unseen", accountId] });
       return message;
     },
     enabled: accountId !== null && uid !== null,
@@ -288,7 +291,10 @@ export function useSetMailSeen() {
       api.mail.setSeen(input.accountId, input.uid, input.seen, input.folder),
     onMutate: (input) => showSeen(queryClient, input.accountId, input.uid, input.seen),
     onSettled: (_data, _error, input) =>
-      queryClient.invalidateQueries({ queryKey: ["mail", "folders", input.accountId] }),
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["mail", "folders", input.accountId] }),
+        queryClient.invalidateQueries({ queryKey: ["mail", "unseen", input.accountId] }),
+      ]),
   });
 }
 
