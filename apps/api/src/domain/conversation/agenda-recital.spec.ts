@@ -37,21 +37,47 @@ describe("isAgendaRecital", () => {
 describe("forgetAgendaRecitals", () => {
   const recital = "- 17h00 : DEV (10 tâches à faire)\n- 20h00 : PERSO (2 tâches à faire)";
 
-  it("remplace le récapitulatif de l'assistant par une note périmée, avec son heure", () => {
-    const [out] = forgetAgendaRecitals([message("assistant", recital)], "Europe/Paris");
-    expect(out?.content).toContain("écrit à 17:05");
-    expect(out?.content).toContain("périmé");
-    expect(out?.content).not.toContain("PERSO");
+  it("retire le récapitulatif de l'assistant et la question qui l'a provoqué", () => {
+    const out = forgetAgendaRecitals([
+      message("user", "Bonjour"),
+      message("assistant", "Salut !"),
+      message("user", "donne-moi les tâches"),
+      message("assistant", recital),
+      message("user", "pose-moi une liste"),
+    ]);
+    expect(out.map((m) => m.content)).toEqual(["Bonjour", "Salut !", "pose-moi une liste"]);
+  });
+
+  it("ne laisse aucune note que le modèle pourrait imiter", () => {
+    const out = forgetAgendaRecitals([
+      message("user", "tâches ?"),
+      message("assistant", recital),
+      message("user", "Oui"),
+    ]);
+    expect(out.map((m) => m.content)).toEqual(["Oui"]);
+  });
+
+  it("fond les messages de même rôle qui se retrouvent côte à côte", () => {
+    const out = forgetAgendaRecitals([
+      message("user", "A"),
+      message("assistant", recital),
+      message("user", "B"),
+    ]);
+    expect(out).toHaveLength(1);
+    expect(out[0]?.content).toBe("B");
+
+    const merged = forgetAgendaRecitals([
+      message("user", "Avant"),
+      message("assistant", "Ok"),
+      message("assistant", recital),
+      message("user", "Après"),
+    ]);
+    expect(merged.map((m) => m.role)).toEqual(["user", "assistant", "user"]);
   });
 
   it("ne touche ni aux messages de l'utilisateur ni aux réponses ordinaires", () => {
     const ordinary = message("assistant", "D'accord, je te le propose.");
     const user = message("user", recital);
-    expect(forgetAgendaRecitals([ordinary, user], "Europe/Paris")).toEqual([ordinary, user]);
-  });
-
-  it("survit à un fuseau illisible", () => {
-    const [out] = forgetAgendaRecitals([message("assistant", recital)], "Terre/Milieu");
-    expect(out?.content).toContain("écrit plus tôt");
+    expect(forgetAgendaRecitals([user, ordinary])).toEqual([user, ordinary]);
   });
 });

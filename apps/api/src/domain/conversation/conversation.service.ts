@@ -880,7 +880,6 @@ export class ConversationService {
     // (une liste « 20h PERSO » inventée revenait de message en message).
     const dialogue = forgetAgendaRecitals(
       forgetSwitchedAside(history.items).filter((m) => m.role !== "system"),
-      context.timezone,
     );
 
     // Une reprise sur le tout premier message le retirerait sans rien laisser
