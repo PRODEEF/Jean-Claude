@@ -442,7 +442,7 @@ export function TaskRowCheckbox({
   );
 }
 
-/** Case pâle de la ligne vierge du bas, celle où l'on écrit. */
+/** Case pâle d'une ligne d'écriture (espaces partagés, cartes de proposition) : elle ne se coche pas. */
 export function TaskRowBlankCheckbox() {
   const rowHeight = useTaskRowHeight();
   return (
@@ -455,5 +455,24 @@ export function TaskRowBlankCheckbox() {
         className="rounded border-[1.5px] border-muted-foreground bg-background opacity-60"
       />
     </View>
+  );
+}
+
+/**
+ * La ligne vierge du bas, sans case ni texte : une zone sur laquelle on clique pour écrire une
+ * nouvelle tâche (Yann, 15 décembre : « supprimer les « … » avec la case vide, mais où je peux
+ * cliquer et faire sauter une ligne »). La case n'apparaît qu'avec le premier caractère.
+ */
+export function TaskRowBlankZone({ label, onPress }: { label: string; onPress: () => void }) {
+  const rowHeight = useTaskRowHeight();
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      style={{ minWidth: TASK_ROW_HEIGHT / 2, minHeight: rowHeight }}
+      // Le curseur du texte : une zone où l'on écrit, comme dans un traitement de texte.
+      className={Platform.select({ web: "cursor-text" })}
+    />
   );
 }

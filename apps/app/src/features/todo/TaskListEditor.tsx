@@ -27,6 +27,7 @@ import { Icon } from "@/shared/ui/icon";
 import { Text } from "@/shared/ui/text";
 import { useTheme } from "@/shared/providers/theme-provider";
 import {
+  TaskRowBlankZone,
   TaskRowCheckbox,
   TaskRowGrip,
   taskRowStyle,
@@ -64,8 +65,9 @@ export type TaskListEditorProps = {
   dueOnForNew?: string;
   /**
    * Texte de la dernière ligne, vide, qui ajoute une sous-tâche. Absent, « Ajouter une
-   * tâche » : dans la Todo du calendrier, « … » suffit (Yann, 30 novembre), la ligne
-   * « Ajouter une tâche » de la journée étant celle des tâches principales.
+   * tâche » ; vide (`""`), la ligne reste totalement vierge : dans la Todo du calendrier, la ligne
+   * « Ajouter une tâche » de la journée étant celle des tâches principales (Yann, 15 décembre :
+   * plus de « … », une zone vierge où l'on clique).
    */
   addPlaceholder?: string;
 };
@@ -988,12 +990,21 @@ function EditorRow({
           <View className="bg-primary -ml-1 size-2.5 rounded-full" style={{ marginTop: 0 }} />
         </View>
       ) : null}
-      <TaskRowCheckbox
-        done={row.done}
-        pending={!row.id}
-        label={row.done ? `Décocher ${row.title}` : `Cocher ${row.title}`}
-        onPress={onToggle}
-      />
+      {/* Une ligne vide (la vierge du bas, ou celle qu'Entrée vient d'ouvrir) n'a ni case ni texte :
+          on écrit dedans, et la case naît avec le premier caractère. */}
+      {row.title.length === 0 ? (
+        <TaskRowBlankZone
+          label={addPlaceholder || placeholder(kind)}
+          onPress={() => input.current?.focus()}
+        />
+      ) : (
+        <TaskRowCheckbox
+          done={row.done}
+          pending={!row.id}
+          label={row.done ? `Décocher ${row.title}` : `Cocher ${row.title}`}
+          onPress={onToggle}
+        />
+      )}
 
       <TextInput
         ref={(instance) => {
