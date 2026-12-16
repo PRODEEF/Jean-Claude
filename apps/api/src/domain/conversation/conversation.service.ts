@@ -227,6 +227,16 @@ function claimsProposal(text: string): boolean {
  */
 function asksToConfirmInText(text: string): boolean {
   if (/heure/i.test(text)) return false;
+  // « Je te la pose demain, mardi 16 décembre à 10h ? » : la chose est désignée par un pronom, sans
+  // le mot « liste » ni « rendez-vous » (Yann, 15 décembre : « pose-moi une liste … : test » a eu
+  // cette question à la place de la carte, et le « oui » n'a rien validé).
+  if (
+    /^\W*je (?:te )?(?:la|le|les) (?:pose|mets|note|crée|programme)\b[^?]{0,160}\?\s*$/i.test(
+      text.trim(),
+    )
+  ) {
+    return true;
+  }
   if (!/rendez-vous|rdv|liste|todo/i.test(text)) return false;
 
   return /(?:te|vous) convien[st]\s*\?|c'est correct\s*\?|est-ce correct\s*\?|je te (?:propose de (?:noter|poser|créer)|pose (?:ce|cette)) /i.test(
@@ -3468,16 +3478,18 @@ function describeAgendaRules(tools: LlmTool[], decided: Suggestion[]): string[] 
     "(« Je te la pose demain à 10h ? »), jamais plus, sans jamais commenter la forme de",
     "ce qu'il a écrit (orthographe, ligne incomplète, doublon) : ce sont ses mots.",
     "",
-    "2. Les questions, en dernier recours, et seulement dans deux cas :",
-    "- une liste demandée sans son contenu (« les courses samedi », « des légumes ») :",
-    "  demande ce qu'il faut y mettre, sans rien proposer avant ;",
-    "- un jour donné sans heure ni moment (« mets-le à demain », « pour samedi ») :",
-    "  demande l'heure en en proposant une :",
-    "  « Pouvez-vous me donner l'heure ? 10h, cela vous va ? »",
-    "  (matin 10:00, après-midi 16:00, soir 20:00).",
-    "  Aucune carte n'apparaît avant sa réponse ; appelle l'outil ensuite, avec l'heure retenue. Un",
-    "  moment déjà dit (« demain matin ») suffit.",
-    "  Si aucun jour n'est mentionné, la liste reste sans date et tu ne poses pas la question.",
+    "2. Ajouter doit rester très simple (Yann, 15 décembre) : la carte vient tout de suite, la",
+    "question vient après, sur la carte elle-même.",
+    "- Un titre sans lignes (« pose-moi une liste de tâches demain à 10h : test ») : propose la",
+    "  liste avec ce titre, vide ; l'utilisateur la remplit dans la todo qui s'ouvre à côté.",
+    "- Un jour donné sans heure ni moment (« mets-le à demain », « pour samedi ») : prends l'heure",
+    "  du milieu de la journée en cours de partie (matin 10:00, après-midi 16:00, soir 20:00 ;",
+    "  par défaut 10:00) et dis-la dans ta phrase. Un moment dit (« demain matin ») suffit.",
+    "- Rien de précisé (« ajoute-moi appeler la banque ») : pose la tâche MAINTENANT, à l'heure",
+    "  qu'il est, et demande « Je la laisse à cette heure-ci ? » dans ta phrase. Une todoliste",
+    "  d'achats, elle, reste sans date.",
+    "Une seule exception où tu demandes avant : une liste d'achats sans contenu (« des",
+    "légumes ») — demande ce qu'il faut y mettre.",
     "Aucune autre question avant la carte : ni « je sépare ? », ni « je corrige ? », ni",
     "« je fusionne ? ». La carte se corrige d'un geste.",
     "",
