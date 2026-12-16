@@ -132,6 +132,15 @@ export function ListCard({
   const [draftTitle, setDraftTitle] = useState(list.title);
   const cancelRename = useRef(false);
   const titleCaret = useRef({ start: 0, end: 0 });
+  const titleInput = useRef<TextInput>(null);
+  /** Où tombe le curseur à l'ouverture du titre : tout sélectionné (clic sur le titre), devant ou au bout. */
+  const caretMode = useRef<"all" | "start" | "end">("all");
+  const startTitleEdit = (mode: "all" | "start" | "end") => {
+    caretMode.current = mode;
+    setDraftTitle(list.title);
+    renameDone.current = false;
+    setRenaming(true);
+  };
   // Entrée ferme le champ : sa sortie (`onBlur`) ne doit pas enregistrer une seconde fois.
   const renameDone = useRef(false);
   const finishRename = () => {
@@ -292,6 +301,10 @@ export function ListCard({
       <Collapsible open={open} onOpenChange={setOpen}>
         <TaskListCardHeader
           compact={flat}
+          {...(flat ? { onBlankPress: () => startTitleEdit("end") } : {})}
+          {...(flat && desktop && Platform.OS === "web"
+            ? { onGutterPress: () => startTitleEdit("start") }
+            : {})}
           revealOnHover={flat}
           quietDefaults={!flat}
           singleLine={flat && desktop}
@@ -394,10 +407,24 @@ export function ListCard({
 
               {renaming ? (
                 <TextInput
+                  ref={titleInput}
                   value={draftTitle}
                   onChangeText={setDraftTitle}
                   autoFocus
-                  selectTextOnFocus
+                  selectTextOnFocus={caretMode.current === "all"}
+                  onFocus={() => {
+                    if (caretMode.current === "all") return;
+                    const at = caretMode.current === "start" ? 0 : draftTitle.length;
+                    requestAnimationFrame(() => {
+                      // Sur le web, la référence est l'élément du navigateur, qui n'a pas `setSelection`.
+                      const node: unknown = titleInput.current;
+                      if (Platform.OS === "web" && node instanceof HTMLInputElement) {
+                        node.setSelectionRange(at, at);
+                      } else {
+                        titleInput.current?.setSelection(at, at);
+                      }
+                    });
+                  }}
                   maxLength={120}
                   accessibilityLabel={`Titre de la liste ${list.title}`}
                   onSelectionChange={(event) => {
@@ -409,7 +436,16 @@ export function ListCard({
                       cancelRename.current = true;
                       finishRename();
                     } else if (key === "Enter" && onTitleEnter && draftTitle.trim().length > 0) {
-                      const { start, end } = titleCaret.current;
+                      // Sur le web, la position se lit dans le champ lui-même : celle que signale
+                      // `onSelectionChange` peut être en retard d'un geste.
+                      const target: unknown = event.target;
+                      const { start, end } =
+                        Platform.OS === "web" &&
+                        target instanceof HTMLInputElement &&
+                        target.selectionStart !== null &&
+                        target.selectionEnd !== null
+                          ? { start: target.selectionStart, end: target.selectionEnd }
+                          : titleCaret.current;
                       const side =
                         start === 0 && end === 0
                           ? "before"
@@ -441,11 +477,7 @@ export function ListCard({
               ) : (
                 <>
                   <Pressable
-                    onPress={() => {
-                      setDraftTitle(list.title);
-                      renameDone.current = false;
-                      setRenaming(true);
-                    }}
+                    onPress={() => startTitleEdit("all")}
                     accessibilityRole="button"
                     accessibilityLabel={`Renommer ${list.title}`}
                     className="shrink"
