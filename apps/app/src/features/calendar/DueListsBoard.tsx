@@ -1,4 +1,4 @@
-import { Fragment, useState } from "react";
+import { Fragment, useRef, useState } from "react";
 import { Platform, Pressable, TextInput, View } from "react-native";
 import { Plus } from "lucide-react-native";
 import type { CalendarEntry, MomentKey, Task, TaskList, TaskListWithTasks } from "@jc/domain";
@@ -21,7 +21,7 @@ import { formatFullDay, formatTime, isSameDay } from "@/shared/lib/dates";
 import { useBreakpoint } from "@/shared/hooks/use-breakpoint";
 import { FONT_FAMILY } from "@/shared/lib/fonts";
 import { useTheme } from "@/shared/providers/theme-provider";
-import { TaskRowCheckbox } from "@/shared/ui/task-list-card";
+import { TaskRowBlankZone, TaskRowCheckbox } from "@/shared/ui/task-list-card";
 import { useDayPartBounds } from "@/shared/hooks/use-profile";
 import { useFolderChoices, type FolderChoice } from "@/shared/hooks/use-folder-choices";
 import { useTaskActions, useTaskLists } from "@/shared/hooks/use-task-lists";
@@ -106,6 +106,10 @@ export function DueListsBoard({ days, lists, events, onOpenEvent, proposal }: Du
   const { updateList, updateTask, createList, setOccurrence } = useTaskActions();
   const { askSeries } = useSeriesChoice();
   const [moveFailure, setMoveFailure] = useState<string | null>(null);
+  /** La ligne vierge ouverte avant ou après une tâche principale par Entrée dans son titre. */
+  const [draftMain, setDraftMain] = useState<{ listId: string; side: "before" | "after" } | null>(
+    null,
+  );
   /**
    * Où la liste tenue tomberait dans un moment : le trait d'insertion. La place vient de l'heure que
    * le dépôt lui donnerait (`dueForMoment`), pas du point exact lâché — les listes d'un moment
@@ -237,6 +241,27 @@ export function DueListsBoard({ days, lists, events, onOpenEvent, proposal }: Du
     createList.mutate(
       { title, kind: "todo", dueAt: due.toISOString(), dueAllDay: false },
       { onError: failed },
+    );
+  };
+
+  /**
+   * Une tâche principale écrite à la volée entre deux voisines : elle prend une heure entre celle
+   * du dessus et celle du dessous, comme une liste qu'on glisse là (Yann, 16 décembre).
+   */
+  const addMainBeside = (
+    title: string,
+    day: Date,
+    moment: MomentKey,
+    neighbours: { before: string | null; after: string | null },
+  ) => {
+    setMoveFailure(null);
+    createList.mutate(
+      {
+        title,
+        kind: "todo",
+        ...dueForPlace(day, moment, { dueAt: null, dueAllDay: null }, neighbours, bounds),
+      },
+      { onError: () => setMoveFailure("L'ajout a échoué. Réessayez dans un instant.") },
     );
   };
 
@@ -412,6 +437,18 @@ export function DueListsBoard({ days, lists, events, onOpenEvent, proposal }: Du
                   return (
                     <Fragment key={`${list.id}-${dueOn ?? "due"}`}>
                       {previewHere(day, group.moment.key, position) ? <InsertionLine /> : null}
+                      {draftMain?.listId === list.id && draftMain.side === "before" ? (
+                        <MainDraftRow
+                          onCommit={(title) => {
+                            addMainBeside(title, day, group.moment.key, {
+                              before: group.lists[position - 1]?.dueAt ?? null,
+                              after: list.dueAt,
+                            });
+                            setDraftMain(null);
+                          }}
+                          onCancel={() => setDraftMain(null)}
+                        />
+                      ) : null}
                       <DueList
                         list={list}
                         saved={saved}
@@ -422,7 +459,20 @@ export function DueListsBoard({ days, lists, events, onOpenEvent, proposal }: Du
                         onOpenTask={setOpenedTask}
                         onEditList={(target) => setListTarget({ mode: "edit", list: target })}
                         onDeleteList={setDeletingList}
+                        onTitleEnter={(side) => setDraftMain({ listId: list.id, side })}
                       />
+                      {draftMain?.listId === list.id && draftMain.side === "after" ? (
+                        <MainDraftRow
+                          onCommit={(title) => {
+                            addMainBeside(title, day, group.moment.key, {
+                              before: list.dueAt,
+                              after: group.lists[position + 1]?.dueAt ?? null,
+                            });
+                            setDraftMain(null);
+                          }}
+                          onCancel={() => setDraftMain(null)}
+                        />
+                      ) : null}
                     </Fragment>
                   );
                 })}
@@ -525,12 +575,14 @@ function EventLine({ event, onPress }: { event: CalendarEntry; onPress: () => vo
 }
 
 /**
- * Ligne de saisie d'une tâche principale, au bas d'un moment : une case et un champ vide.
- * Entrée crée la tâche, qui prend l'heure suivant celles du moment (voir `addMainTask`).
+ * Ligne de saisie d'une tâche principale, au bas d'un moment : une zone vierge, sans case ni « … »
+ * tant qu'on n'écrit rien (Yann, 15 décembre). Entrée crée la tâche, qui prend l'heure suivant
+ * celles du moment (voir `addMainTask`).
  */
 function QuickAddRow({ empty, onAdd }: { empty: boolean; onAdd: (title: string) => void }) {
   const { palette } = useTheme();
   const [title, setTitle] = useState("");
+  const input = useRef<TextInput>(null);
 
   const submit = () => {
     const written = title.trim();
@@ -541,17 +593,79 @@ function QuickAddRow({ empty, onAdd }: { empty: boolean; onAdd: (title: string) 
 
   return (
     <View className="flex-row items-center gap-2 px-2">
-      <TaskRowCheckbox done={false} pending label="Nouvelle tâche" onPress={() => undefined} />
+      {title.length === 0 ? (
+        <TaskRowBlankZone
+          label="Ajouter une tâche à ce moment"
+          onPress={() => input.current?.focus()}
+        />
+      ) : (
+        <TaskRowCheckbox done={false} pending label="Nouvelle tâche" onPress={() => undefined} />
+      )}
       <TextInput
+        ref={input}
         value={title}
         onChangeText={setTitle}
         onSubmitEditing={submit}
         submitBehavior="submit"
-        placeholder={empty ? "..." : "Ajouter une tâche"}
+        placeholder={empty ? "" : "Ajouter une tâche"}
         placeholderTextColor={palette.textMuted}
         accessibilityLabel="Ajouter une tâche à ce moment"
         style={{ fontFamily: FONT_FAMILY, color: palette.text }}
         className={`flex-1 text-sm ${Platform.select({ web: "outline-none" }) ?? ""}`}
+      />
+    </View>
+  );
+}
+
+/**
+ * La ligne vierge qu'Entrée ouvre avant ou après une tâche principale : on écrit, Entrée l'enregistre
+ * à sa place dans la journée. Vide, Retour arrière, Échap ou la sortie du champ la referment.
+ */
+function MainDraftRow({
+  onCommit,
+  onCancel,
+}: {
+  onCommit: (title: string) => void;
+  onCancel: () => void;
+}) {
+  const { palette } = useTheme();
+  const [title, setTitle] = useState("");
+  const done = useRef(false);
+
+  const finish = (commit: boolean) => {
+    if (done.current) return;
+    done.current = true;
+    const written = title.trim();
+    if (commit && written.length > 0) onCommit(written);
+    else onCancel();
+  };
+
+  return (
+    <View className="flex-row items-center gap-2 px-2">
+      {title.length === 0 ? (
+        <TaskRowBlankZone label="Nouvelle tâche principale" onPress={() => undefined} />
+      ) : (
+        <TaskRowCheckbox done={false} pending label="Nouvelle tâche" onPress={() => undefined} />
+      )}
+      <TextInput
+        value={title}
+        onChangeText={setTitle}
+        autoFocus
+        maxLength={120}
+        onKeyPress={(event) => {
+          const key = event.nativeEvent.key;
+          if (key === "Escape" || (key === "Backspace" && title.length === 0)) {
+            event.preventDefault();
+            finish(false);
+          } else if (key === "Enter") {
+            event.preventDefault();
+            finish(true);
+          }
+        }}
+        onBlur={() => finish(true)}
+        accessibilityLabel="Nouvelle tâche principale"
+        style={{ fontFamily: FONT_FAMILY, color: palette.text }}
+        className={`flex-1 text-sm font-semibold ${Platform.select({ web: "outline-none" }) ?? ""}`}
       />
     </View>
   );
@@ -615,6 +729,7 @@ function DueList({
   onOpenTask,
   onEditList,
   onDeleteList,
+  onTitleEnter,
 }: {
   list: TaskListWithTasks;
   saved: TaskListWithTasks | undefined;
@@ -627,6 +742,7 @@ function DueList({
   onOpenTask: (task: Task) => void;
   onEditList: (list: TaskList) => void;
   onDeleteList: (list: TaskList) => void;
+  onTitleEnter: (side: "before" | "after") => void;
 }) {
   // Le glisser-déposer n'existe que sur le web : sans lui, la poignée serait
   // un décor qui ne fait rien.
@@ -651,6 +767,7 @@ function DueList({
         onOpenTask={onOpenTask}
         onEdit={() => onEditList(card)}
         onDelete={() => onDeleteList(saved)}
+        onTitleEnter={onTitleEnter}
         {...(subset ? { visibleTaskIds: list.tasks.map((task) => task.id) } : {})}
         {...(dueOn ? { dueOnForNew: dueOn } : {})}
         placeAt={{ dueAt: list.dueAt, dueAllDay: list.dueAllDay }}
