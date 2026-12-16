@@ -119,7 +119,19 @@ export function TaskListCardHeader({
   revealOnHover = false,
   quietDefaults = false,
   singleLine = false,
+  onBlankPress,
+  onGutterPress,
 }: {
+  /**
+   * Un appui dans le blanc à droite du titre : l'espace vide de la ligne est une zone où l'on
+   * écrit, curseur en fin de titre (Yann, 16 décembre).
+   */
+  onBlankPress?: () => void;
+  /**
+   * Un appui dans la marge à gauche de la ligne (web, grand écran) : curseur devant le titre, pour
+   * qu'Entrée ouvre une ligne au-dessus.
+   */
+  onGutterPress?: () => void;
   /**
    * Tout sur une seule ligne, rognée par la droite quand la place manque : dans le volet
    * de droite, l'échéance ne descend plus sous le titre (Yann, 30 novembre). Le menu reste
@@ -279,6 +291,17 @@ export function TaskListCardHeader({
 
   return (
     <View ref={root} className="relative">
+      {/* La marge à gauche de la ligne : posée dans le vide hors de la carte, elle ne recouvre
+          rien, et le survol de la ligne s'y prolonge. */}
+      {onGutterPress ? (
+        <Pressable
+          onPress={onGutterPress}
+          accessibilityRole="button"
+          accessibilityLabel={`Écrire devant ${title}`}
+          style={{ position: "absolute", left: -64, width: 60, top: 0, bottom: 0 }}
+          className={Platform.select({ web: "cursor-text" })}
+        />
+      ) : null}
       {/* Réserve à droite la place du menu, qui est posé par-dessus. */}
       <View
         className={cn(
@@ -323,7 +346,17 @@ export function TaskListCardHeader({
         ) : null}
         {/* Pousse l'échéance à droite quand tout tient sur la ligne ; elle
             descend à gauche quand elle n'y tient plus. */}
-        <View style={{ flexGrow: 1, flexBasis: 8 }} />
+        {onBlankPress ? (
+          <Pressable
+            onPress={onBlankPress}
+            accessibilityRole="button"
+            accessibilityLabel={`Écrire à la suite de ${title}`}
+            style={{ flexGrow: 1, flexBasis: 8, alignSelf: "stretch", minHeight: 24 }}
+            className={Platform.select({ web: "cursor-text" })}
+          />
+        ) : (
+          <View style={{ flexGrow: 1, flexBasis: 8 }} />
+        )}
         <View className={cn(hidden)}>{dueSlot ?? dueButton}</View>
       </View>
       <View className="absolute right-0 top-0">{menu}</View>
