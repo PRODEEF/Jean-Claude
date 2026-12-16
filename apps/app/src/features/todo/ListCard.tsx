@@ -160,7 +160,8 @@ export function ListCard({
     }
     updateList.mutate({ id: list.id, patch: { title: next } });
   };
-  const { updateList, setOccurrence, setTasksDone, createList, fillList } = useTaskActions();
+  const { updateList, setOccurrence, setTasksDone, createList, fillList, removeList } =
+    useTaskActions();
   const card = useRef<View>(null);
 
   // Amène la carte visée depuis la barre latérale à l'écran : la mettre en
@@ -458,12 +459,17 @@ export function ListCard({
                         onTitleEnter(side);
                       }
                     } else if (key === "Backspace" && draftTitle.length === 0) {
-                      // Retour arrière sur un titre déjà vide : la tâche principale se supprime
-                      // (avec la confirmation habituelle), sans passer par « … ».
+                      // Retour arrière sur un titre déjà vide : la tâche principale se supprime sur
+                      // l'instant, comme une ligne vide dans un traitement de texte (Yann, 16 décembre :
+                      // plus de fenêtre de confirmation). Elle ne passe par la confirmation que si elle
+                      // porte des tâches ou se répète : y perdre du contenu ou une série d'un coup
+                      // serait sans retour.
                       event.preventDefault();
                       cancelRename.current = true;
                       finishRename();
-                      onDelete();
+                      const holdsTasks = list.tasks.some((task) => task.title.trim().length > 0);
+                      if (holdsTasks || list.rrule) onDelete();
+                      else removeList.mutate(list.id);
                     }
                   }}
                   onSubmitEditing={finishRename}
