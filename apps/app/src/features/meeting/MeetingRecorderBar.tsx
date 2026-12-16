@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Linking, Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import Svg, { Rect } from "react-native-svg";
 import { fontSize, fontWeight, radius, spacing } from "@jc/design";
 import { FONT_FAMILY } from "@/shared/lib/fonts";
@@ -23,7 +23,7 @@ function clock(ms: number): string {
  * conversation de la réunion enregistrée.
  */
 export function MeetingRecorderBar({ conversationId }: { conversationId: string }) {
-  const { palette } = useTheme();
+  const { palette, scheme } = useTheme();
   const recorder = useMeetingRecorder();
   const [width, setWidth] = useState(0);
 
@@ -78,14 +78,6 @@ export function MeetingRecorderBar({ conversationId }: { conversationId: string 
             <View style={styles.stopSquare} />
             <Text style={styles.stopLabel}>Arrêter l'enregistrement</Text>
           </Pressable>
-        ) : recorder.audioUrl && Platform.OS === "web" ? (
-          <Pressable
-            onPress={() => void Linking.openURL(recorder.audioUrl as string)}
-            accessibilityRole="link"
-            accessibilityLabel="Ouvrir le fichier audio de la réunion"
-          >
-            <Text style={[styles.link, { color: palette.accent }]}>Ouvrir l'audio</Text>
-          </Pressable>
         ) : null}
       </View>
 
@@ -111,6 +103,16 @@ export function MeetingRecorderBar({ conversationId }: { conversationId: string 
           </Svg>
         ) : null}
       </View>
+
+      {/* La lecture se fait ici, sur le bandeau, et non dans une autre fenêtre (Yann, 15 décembre). */}
+      {!recording && recorder.audioUrl && Platform.OS === "web" ? (
+        <audio
+          controls
+          src={recorder.audioUrl}
+          aria-label="Réécouter la réunion"
+          style={{ width: "100%", height: 40, colorScheme: scheme }}
+        />
+      ) : null}
 
       {!recording ? (
         <Text style={[styles.note, { color: palette.textMuted }]}>
