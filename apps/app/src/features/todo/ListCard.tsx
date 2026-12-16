@@ -74,6 +74,7 @@ export function ListCard({
   onEdit,
   onDelete,
   onOpenTask,
+  onTitleEnter,
 }: {
   list: TaskListWithTasks;
   folders: FolderChoice[];
@@ -99,6 +100,11 @@ export function ListCard({
   onEdit: () => void;
   onDelete: () => void;
   onOpenTask: (task: Task) => void;
+  /**
+   * Entrée dans le titre, comme dans un traitement de texte (Yann, 16 décembre) : devant le titre,
+   * une ligne s'ouvre avant ; au bout du titre, une ligne s'ouvre après. Absente, Entrée enregistre.
+   */
+  onTitleEnter?: (side: "before" | "after") => void;
 }) {
   // Retenu hors de la carte : elle est démontée quand on change de section, et
   // un chevron fermé doit le rester (demande de Yann, 24 novembre).
@@ -125,6 +131,7 @@ export function ListCard({
   const [renaming, setRenaming] = useState(false);
   const [draftTitle, setDraftTitle] = useState(list.title);
   const cancelRename = useRef(false);
+  const titleCaret = useRef({ start: 0, end: 0 });
   // Entrée ferme le champ : sa sortie (`onBlur`) ne doit pas enregistrer une seconde fois.
   const renameDone = useRef(false);
   const finishRename = () => {
@@ -393,10 +400,34 @@ export function ListCard({
                   selectTextOnFocus
                   maxLength={120}
                   accessibilityLabel={`Titre de la liste ${list.title}`}
+                  onSelectionChange={(event) => {
+                    titleCaret.current = event.nativeEvent.selection;
+                  }}
                   onKeyPress={(event) => {
-                    if (event.nativeEvent.key === "Escape") {
+                    const key = event.nativeEvent.key;
+                    if (key === "Escape") {
                       cancelRename.current = true;
                       finishRename();
+                    } else if (key === "Enter" && onTitleEnter && draftTitle.trim().length > 0) {
+                      const { start, end } = titleCaret.current;
+                      const side =
+                        start === 0 && end === 0
+                          ? "before"
+                          : start >= draftTitle.length
+                            ? "after"
+                            : null;
+                      if (side) {
+                        event.preventDefault();
+                        finishRename();
+                        onTitleEnter(side);
+                      }
+                    } else if (key === "Backspace" && draftTitle.length === 0) {
+                      // Retour arrière sur un titre déjà vide : la tâche principale se supprime
+                      // (avec la confirmation habituelle), sans passer par « … ».
+                      event.preventDefault();
+                      cancelRename.current = true;
+                      finishRename();
+                      onDelete();
                     }
                   }}
                   onSubmitEditing={finishRename}
