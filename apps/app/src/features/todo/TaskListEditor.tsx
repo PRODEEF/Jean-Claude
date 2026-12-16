@@ -289,7 +289,14 @@ export const TaskListEditor = memo(function TaskListEditor({
     if (!row) return;
 
     const created: Row = { key: makeKey(), title: "", depth: row.depth, done: false };
-    const next = [...rows.slice(0, index + 1), created, ...rows.slice(index + 1)];
+    // Une tâche principale se referme après ses sous-tâches : la filiation tient à la position, et
+    // une ligne posée entre le parent et ses sous-tâches les adoptait (Yann, 16 décembre :
+    // « je n'arrive pas à créer une autre tâche principale »).
+    let at = index + 1;
+    if (row.depth === 0) {
+      while (rows[at]?.depth === 1 && rows[at]?.key !== "draft") at += 1;
+    }
+    const next = [...rows.slice(0, at), created, ...rows.slice(at)];
     pendingFocus.current = created.key;
     // Une ligne vide ne change rien à ce qui est enregistré : inutile
     // d'appeler le serveur avant qu'elle porte du texte.
@@ -310,7 +317,19 @@ export const TaskListEditor = memo(function TaskListEditor({
     const start = caret?.start ?? row.title.length;
     const end = caret?.end ?? row.title.length;
 
-    if (row.key === "draft" || row.title.length === 0 || start >= row.title.length) {
+    // Entrée sur une sous-tâche vide la sort d'un niveau, comme dans un traitement de texte : c'est
+    // le geste pour passer à une tâche principale sans quitter le clavier.
+    if (row.title.length === 0 && row.depth === 1) {
+      // La ligne vide passe après les sous-tâches qui la suivent : laissée en place, elle devenait
+      // tâche principale au milieu de la liste et adoptait ses sœurs suivantes.
+      let at = index + 1;
+      while (rows[at]?.depth === 1 && rows[at]?.key !== "draft") at += 1;
+      const next = [...rows];
+      next.splice(index, 1);
+      next.splice(at - 1, 0, { ...row, depth: 0 });
+      pendingFocus.current = row.key;
+      apply(next, true);
+    } else if (row.key === "draft" || row.title.length === 0 || start >= row.title.length) {
       insertBelow(index);
     } else if (start === 0 && end === 0) {
       insertAbove(index);
