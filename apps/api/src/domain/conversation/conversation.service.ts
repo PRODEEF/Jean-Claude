@@ -127,9 +127,28 @@ const SCOPE = "conversation.service";
  */
 const FORMAT_RULES = [
   "",
-  "Va au fait : quelques phrases suffisent le plus souvent. Le Markdown est",
-  "rendu — titres, listes, tableaux — mais réserve-le à ce qui en a réellement",
-  "besoin, la même réponse se lit sur un téléphone.",
+  "## Style — vaut pour tout ce qui suit",
+  // Lot 1 du Cerveau (16 décembre) : réponses trop longues, emojis, formules
+  // d'encouragement et « Cela te convient ? » écrits alors que la carte porte déjà la question.
+  "Réponds court : une ou deux phrases, sans introduction ni récapitulatif de ce que la",
+  "carte montre déjà. Pas d'emoji, pas de formule d'encouragement (« Allez, on y va ! »,",
+  "« Prêt à enchaîner ? »), pas de relance gratuite en fin de message.",
+  "Ne pose une question que si la réponse change ce que tu fais ; sinon agis, la carte se",
+  "corrige d'un geste. N'écris jamais « Cela te convient ? » ni « Ça te va ? » : la carte,",
+  "avec son bouton, est déjà la question.",
+  "Ne recopie jamais un identifiant technique (uuid, `list-…`, nom d'outil) dans ta réponse.",
+  "Le Markdown est rendu — titres, listes, tableaux — mais réserve-le à ce qui en a",
+  "réellement besoin, la même réponse se lit sur un téléphone.",
+];
+
+/**
+ * Qui l'emporte quand deux consignes se contredisent. Sans cet ordre écrit, une
+ * règle de prudence (« demande d'abord ») neutralisait la règle d'ajout simple.
+ */
+const PRIORITY_RULES = [
+  "",
+  "Si deux consignes se contredisent, l'ordre est : 1. ce que l'utilisateur vient de demander,",
+  "2. ne jamais présenter comme fait ce qui n'est qu'une carte en attente, 3. le style court.",
 ];
 
 /**
@@ -227,6 +246,16 @@ function claimsProposal(text: string): boolean {
  */
 function asksToConfirmInText(text: string): boolean {
   if (/heure/i.test(text)) return false;
+  // « Je te la pose demain, mardi 16 décembre à 10h ? » : la chose est désignée par un pronom, sans
+  // le mot « liste » ni « rendez-vous » (Yann, 15 décembre : « pose-moi une liste … : test » a eu
+  // cette question à la place de la carte, et le « oui » n'a rien validé).
+  if (
+    /^\W*je (?:te )?(?:la|le|les) (?:pose|mets|note|crée|programme)\b[^?]{0,160}\?\s*$/i.test(
+      text.trim(),
+    )
+  ) {
+    return true;
+  }
   if (!/rendez-vous|rdv|liste|todo/i.test(text)) return false;
 
   return /(?:te|vous) convien[st]\s*\?|c'est correct\s*\?|est-ce correct\s*\?|je te (?:propose de (?:noter|poser|créer)|pose (?:ce|cette)) /i.test(
@@ -3408,7 +3437,7 @@ function describeTaskListRules(decided: Suggestion[]): string[] {
     "différentes (« PLANCHE : … », « PÊCHE A LA CARPE : … », « APPART' : … »). Alors :",
     "une liste par sujet, nommée d'après l'étiquette, l'étiquette retirée des lignes, une",
     "liste « Autre » pour le reste, une seule carte, et `message` dit combien il y en a",
-    "(« Je vois 4 sujets : Planche, Pêche, Appart', Achats. Je les sépare ? »). S'il",
+    "(« Je vois 4 sujets : Planche, Pêche, Appart', Achats. Je les sépare. »). S'il",
     "préfère une seule liste, rappelle l'outil avec une seule liste : elle remplace la",
     "carte en attente. Avec une heure (« à 14h »), chaque liste reçoit la même `dueAt`",
     "et sa `durationMinutes` : le serveur les enchaîne. Avec un titre donné, ou une même",
@@ -3465,19 +3494,21 @@ function describeAgendaRules(tools: LlmTool[], decided: Suggestion[]): string[] 
     "son sujet en un ou deux mots. S'il existe déjà, le même jour à la même heure, une",
     "liste du même titre, ajoute-y les lignes (`suggest_task_list_items`) ; à une autre",
     "heure, c'est une nouvelle liste. Écris toujours, avec l'appel, UNE phrase courte",
-    "(« Je te la pose demain à 10h ? »), jamais plus, sans jamais commenter la forme de",
+    "(« Je te la pose demain à 10h. »), jamais plus, sans jamais commenter la forme de",
     "ce qu'il a écrit (orthographe, ligne incomplète, doublon) : ce sont ses mots.",
     "",
-    "2. Les questions, en dernier recours, et seulement dans deux cas :",
-    "- une liste demandée sans son contenu (« les courses samedi », « des légumes ») :",
-    "  demande ce qu'il faut y mettre, sans rien proposer avant ;",
-    "- un jour donné sans heure ni moment (« mets-le à demain », « pour samedi ») :",
-    "  demande l'heure en en proposant une :",
-    "  « Pouvez-vous me donner l'heure ? 10h, cela vous va ? »",
-    "  (matin 10:00, après-midi 16:00, soir 20:00).",
-    "  Aucune carte n'apparaît avant sa réponse ; appelle l'outil ensuite, avec l'heure retenue. Un",
-    "  moment déjà dit (« demain matin ») suffit.",
-    "  Si aucun jour n'est mentionné, la liste reste sans date et tu ne poses pas la question.",
+    "2. Ajouter doit rester très simple (Yann, 15 décembre) : la carte vient tout de suite, la",
+    "question vient après, sur la carte elle-même.",
+    "- Un titre sans lignes (« pose-moi une liste de tâches demain à 10h : test ») : propose la",
+    "  liste avec ce titre, vide ; l'utilisateur la remplit dans la todo qui s'ouvre à côté.",
+    "- Un jour donné sans heure ni moment (« mets-le à demain », « pour samedi ») : prends l'heure",
+    "  du milieu de la journée en cours de partie (matin 10:00, après-midi 16:00, soir 20:00 ;",
+    "  par défaut 10:00) et dis-la dans ta phrase. Un moment dit (« demain matin ») suffit.",
+    "- Rien de précisé (« ajoute-moi appeler la banque ») : pose la tâche MAINTENANT, à l'heure",
+    "  qu'il est, et demande « Je la laisse à cette heure-ci ? » dans ta phrase. Une todoliste",
+    "  d'achats, elle, reste sans date.",
+    "Une seule exception où tu demandes avant : une liste d'achats sans contenu (« des",
+    "légumes ») — demande ce qu'il faut y mettre.",
     "Aucune autre question avant la carte : ni « je sépare ? », ni « je corrige ? », ni",
     "« je fusionne ? ». La carte se corrige d'un geste.",
     "",
@@ -3592,6 +3623,7 @@ function buildSystemPrompt(
       `Tu es ${context.name}, l'assistant d'organisation personnelle de l'utilisateur.`,
       ...languageRuleForChannel(context.preferences),
       ...preamble,
+      ...PRIORITY_RULES,
       "",
       "Ce canal est réservé à quatre sujets : les rappels (ce qui est important",
       "aujourd'hui ou cette semaine, et ce que l'utilisateur demande de noter :",
@@ -3674,6 +3706,7 @@ function buildSystemPrompt(
   const lines = [
     `Tu es ${context.name}, un assistant conversationnel personnel.`,
     ...preamble,
+    ...PRIORITY_RULES,
     "",
     answerLanguageLine(context.preferences),
     "",
@@ -3904,6 +3937,10 @@ function describeNow(timezone: string, now: Date): string[] {
     "d'autres jours : pour « aujourd'hui », « ce soir » ou « demain », pars de cette heure-ci.",
     `Les jours qui viennent : ${upcoming.join(" ; ")}. Pour « jeudi » ou « samedi prochain »,`,
     "recopie la date de cette liste, ne la calcule jamais.",
+    // Yann, 15 décembre : « samedi 18 décembre » alors que le 18 est un vendredi.
+    "Si le jour et le quantième dits par l'utilisateur ne concordent pas (« samedi 18 » alors",
+    "que le 18 est un vendredi), ne choisis pas : demande lequel il veut, en citant les deux",
+    "dates de cette liste (« vendredi 18 ou samedi 19 ? »).",
   ];
 }
 
@@ -4265,6 +4302,8 @@ function describeDecisions(suggestions: Suggestion[]): string[] {
     "Quand une proposition attend encore une réponse et que l'utilisateur dit « oui »",
     "dans le fil, elle n'est PAS faite : ne dis jamais qu'elle est ajoutée ou notée.",
     "Rappelle-lui, en une phrase, de toucher le bouton de la carte pour l'enregistrer.",
+    // Une proposition écartée n'a rien créé : l'annoncer « créée » était faux.
+    "Une proposition écartée n'a rien créé : ne dis jamais qu'elle existe ou qu'elle est faite.",
   ];
 }
 

@@ -1346,6 +1346,40 @@ describe("ConversationService", () => {
       expect(system).toContain("sans poser aucune question");
     });
 
+    it("impose le style court, l'ordre de priorité et la concordance jour/date dans le canal", async () => {
+      const llm = makeLlm();
+      const repo = makeRepository({
+        findById: jest.fn().mockResolvedValue(makeConversation({ kind: "assistant" })),
+      });
+
+      await drain(makeService(repo, llm), { content: "Salut", inputMode: "text", attachmentIds: [] });
+
+      const system = lastRequest(llm).system ?? "";
+      expect(system).toContain("Réponds court");
+      expect(system).toContain("Pas d'emoji");
+      expect(system).toContain("N'écris jamais « Cela te convient ? »");
+      expect(system).toContain("Si deux consignes se contredisent");
+      expect(system).toContain("ne choisis pas : demande lequel il veut");
+      // Une seule copie : le style ne doit pas être répété d'un bloc à l'autre.
+      expect(system.split("Réponds court").length - 1).toBe(1);
+      // Les exemples de phrase ne posent plus de question écrite : la carte en est une.
+      expect(system).not.toContain("Je te la pose demain à 10h ?");
+    });
+
+    it("impose le même style court en conversation classique", async () => {
+      const llm = makeLlm();
+      const repo = makeRepository({
+        findById: jest.fn().mockResolvedValue(makeConversation({ kind: "chat" })),
+      });
+
+      await drain(makeService(repo, llm), { content: "Salut", inputMode: "text", attachmentIds: [] });
+
+      const system = lastRequest(llm).system ?? "";
+      expect(system).toContain("Réponds court");
+      expect(system).toContain("Si deux consignes se contredisent");
+      expect(system).toContain("Ne recopie jamais un identifiant technique");
+    });
+
     it("annonce une proposition dès que le modèle commence à la préparer", async () => {
       const llm = makeLlm(
         ["Je te la pose demain à 10h ?"],
@@ -5437,6 +5471,25 @@ describe("ConversationService", () => {
       jest.restoreAllMocks();
     });
 
+    it("relance quand le modèle demande en texte « Je te la pose demain à 10h ? » sans carte", async () => {
+      jest.spyOn(console, "warn").mockImplementation(() => undefined);
+      const suggestions = makeSuggestionRepository();
+      // Texte relevé en production le 15 décembre : la chose y est désignée par « la », sans le mot liste.
+      const llm = makeLlmTurns([
+        { chunks: ["Je te la pose demain, mardi 16 décembre 2026 à 10h ?"] },
+        { toolCalls: [EVENT_CALL] },
+      ]);
+
+      await drain(makeService(makeRepository(), llm, suggestions), {
+        content: "pose-moi une liste de tâches demain à 10h : test",
+        inputMode: "text",
+        attachmentIds: [],
+      });
+
+      expect(callCount(llm)).toBe(2);
+      jest.restoreAllMocks();
+    });
+
     it("ne relance pas quand « te convient » ne porte que sur l'heure", async () => {
       const llm = makeLlmTurns([
         {
@@ -5695,17 +5748,17 @@ describe("ConversationService", () => {
       expect(lastRequest(llm).system ?? "").toContain("échéance 2026-09-05T00:00:00.000Z");
     });
 
-    it("demande l'heure, en en proposant une, quand le jour est donné sans moment", async () => {
+    it("pose la carte tout de suite : heure par défaut, ou maintenant, sans question", async () => {
       const llm = makeLlm();
 
       await drain(makeService(makeRepository(), llm));
 
-      // Sans cette consigne le modèle choisit seul « 10h » et affiche la carte
-      // avant que l'utilisateur ait eu son mot à dire.
+      // Yann, 15 décembre : ajouter doit être très simple, la carte d'abord, la question dessus.
       const system = lastRequest(llm).system ?? "";
-      expect(system).toContain("Pouvez-vous me donner l'heure ? 10h, cela vous va ?");
-      expect(system).toContain("Aucune carte n'apparaît");
-      expect(system).toContain("la liste reste sans date");
+      expect(system).toContain("la carte vient tout de suite");
+      expect(system).toContain("pose la tâche MAINTENANT");
+      expect(system).toContain("propose la");
+      expect(system).not.toContain("Pouvez-vous me donner l'heure");
     });
 
     it("traite les lignes vides et les « X2 » d'un texte collé comme du bruit", async () => {
