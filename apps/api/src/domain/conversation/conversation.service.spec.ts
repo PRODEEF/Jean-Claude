@@ -1346,6 +1346,40 @@ describe("ConversationService", () => {
       expect(system).toContain("sans poser aucune question");
     });
 
+    it("impose le style court, l'ordre de priorité et la concordance jour/date dans le canal", async () => {
+      const llm = makeLlm();
+      const repo = makeRepository({
+        findById: jest.fn().mockResolvedValue(makeConversation({ kind: "assistant" })),
+      });
+
+      await drain(makeService(repo, llm), { content: "Salut", inputMode: "text", attachmentIds: [] });
+
+      const system = lastRequest(llm).system ?? "";
+      expect(system).toContain("Réponds court");
+      expect(system).toContain("Pas d'emoji");
+      expect(system).toContain("N'écris jamais « Cela te convient ? »");
+      expect(system).toContain("Si deux consignes se contredisent");
+      expect(system).toContain("ne choisis pas : demande lequel il veut");
+      // Une seule copie : le style ne doit pas être répété d'un bloc à l'autre.
+      expect(system.split("Réponds court").length - 1).toBe(1);
+      // Les exemples de phrase ne posent plus de question écrite : la carte en est une.
+      expect(system).not.toContain("Je te la pose demain à 10h ?");
+    });
+
+    it("impose le même style court en conversation classique", async () => {
+      const llm = makeLlm();
+      const repo = makeRepository({
+        findById: jest.fn().mockResolvedValue(makeConversation({ kind: "chat" })),
+      });
+
+      await drain(makeService(repo, llm), { content: "Salut", inputMode: "text", attachmentIds: [] });
+
+      const system = lastRequest(llm).system ?? "";
+      expect(system).toContain("Réponds court");
+      expect(system).toContain("Si deux consignes se contredisent");
+      expect(system).toContain("Ne recopie jamais un identifiant technique");
+    });
+
     it("annonce une proposition dès que le modèle commence à la préparer", async () => {
       const llm = makeLlm(
         ["Je te la pose demain à 10h ?"],
