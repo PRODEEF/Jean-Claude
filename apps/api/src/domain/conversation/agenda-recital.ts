@@ -24,7 +24,16 @@ export function isAgendaRecital(text: string): boolean {
 }
 
 /**
- * L'historique rejoué au modèle, sans les récapitulatifs d'agenda de l'assistant ni la question de
+ * Le message que le serveur écrit quand ni le modèle ni la relance n'ont produit la carte
+ * demandée. Rejoué, il apprend au modèle à répondre de même : Yann (17 décembre) l'a vu quatre fois de
+ * suite à la même demande. Le serveur n'écrit que ce début de phrase, jamais le modèle.
+ */
+export function isFailedProposal(text: string): boolean {
+  return /^\s*Je n'ai pas réussi à préparer la proposition/i.test(text);
+}
+
+/**
+ * L'historique rejoué au modèle, sans les récapitulatifs d'agenda ni les échecs de proposition de l'assistant, ni la question de
  * l'utilisateur qui les a provoqués. Le fil affiché à l'utilisateur n'est pas touché, seul ce qui
  * part au modèle change.
  *
@@ -36,7 +45,8 @@ export function isAgendaRecital(text: string): boolean {
 export function forgetAgendaRecitals(messages: Message[]): Message[] {
   const dropped = new Set<number>();
   messages.forEach((message, index) => {
-    if (message.role !== "assistant" || !isAgendaRecital(message.content)) return;
+    if (message.role !== "assistant") return;
+    if (!isAgendaRecital(message.content) && !isFailedProposal(message.content)) return;
     dropped.add(index);
     // Seulement la question qui précède immédiatement : « donne-moi les tâches » n'a plus d'objet
     // sans sa réponse.
