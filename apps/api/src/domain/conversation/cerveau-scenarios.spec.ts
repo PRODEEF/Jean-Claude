@@ -1,4 +1,5 @@
 import { readSimpleOrder } from "./simple-orders.js";
+import { parseCheckOrder, parseTargetOrder, type Target } from "./simple-target.js";
 
 /**
  * Filet de non-régression du « cerveau » : une ligne par phrase de base d'un assistant personnel,
@@ -170,4 +171,78 @@ describe("cerveau — table de scénarios de base (sans le modèle)", () => {
   ])("laisse « %s » au modèle", (phrase) => {
     expect(readSimpleOrder(phrase, NOW, TZ)).toBeNull();
   });
+});
+
+/** Ce qui existe déjà : « TEST » demain à 10h, « Passée » ce matin, un rendez-vous « Dentiste ». */
+const EXISTING: Target[] = [
+  {
+    type: "list",
+    id: "test",
+    title: "TEST",
+    startsAt: "2026-12-18T09:00:00.000Z",
+    endsAt: null,
+    series: false,
+    done: false,
+    tasks: [],
+  },
+  {
+    type: "list",
+    id: "passee",
+    title: "Passée",
+    startsAt: "2026-12-17T08:00:00.000Z",
+    endsAt: null,
+    series: false,
+    done: false,
+    tasks: [],
+  },
+  {
+    type: "event",
+    id: "dentiste",
+    title: "Dentiste",
+    startsAt: "2026-12-24T14:00:00.000Z",
+    endsAt: "2026-12-24T15:00:00.000Z",
+    series: false,
+    done: false,
+    tasks: [],
+  },
+];
+
+describe("cerveau — ordres sur l'existant (sans le modèle)", () => {
+  it.each([
+    ["supprime la tâche test", "delete", "test"],
+    ["suprime la tache test", "delete", "test"],
+    ["efface la tâche test", "delete", "test"],
+    ["annule le rendez-vous dentiste", "delete", "dentiste"],
+    ["tu peux la supprimer", "delete", "test"],
+    ["décale la tâche test à demain 11h", "move", "test"],
+    ["decale la tache test à samedi", "move", "test"],
+    ["reporte le rendez-vous dentiste à vendredi 9h", "move", "dentiste"],
+    ["décale-la à demain 11h", "move", "test"],
+  ])("comprend « %s »", (phrase, type, id) => {
+    const order = parseTargetOrder(phrase, NOW, TZ, EXISTING, "TEST");
+
+    expect(order?.type).toBe(type);
+    if (order && order.type !== "check") expect(order.target.id).toBe(id);
+    // Jamais une question écrite : la carte porte la proposition.
+    expect(order?.message).not.toContain("?");
+  });
+
+  it.each([
+    ["coche tout ce qui était à faire avant maintenant", ["passee"]],
+    ["coche tout ce qui est en retard", ["passee"]],
+    ["j'ai fait passée", ["passee"]],
+    ["j'ai terminé la tâche test", ["test"]],
+  ])("comprend « %s » : coche %j", (phrase, ids) => {
+    const order = parseCheckOrder(phrase, NOW, TZ, EXISTING);
+
+    expect(order?.type === "check" && order.lists.map((list) => list.listId)).toEqual(ids);
+  });
+
+  it.each(["supprime tout", "supprime la tâche inconnue", "décale la tâche test", "bonjour", "ok"])(
+    "laisse « %s » au modèle",
+    (phrase) => {
+      expect(parseTargetOrder(phrase, NOW, TZ, EXISTING, null)).toBeNull();
+      expect(parseCheckOrder(phrase, NOW, TZ, EXISTING)).toBeNull();
+    },
+  );
 });

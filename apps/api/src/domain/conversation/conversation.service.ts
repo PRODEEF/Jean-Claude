@@ -1,6 +1,7 @@
 import {
   assistantScopeSchema,
   calendarDateSchema,
+  createEventsPayloadSchema,
   createTaskListsPayloadSchema,
   isPlainConsent,
   DEFAULT_ASSISTANT_NAME,
@@ -56,6 +57,13 @@ import {
 import { claimsCreated, PENDING_REMINDER } from "./conversation-claims.js";
 import { forgetAgendaRecitals } from "./agenda-recital.js";
 import { readSimpleOrder } from "./simple-orders.js";
+import {
+  hhmm,
+  parseCheckOrder,
+  parseTargetOrder,
+  type Target,
+  type TargetOrder,
+} from "./simple-target.js";
 import { sectionTitle } from "./section-title.js";
 import { describeDelay } from "./agenda-time.js";
 import { describePrompt, describeTurn } from "./turn-timing.js";
@@ -3696,7 +3704,7 @@ function readServerTurn(
 ): ServerTurn | null {
   const timezone = context.timezone;
   const order = readSimpleOrder(text, now, timezone);
-  if (order === null) return null;
+  if (order === null) return targetTurn(text, now, context, todo);
 
   if (order.type === "task" && todo.tools.includes(SUGGEST_TASK_LIST)) {
     return {
@@ -3736,6 +3744,146 @@ function readServerTurn(
     };
   }
   if (order.type === "shopping") return shoppingTurn(order.items, todo, context.scope);
+  return null;
+}
+
+/**
+ * Supprimer, déplacer, cocher : le serveur trouve lui-même la cible dans l'agenda (et fait le calcul
+ * des dates) ; l'outil de suggestion correspondant produit la carte, toujours à valider (§12.1).
+ */
+function targetTurn(
+  text: string,
+  now: Date,
+  context: AssistantContext,
+  todo: Housekeeping,
+): ServerTurn | null {
+  if (!todo.organization) return null;
+  const timezone = context.timezone;
+  const candidates = targetsOf(todo.organization, todo.lists);
+  const order: TargetOrder | null =
+    parseCheckOrder(text, now, timezone, candidates) ??
+    parseTargetOrder(text, now, timezone, candidates, recentTitle(todo.decided));
+  if (order === null) return null;
+
+  if (order.type === "check" && isAllowedByScope(SUGGEST_UPDATE_TASK_ITEMS.name, context.scope)) {
+    const first = order.lists[0];
+    if (!first) return null;
+    return {
+      tool: SUGGEST_UPDATE_TASK_ITEMS,
+      message: order.message,
+      input: {
+        message: order.message,
+        listId: first.listId,
+        items: order.lists.flatMap((list) =>
+          list.taskIds.map((taskId) => ({ taskId, listId: list.listId, done: true })),
+        ),
+        completions: order.lists
+          .filter((list) => list.wholeList)
+          .map((list) => ({ listId: list.listId })),
+      },
+    };
+  }
+  if (order.type === "delete" && isAllowedByScope(SUGGEST_DELETE_ITEM.name, context.scope)) {
+    return {
+      tool: SUGGEST_DELETE_ITEM,
+      message: order.message,
+      input: {
+        message: order.message,
+        itemType: order.target.type === "event" ? "event" : "list",
+        itemId: order.target.id,
+        title: order.target.title,
+        ...(order.target.startsAt ? { at: order.target.startsAt } : {}),
+      },
+    };
+  }
+  if (order.type === "move" && order.target.type === "event") {
+    if (!isAllowedByScope(SUGGEST_UPDATE_EVENT.name, context.scope)) return null;
+    return {
+      tool: SUGGEST_UPDATE_EVENT,
+      message: order.message,
+      input: {
+        message: order.message,
+        eventId: order.target.id,
+        startsAt: order.startsAt,
+        ...(order.endsAt ? { endsAt: order.endsAt } : {}),
+      },
+    };
+  }
+  if (order.type === "move" && isAllowedByScope(SUGGEST_TASK_LIST_DUE_DATE.name, context.scope)) {
+    return {
+      tool: SUGGEST_TASK_LIST_DUE_DATE,
+      message: order.message,
+      input: {
+        message: order.message,
+        listId: order.target.id,
+        dueAt: order.startsAt,
+        ...(order.hasTime ? { dueTime: hhmm(order.hour, order.minute) } : {}),
+      },
+    };
+  }
+  return null;
+}
+
+/** Ce que le serveur peut viser : les listes (datées ou non) et les rendez-vous de l'agenda proche. */
+function targetsOf(organization: Organization, threadLists: TaskListWithTasks[]): Target[] {
+  const fromList = (
+    list: TaskListWithTasks,
+    startsAt: string | null,
+    endsAt: string | null,
+    done: boolean,
+  ): Target => ({
+    type: "list",
+    id: list.id,
+    title: list.title,
+    startsAt,
+    endsAt,
+    series: list.rrule !== null,
+    done,
+    tasks: list.tasks.map((task) => ({ id: task.id, title: task.title, done: task.done })),
+  });
+  const seen = new Set<string>();
+  const targets: Target[] = [];
+  for (const { list, occurrence } of organization.due) {
+    seen.add(`${list.id}|${occurrence.startsAt}`);
+    targets.push(
+      fromList(list, occurrence.startsAt, occurrence.endsAt, occurrence.doneAt !== null),
+    );
+  }
+  for (const list of [...organization.undated, ...threadLists]) {
+    if (list.dueAt !== null && seen.has(`${list.id}|${list.dueAt}`)) continue;
+    seen.add(`${list.id}|${list.dueAt}`);
+    targets.push(fromList(list, list.dueAt, list.endsAt, list.doneAt !== null));
+  }
+  for (const event of organization.events) {
+    targets.push({
+      type: "event",
+      id: event.id,
+      title: event.title,
+      startsAt: event.startsAt,
+      endsAt: event.endsAt,
+      series: event.rrule !== null,
+      done: false,
+      tasks: [],
+    });
+  }
+  return targets;
+}
+
+/** Le titre de la dernière chose proposée dans ce fil : ce que désigne « supprime-la ». */
+function recentTitle(decided: Suggestion[]): string | null {
+  const latest = [...decided]
+    .filter((suggestion) => suggestion.status !== "dismissed")
+    .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
+  for (const suggestion of latest) {
+    if (suggestion.kind === "create_task_list") {
+      const parsed = createTaskListsPayloadSchema.safeParse(suggestion.payload);
+      if (parsed.success && parsed.data.lists[0]) return parsed.data.lists[0].title;
+    }
+    if (suggestion.kind === "create_events") {
+      const parsed = createEventsPayloadSchema.safeParse(suggestion.payload);
+      if (parsed.success && parsed.data.events[0]) return parsed.data.events[0].title;
+    }
+  }
   return null;
 }
 
@@ -4723,6 +4871,11 @@ const PROPOSING_TOOL_NAMES = new Set([
   SUGGEST_TASK_LIST_ITEMS.name,
   SUGGEST_EVENTS.name,
   SUGGEST_RECURRING_EVENT.name,
+  // Supprimer, déplacer, cocher : le volet « Calendrier – Todo » s'ouvre aussi, sur le jour visé.
+  SUGGEST_DELETE_ITEM.name,
+  SUGGEST_UPDATE_EVENT.name,
+  SUGGEST_TASK_LIST_DUE_DATE.name,
+  SUGGEST_UPDATE_TASK_ITEMS.name,
 ]);
 
 /**

@@ -522,6 +522,11 @@ export const deleteItemPayloadSchema = z.object({
   itemType: z.enum(["event", "list"]),
   itemId: uuidSchema,
   title: labelSchema,
+  /**
+   * Début de l'élément visé, quand le serveur le connaît : le volet « Calendrier – Todo » s'ouvre
+   * sur ce jour et montre la tâche à sa place (Yann, 17 décembre).
+   */
+  at: isoDateTimeSchema.nullable().optional(),
 });
 
 export type DeleteItemPayload = z.infer<typeof deleteItemPayloadSchema>;
@@ -552,6 +557,8 @@ export const updateTaskListItemsPayloadSchema = z
         z
           .object({
             taskId: uuidSchema,
+            /** Liste de la ligne quand elle n'est pas celle de `listId` : « tout cocher » touche plusieurs listes. */
+            listId: uuidSchema.optional(),
             title: modelTitleSchema.optional(),
             done: z.boolean().optional(),
             remove: z.boolean().optional(),
@@ -567,9 +574,17 @@ export const updateTaskListItemsPayloadSchema = z
       .array(z.object({ title: modelTitleSchema }))
       .max(30)
       .default([]),
+    /**
+     * Listes sans tâche à cocher en entier (leur propre case) : « coche tout ce qui était à faire
+     * avant maintenant » rend UNE carte, calculée par le serveur (Yann, 17 décembre).
+     */
+    completions: z
+      .array(z.object({ listId: uuidSchema }))
+      .max(50)
+      .default([]),
   })
   .refine(
-    (payload) => payload.items.length + payload.added.length > 0,
+    (payload) => payload.items.length + payload.added.length + payload.completions.length > 0,
     "Une modification sans ligne touchée ni ajoutée n'a rien à appliquer.",
   );
 

@@ -517,7 +517,7 @@ describe("SuggestionService", () => {
         USER,
         expect.objectContaining({
           kind: "update_task_list_items",
-          payload: { listId, items: [{ taskId, done: true }], added: [] },
+          payload: { listId, items: [{ taskId, done: true }], added: [], completions: [] },
         }),
         TOKEN,
       );
@@ -537,6 +537,7 @@ describe("SuggestionService", () => {
             listId,
             items: [{ taskId, remove: true }],
             added: [{ title: "Courgettes" }, { title: "Tomates" }],
+            completions: [],
           },
           "suggest_update_task_items",
         ),
@@ -551,6 +552,7 @@ describe("SuggestionService", () => {
             listId,
             items: [{ taskId, remove: true }],
             added: [{ title: "Courgettes" }, { title: "Tomates" }],
+            completions: [],
           },
         }),
         TOKEN,
