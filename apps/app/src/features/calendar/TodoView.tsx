@@ -44,6 +44,11 @@ import type { TodoProposal } from "./ProposedLists";
 import { useCalendarEvents, useListOccurrences } from "./hooks/use-calendar-events";
 import { rangeOf } from "./lib/range";
 
+/** Délai avant de défiler jusqu'à la proposition : ses lignes s'écrivent une à une, la vue mesure. */
+const PROPOSAL_SCROLL_DELAY_MS = 400;
+/** Ce qu'on garde au-dessus de la proposition en défilant jusqu'à elle : le jour reste lisible. */
+const PROPOSAL_MARGIN = 120;
+
 export type TodoViewHandle = {
   /** Repart du mois donné : son premier jour (ou aujourd'hui) est posé en haut. */
   goTo: (month: Date) => void;
@@ -82,6 +87,9 @@ export const TodoView = forwardRef<
   ref,
 ) {
   const scroll = useRef<ScrollView>(null);
+  // La proposition de Jean-Claude : la vue défile jusqu'à elle, sans qu'on ait à la chercher
+  // dans la journée (Yann, 17 décembre : « obligé de scroller pour la voir »).
+  const proposalNode = useRef<View>(null);
   const betweenDays = dayGap(useBreakpoint() === "expanded");
   // Espacement des lignes (Réglages › Apparence) : la hauteur d'une ligne de tâche.
   const rowHeight = TASK_ROW_HEIGHT * useSpacingFactor("todo");
@@ -183,6 +191,25 @@ export const TodoView = forwardRef<
     pendingFocus.current = next.focus.getTime();
     setTodoSpan(next);
   };
+
+  // Défile jusqu'à la proposition une seule fois par proposition : le temps que ses lignes
+  // s'écrivent et que la vue ait pris ses mesures, puis on la laisse à l'utilisateur.
+  const proposalKey = proposal ? JSON.stringify(proposal.lists) : null;
+  useEffect(() => {
+    if (proposalKey === null) return;
+    const timer = setTimeout(() => {
+      const inner = scroll.current?.getInnerViewNode();
+      const node = proposalNode.current;
+      if (!inner || !node) return;
+      node.measureLayout(
+        inner,
+        (_left, top) =>
+          scroll.current?.scrollTo({ y: Math.max(0, top - PROPOSAL_MARGIN), animated: true }),
+        () => undefined,
+      );
+    }, PROPOSAL_SCROLL_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [proposalKey]);
 
   const onChunkLayout = (first: Date, event: LayoutChangeEvent) => {
     if (pendingFocus.current === first.getTime()) {
@@ -320,6 +347,7 @@ export const TodoView = forwardRef<
                   events={standaloneEvents}
                   onOpenEvent={onOpenEvent}
                   proposal={proposal}
+                  proposalRef={proposalNode}
                 />
               </View>
             );

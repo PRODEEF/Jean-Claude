@@ -1,4 +1,4 @@
-import { Fragment, useRef, useState } from "react";
+import { Fragment, useRef, useState, type Ref } from "react";
 import { Platform, Pressable, TextInput, View } from "react-native";
 import { Plus } from "lucide-react-native";
 import type { CalendarEntry, MomentKey, Task, TaskList, TaskListWithTasks } from "@jc/domain";
@@ -41,7 +41,7 @@ import {
   type DayDrag,
   type DropPlace,
 } from "./lib/list-drag";
-import { ProposedLists, type TodoProposal } from "./ProposedLists";
+import { ProposedLists, type ProposedList, type TodoProposal } from "./ProposedLists";
 
 /** Heure proposée à un événement créé sur « Journée » puis rendu précis : 9 h. */
 const DEFAULT_CREATE_MINUTE = 9 * 60;
@@ -76,7 +76,35 @@ export type DueListsBoardProps = {
   onOpenEvent: (event: CalendarEntry) => void;
   /** Une proposition de Jean-Claude, écrite à sa place en attendant d'être validée. */
   proposal?: TodoProposal | undefined;
+  /** Posé sur la proposition affichée : la vue défile jusqu'à elle (Yann, 17 décembre). */
+  proposalRef?: Ref<View> | undefined;
 };
+
+/**
+ * Où tombe la proposition dans un moment : ses listes de ce jour et de ce moment, et le rang de la
+ * première liste plus tardive devant laquelle elle s'écrit (`lists.length` : tout au bout). Dans
+ * l'ordre des heures, pas au bout du moment (Yann, 17 décembre : « obligé de scroller pour la voir »).
+ */
+function placeProposal(
+  proposal: TodoProposal | undefined,
+  day: Date,
+  moment: string,
+  lists: { dueAt: string | null }[],
+  bounds: Parameters<typeof momentOf>[1],
+): { proposed: ProposedList[]; before: number } {
+  const proposed = (proposal?.lists ?? []).filter(
+    (entry) =>
+      isSameDay(new Date(entry.dueAt), day) &&
+      momentOf({ dueAt: entry.dueAt, dueAllDay: false }, bounds) === moment,
+  );
+  const first = proposed[0];
+  if (first === undefined) return { proposed, before: -1 };
+  // Strictement plus tardive : à heure égale, la proposition passe après la liste déjà là.
+  const later = lists.findIndex(
+    (list) => list.dueAt !== null && new Date(list.dueAt) > new Date(first.dueAt),
+  );
+  return { proposed, before: later === -1 ? lists.length : later };
+}
 
 /**
  * Todolistes échues, un bloc par jour découpé en moments (A.2).
@@ -87,7 +115,14 @@ export type DueListsBoardProps = {
  * rendez-vous s'y rangent aussi, au moment de leur heure : une journée chargée
  * de rendez-vous est une journée chargée.
  */
-export function DueListsBoard({ days, lists, events, onOpenEvent, proposal }: DueListsBoardProps) {
+export function DueListsBoard({
+  days,
+  lists,
+  events,
+  onOpenEvent,
+  proposal,
+  proposalRef,
+}: DueListsBoardProps) {
   const today = new Date();
   const [listTarget, setListTarget] = useState<TaskListTarget | null>(null);
   const [eventTarget, setEventTarget] = useState<EventDialogTarget | null>(null);
@@ -98,6 +133,18 @@ export function DueListsBoard({ days, lists, events, onOpenEvent, proposal }: Du
   // resserrer sur un écran large où plusieurs semaines sont visibles à la fois.
   const desktop = useBreakpoint() === "expanded";
   const bounds = useDayPartBounds();
+
+  // La carte de validation suit la première des listes proposées ; le conteneur sert de repère
+  // à la vue pour défiler jusqu'à la proposition.
+  const renderProposal = (proposed: ProposedList[], current: TodoProposal) => {
+    const first = current.lists[0];
+    const holdsCard = first !== undefined && proposed.includes(first);
+    return (
+      <View ref={proposalRef}>
+        <ProposedLists lists={proposed} card={holdsCard ? current.card : null} />
+      </View>
+    );
+  };
   // Les listes telles qu'enregistrées : une entrée de `lists` peut n'être que
   // la projection d'une liste sur le jour de certaines de ses tâches, avec une
   // échéance remplacée par ce jour.
@@ -437,6 +484,15 @@ export function DueListsBoard({ days, lists, events, onOpenEvent, proposal }: Du
                   return (
                     <Fragment key={`${list.id}-${dueOn ?? "due"}`}>
                       {previewHere(day, group.moment.key, position) ? <InsertionLine /> : null}
+                      {proposal &&
+                      placeProposal(proposal, day, group.moment.key, group.lists, bounds).before ===
+                        position
+                        ? renderProposal(
+                            placeProposal(proposal, day, group.moment.key, group.lists, bounds)
+                              .proposed,
+                            proposal,
+                          )
+                        : null}
                       {draftMain?.listId === list.id && draftMain.side === "before" ? (
                         <MainDraftRow
                           onCommit={(title) => {
@@ -478,18 +534,10 @@ export function DueListsBoard({ days, lists, events, onOpenEvent, proposal }: Du
                 })}
                 {previewHere(day, group.moment.key, group.lists.length) ? <InsertionLine /> : null}
                 {(() => {
-                  // La proposition s'écrit dans le jour et le moment où elle tombera ;
-                  // la carte de validation suit la première de ses listes.
-                  const proposed = (proposal?.lists ?? []).filter(
-                    (entry) =>
-                      isSameDay(new Date(entry.dueAt), day) &&
-                      momentOf({ dueAt: entry.dueAt, dueAllDay: false }, bounds) ===
-                        group.moment.key,
-                  );
-                  if (!proposal || proposed.length === 0) return null;
-                  const first = proposal.lists[0];
-                  const holdsCard = first !== undefined && proposed.includes(first);
-                  return <ProposedLists lists={proposed} card={holdsCard ? proposal.card : null} />;
+                  const place = placeProposal(proposal, day, group.moment.key, group.lists, bounds);
+                  return place.before === group.lists.length && proposal
+                    ? renderProposal(place.proposed, proposal)
+                    : null;
                 })()}
                 {/* Vide, le moment ne montre qu'une case et « … » : rien à ajouter « à la
                     suite » de rien. Rempli, la ligne propose d'ajouter une tâche principale. */}
