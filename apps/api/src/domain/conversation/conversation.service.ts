@@ -249,8 +249,11 @@ function asksToConfirmInText(text: string): boolean {
   // « Je te la pose demain, mardi 16 décembre à 10h ? » : la chose est désignée par un pronom, sans
   // le mot « liste » ni « rendez-vous » (Yann, 15 décembre : « pose-moi une liste … : test » a eu
   // cette question à la place de la carte, et le « oui » n'a rien validé).
+  // Le point final compte comme le point d'interrogation : depuis que la consigne n'écrit plus de
+  // question, le modèle dit « Je te la pose demain à 10h00. » et n'appelle toujours pas l'outil
+  // (Yann, 17 décembre, V0.00.83 : phrase seule, ni carte ni volet).
   if (
-    /^\W*je (?:te )?(?:la|le|les) (?:pose|mets|note|crée|programme)\b[^?]{0,160}\?\s*$/i.test(
+    /^\W*je (?:te )?(?:la|le|les) (?:pose|mets|note|crée|programme)\b[^?!]{0,160}[?.!]?\s*$/i.test(
       text.trim(),
     )
   ) {
@@ -3496,6 +3499,9 @@ function describeAgendaRules(tools: LlmTool[], decided: Suggestion[]): string[] 
     "heure, c'est une nouvelle liste. Écris toujours, avec l'appel, UNE phrase courte",
     "(« Je te la pose demain à 10h. »), jamais plus, sans jamais commenter la forme de",
     "ce qu'il a écrit (orthographe, ligne incomplète, doublon) : ce sont ses mots.",
+    // Yann, 17 décembre : « Je te la pose demain à 10h00. » écrit seul, sans appel d'outil.
+    "La phrase ne pose rien : sans l'appel de l'outil dans ce même tour, il n'y a ni carte ni",
+    "rendez-vous. Écrire « Je te la pose… » sans appeler l'outil est une erreur.",
     "",
     "2. Ajouter doit rester très simple (Yann, 15 décembre) : la carte vient tout de suite, la",
     "question vient après, sur la carte elle-même.",
