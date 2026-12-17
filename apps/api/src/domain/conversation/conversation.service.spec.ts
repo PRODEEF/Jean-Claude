@@ -30,6 +30,7 @@ import type { IMemoryRepository } from "../memory/memory.repository.interface.js
 import type { IUserRepository, ProfileRecord } from "../user/user.repository.interface.js";
 import {
   ConversationService,
+  type AgreementHandler,
   foldTaskListIntoRecurringEvent,
   withUserWording,
 } from "./conversation.service.js";
@@ -494,6 +495,7 @@ function makeService(
   // Les tests existants éprouvent le rangement, mis de côté en production.
   proposeFolders = true,
   invitations?: InvitationAnnouncer,
+  agree?: AgreementHandler,
 ): ConversationService {
   return new ConversationService(
     repo,
@@ -507,6 +509,7 @@ function makeService(
     memories,
     proposeFolders,
     invitations,
+    agree,
   );
 }
 
@@ -1432,6 +1435,131 @@ describe("ConversationService", () => {
         TOKEN,
       );
       expect(events.some((event) => event.type === "proposing")).toBe(true);
+    });
+
+    describe("« ok » dans le fil valide la carte en attente la plus récente (§12.1)", () => {
+      function threadWith(content: string): IConversationRepository {
+        return makeRepository({
+          findById: jest.fn().mockResolvedValue(makeConversation({ kind: "assistant" })),
+          listMessages: jest.fn().mockResolvedValue({
+            items: [makeMessage({ id: "msg-user", role: "user", content })],
+            nextCursor: null,
+          }),
+        });
+      }
+      const send = (content: string) => ({
+        content,
+        inputMode: "text" as const,
+        attachmentIds: [],
+      });
+      const pendingCard = (
+        id: string,
+        createdAt: string,
+        kind: Suggestion["kind"] = "create_events",
+      ) => makeSuggestion({ id, kind, status: "pending", createdAt });
+
+      function setup(content: string, cards: Suggestion[], agree: AgreementHandler) {
+        const llm = makeLlmTurns([{ chunks: ["Réponse du modèle."] }]);
+        const suggestions = makeSuggestionRepository({
+          listForConversation: jest.fn().mockResolvedValue(cards),
+        });
+        const service = makeService(
+          threadWith(content),
+          llm,
+          suggestions,
+          makeFolderRepository(),
+          makeUserRepository(),
+          makeCalendarRepository(),
+          makeTaskRepository(),
+          makeAttachmentRepository(),
+          undefined,
+          true,
+          undefined,
+          agree,
+        );
+        return { llm, service, content };
+      }
+
+      it.each(["ok", "oui", "valide", "vas-y", "d'accord", "valide ok"])(
+        "« %s » valide la carte la plus récente, sans appeler le modèle",
+        async (content) => {
+          const agree = jest.fn().mockResolvedValue(true);
+          const { llm, service } = setup(
+            content,
+            [
+              pendingCard("ancienne", "2026-09-02T10:00:00.000Z"),
+              pendingCard("recente", "2026-09-02T12:00:00.000Z"),
+            ],
+            agree,
+          );
+
+          await drain(service, send(content));
+
+          expect(agree).toHaveBeenCalledTimes(1);
+          expect(agree).toHaveBeenCalledWith("recente", USER, TOKEN);
+          expect(callCount(llm)).toBe(0);
+        },
+      );
+
+      it.each(["ok pour jeudi", "oui mais à 11h", "ok, et ajoute le pain", "ne valide pas", "non"])(
+        "« %s » ne valide jamais : le message va au modèle",
+        async (content) => {
+          const agree = jest.fn().mockResolvedValue(true);
+          const { llm, service } = setup(
+            content,
+            [pendingCard("carte", "2026-09-02T10:00:00.000Z")],
+            agree,
+          );
+
+          await drain(service, send(content));
+
+          expect(agree).not.toHaveBeenCalled();
+          expect(callCount(llm)).toBe(1);
+        },
+      );
+
+      it("sans carte en attente, « ok » va au modèle", async () => {
+        const agree = jest.fn().mockResolvedValue(true);
+        const resolved = makeSuggestion({ id: "faite", status: "accepted" });
+        const { llm, service } = setup("ok", [resolved], agree);
+
+        await drain(service, send("ok"));
+
+        expect(agree).not.toHaveBeenCalled();
+        expect(callCount(llm)).toBe(1);
+      });
+
+      it("ne valide pas un retour sur l'appli sans relecture", async () => {
+        const agree = jest.fn().mockResolvedValue(true);
+        const { llm, service } = setup(
+          "ok",
+          [pendingCard("bug", "2026-09-02T10:00:00.000Z", "report_bug")],
+          agree,
+        );
+
+        await drain(service, send("ok"));
+
+        expect(agree).not.toHaveBeenCalled();
+        expect(callCount(llm)).toBe(0);
+      });
+
+      it("dit honnêtement qu'il n'a pas pu valider quand l'application échoue", async () => {
+        jest.spyOn(console, "warn").mockImplementation(() => undefined);
+        const agree = jest.fn().mockRejectedValue(new Error("panne"));
+        const { llm, service } = setup(
+          "ok",
+          [pendingCard("carte", "2026-09-02T10:00:00.000Z")],
+          agree,
+        );
+
+        const events = await drain(service, send("ok"));
+
+        expect(callCount(llm)).toBe(0);
+        expect(events.some((e) => e.type === "text" && e.text.includes("pas pu valider"))).toBe(
+          true,
+        );
+        jest.restoreAllMocks();
+      });
     });
 
     describe("ordres simples lus par le serveur, sans le modèle", () => {

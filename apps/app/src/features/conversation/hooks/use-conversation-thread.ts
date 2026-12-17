@@ -305,6 +305,9 @@ export function useConversationThread(
       await queryClient.invalidateQueries({
         queryKey: ["conversation", conversationId, "suggestions"],
       });
+      // Un « ok » validé par le serveur crée des listes ou des rendez-vous : les vues les relisent.
+      await queryClient.invalidateQueries({ queryKey: ["taskLists"] });
+      await queryClient.invalidateQueries({ queryKey: ["calendar"] });
       // Le tour a pu clore la conversation d'accueil et écrire ce qu'elle a
       // appris (§6.3) : sans relecture, l'écran continuerait d'offrir de la
       // passer. Une requête de plus est négligeable à l'échelle d'un appel au
