@@ -1344,6 +1344,7 @@ describe("ConversationService", () => {
       const system = lastRequest(llm).system ?? "";
       expect(system).toContain("DEMANDE DIRECTE");
       expect(system).toContain("sans poser aucune question");
+      expect(system).toContain("La phrase ne pose rien");
     });
 
     it("impose le style court, l'ordre de priorité et la concordance jour/date dans le canal", async () => {
@@ -5482,6 +5483,25 @@ describe("ConversationService", () => {
 
       await drain(makeService(makeRepository(), llm, suggestions), {
         content: "pose-moi une liste de tâches demain à 10h : test",
+        inputMode: "text",
+        attachmentIds: [],
+      });
+
+      expect(callCount(llm)).toBe(2);
+      jest.restoreAllMocks();
+    });
+
+    it("relance quand le modèle écrit « Je te la pose demain à 10h00. » sans carte", async () => {
+      jest.spyOn(console, "warn").mockImplementation(() => undefined);
+      const suggestions = makeSuggestionRepository();
+      // Texte relevé en production le 17 décembre (V0.00.83) : une phrase affirmative, sans carte.
+      const llm = makeLlmTurns([
+        { chunks: ["Je te la pose demain à 10h00."] },
+        { toolCalls: [EVENT_CALL] },
+      ]);
+
+      await drain(makeService(makeRepository(), llm, suggestions), {
+        content: 'pause moi un tache demain à 10h00 "TEST" ?',
         inputMode: "text",
         attachmentIds: [],
       });
