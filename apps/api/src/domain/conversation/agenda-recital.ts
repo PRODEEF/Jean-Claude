@@ -10,6 +10,10 @@ import type { Message } from "@jc/domain";
  * pas à le rejouer.
  */
 export function isAgendaRecital(text: string): boolean {
+  // La note de substitution de la V0.00.68, que le modèle a recopiée comme réponse à un « Oui » et
+  // qui est restée enregistrée dans le fil : revue telle quelle, elle est imitée à nouveau (Yann,
+  // 17 décembre : « oui » répondu par « [Récapitulatif d'agenda écrit à 15:33, périmé… ] »).
+  if (/^\s*\[Récapitulatif d'agenda/i.test(text)) return true;
   const hourLines = text
     .split("\n")
     .filter(

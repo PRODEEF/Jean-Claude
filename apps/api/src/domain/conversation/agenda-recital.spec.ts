@@ -28,6 +28,14 @@ describe("isAgendaRecital", () => {
     ).toBe(true);
   });
 
+  it("reconnaît la note « Récapitulatif d'agenda… périmé » restée enregistrée dans le fil", () => {
+    expect(
+      isAgendaRecital(
+        "[Récapitulatif d'agenda écrit à 15:33, périmé : ne pas le reprendre. L'agenda à jour est dans la consigne.]",
+      ),
+    ).toBe(true);
+  });
+
   it("laisse passer une phrase qui parle d'une heure ou de tâches, sans récapitulatif", () => {
     expect(isAgendaRecital("Ton rendez-vous est à 18h15.")).toBe(false);
     expect(isAgendaRecital("Tu as 3 tâches à faire demain, bon courage !")).toBe(false);
