@@ -2,6 +2,7 @@ import {
   assistantScopeSchema,
   calendarDateSchema,
   createTaskListsPayloadSchema,
+  isPlainConsent,
   DEFAULT_ASSISTANT_NAME,
   DEFAULT_CONVERSATION_TITLE,
   askedQuestionSchema,
@@ -290,6 +291,23 @@ const APPLIED_DIRECTLY = new Set([
 const FOLDER_SUGGESTIONS_ENABLED = false;
 
 /** Réponse fixe de /ranger tant que le rangement par l'assistant est mis de côté. */
+/**
+ * Valide la proposition `suggestionId` pour l'utilisateur, comme le bouton « Valider » de la carte.
+ * Rend `false` quand rien n'est branché : le message part alors au modèle, comme avant.
+ */
+export type AgreementHandler = (
+  suggestionId: string,
+  userId: string,
+  accessToken: string,
+) => Promise<boolean>;
+
+const AGREED_MESSAGE = "C'est fait.";
+const AGREEMENT_FAILED_MESSAGE =
+  "Je n'ai pas pu valider cette proposition. Touche « Valider » sur la carte.";
+/** Un retour sur l'appli se relit avant d'être envoyé : un « ok » tapé ne le valide jamais. */
+const AGREEMENT_NEEDS_GESTURE_MESSAGE =
+  "Relis le texte du retour, puis touche « Valider » sur la carte.";
+
 const RANGER_PAUSED_MESSAGE =
   "Je ne range plus les conversations dans des dossiers pour l'instant : elles restent « Sans dossier », " +
   "et tu peux les ranger toi-même depuis la barre latérale. Pour une tâche ou un rendez-vous, " +
@@ -409,6 +427,11 @@ export class ConversationService {
     private readonly proposeFolders: boolean = FOLDER_SUGGESTIONS_ENABLED,
     /** Absent (tests) : le canal ne dit rien des invitations. */
     private readonly invitations?: InvitationAnnouncer,
+    /**
+     * Valide une proposition en attente. Injecté plutôt qu'importé : appliquer une suggestion relève de
+     * `feature/assistant`, et `domain/` ne dépend jamais de `feature/`. Absent (tests), un « ok » va au modèle.
+     */
+    private readonly agree?: AgreementHandler,
   ) {}
 
   list(
@@ -1029,6 +1052,18 @@ export class ConversationService {
     // outils qu'on lui expose — et il se lit à partir du profil.
     const todo = await this.pendingHousekeeping(conversation, context, now, userId, accessToken);
 
+    // « ok », « oui », « valide » — et rien d'autre — valident la carte en attente la plus récente
+    // (décision de Yann, 17 décembre). Décidé ici, par le serveur : le modèle refaisait la
+    // proposition, et l'ancien raccourci de l'écran ne laissait pas de trace dans le fil.
+    // C'est un geste de l'utilisateur, donc conforme au §12.1.
+    if (command === null && this.agree && isPlainConsent(lastUserText)) {
+      const waiting = latestPendingCard(todo.decided);
+      if (waiting) {
+        yield* this.answerAgreement(waiting, conversationId, userId, accessToken);
+        return;
+      }
+    }
+
     const baseSystem = buildSystemPrompt(conversation.kind, todo, context, now);
     // Chaque commande n'a de sens que là où son outil est exposé — jamais
     // dans le canal permanent pour /ranger, jamais dans une
@@ -1357,6 +1392,30 @@ export class ConversationService {
         "Le modèle n'a produit aucune réponse. Réessayez, ou changez de modèle dans Réglages.",
       );
     }
+  }
+
+  private async *answerAgreement(
+    waiting: Suggestion,
+    conversationId: string,
+    userId: string,
+    accessToken: string,
+  ): AsyncGenerator<MessageStreamEvent> {
+    let reply = AGREED_MESSAGE;
+    if (waiting.kind === "report_bug") {
+      reply = AGREEMENT_NEEDS_GESTURE_MESSAGE;
+    } else {
+      try {
+        const handled = (await this.agree?.(waiting.id, userId, accessToken)) ?? false;
+        if (!handled) reply = AGREEMENT_FAILED_MESSAGE;
+      } catch (error) {
+        logger.warn(
+          SCOPE,
+          `Validation par « ok » impossible : ${error instanceof Error ? error.message : "erreur inconnue"}`,
+        );
+        reply = AGREEMENT_FAILED_MESSAGE;
+      }
+    }
+    yield* this.answerFixedMessage(reply, conversationId, userId, accessToken);
   }
 
   /**
@@ -4577,6 +4636,22 @@ function allowed(tools: LlmTool[], scope: AssistantScope): LlmTool[] {
 }
 
 /** Une proposition de ce type attend-elle encore une réponse de l'utilisateur ? */
+/**
+ * La carte en attente la plus récente : celle que l'utilisateur a sous les yeux, en pied de fil. Les
+ * créneaux à bloquer (`schedule_task`) ne s'affichent plus (la liste datée est déjà au calendrier) et
+ * ne se valident donc pas à l'aveugle.
+ */
+function latestPendingCard(suggestions: Suggestion[]): Suggestion | null {
+  const pending = suggestions.filter(
+    (suggestion) => suggestion.status === "pending" && suggestion.kind !== "schedule_task",
+  );
+  return pending.reduce<Suggestion | null>(
+    (latest, current) =>
+      latest === null || current.createdAt > latest.createdAt ? current : latest,
+    null,
+  );
+}
+
 function isPending(suggestions: Suggestion[], kind: Suggestion["kind"]): boolean {
   return suggestions.some(
     (suggestion) => suggestion.status === "pending" && suggestion.kind === kind,

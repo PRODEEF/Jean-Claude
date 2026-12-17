@@ -30,6 +30,7 @@ import { TaskService } from "../task/task.service.js";
 import { memoryRepository } from "../memory/memory.repository.js";
 import { userRepository } from "../user/user.repository.js";
 import { conversationRepository } from "./conversation.repository.js";
+import { agreementBridge } from "./agreement-bridge.js";
 import { ConversationService } from "./conversation.service.js";
 import { InvitationAnnouncer } from "./invitation-announcement.js";
 import { invitationAnnouncementRepository } from "./invitation-announcement.repository.js";
@@ -58,6 +59,8 @@ const service = new ConversationService(
     invitationAnnouncementRepository,
     conversationRepository,
   ),
+  (suggestionId, userId, accessToken) =>
+    agreementBridge.accept?.(suggestionId, userId, accessToken) ?? Promise.resolve(false),
 );
 
 const idParam = validate("param", z.object({ id: uuidSchema }));
