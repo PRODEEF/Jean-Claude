@@ -1381,6 +1381,51 @@ describe("ConversationService", () => {
       expect(system).toContain("Ne recopie jamais un identifiant technique");
     });
 
+    it("pose lui-même la carte d'un ordre d'ajout net, sans appeler le modèle", async () => {
+      const llm = makeLlmTurns([{ chunks: ["Ne doit jamais être lu."] }]);
+      const suggestions = makeSuggestionRepository();
+      const repo = makeRepository({
+        findById: jest.fn().mockResolvedValue(makeConversation({ kind: "assistant" })),
+        listMessages: jest.fn().mockResolvedValue({
+          items: [
+            makeMessage({
+              id: "msg-user",
+              role: "user",
+              content: "pose-moi une tâche demain à 10h : test",
+            }),
+          ],
+          nextCursor: null,
+        }),
+      });
+
+      const events = await drain(makeService(repo, llm, suggestions), {
+        content: "pose-moi une tâche demain à 10h : test",
+        inputMode: "text",
+        attachmentIds: [],
+      });
+
+      // Yann, 17 décembre : la même phrase était refusée quatre fois de suite par le modèle.
+      expect(callCount(llm)).toBe(0);
+      expect(suggestions.create).toHaveBeenCalledWith(
+        USER,
+        expect.objectContaining({
+          kind: "create_task_list",
+          payload: {
+            lists: [
+              expect.objectContaining({
+                title: "test",
+                // Demain 10h00 à Paris (l'horloge des tests est au 2 septembre 2026).
+                dueAt: "2026-09-03T08:00:00.000Z",
+                items: [],
+              }),
+            ],
+          },
+        }),
+        TOKEN,
+      );
+      expect(events.some((event) => event.type === "proposing")).toBe(true);
+    });
+
     it("annonce une proposition dès que le modèle commence à la préparer", async () => {
       const llm = makeLlm(
         ["Je te la pose demain à 10h ?"],
