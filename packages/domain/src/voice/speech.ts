@@ -118,3 +118,63 @@ export function speakablePrefixLength(text: string, spoken: number, min: number)
   }
   return end;
 }
+
+/**
+ * Prénoms des voix du système, par genre. Ni iOS, ni Android, ni les navigateurs ne disent le genre
+ * d'une voix : seul son nom (« Amélie », « Thomas ») le laisse deviner.
+ */
+const FEMALE_VOICE_NAMES = [
+  "amelie",
+  "audrey",
+  "aurelie",
+  "celine",
+  "denise",
+  "eloise",
+  "hortense",
+  "julie",
+  "lea",
+  "marie",
+  "sandy",
+  "shelley",
+  "sylvie",
+  "virginie",
+  "paulina",
+  "flo",
+  "female",
+  "femme",
+  "woman",
+];
+const MALE_VOICE_NAMES = [
+  "thomas",
+  "daniel",
+  "henri",
+  "paul",
+  "antoine",
+  "nicolas",
+  "mathieu",
+  "eddy",
+  "reed",
+  "rocko",
+  "grandpa",
+  "fred",
+  "claude",
+  "male",
+  "homme",
+  "man",
+];
+
+/**
+ * Rang d'une voix du système selon son nom : +1 pour une voix de femme, −1 pour une voix d'homme,
+ * 0 quand le nom ne dit rien. Jean-Claude parle toujours d'une voix de femme (Yann, 17 décembre) :
+ * la voix du système, filet de la voix du serveur et voix du mobile, était parfois une voix d'homme.
+ */
+export function voiceGenderRank(name: string): -1 | 0 | 1 {
+  const words = name
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .split(/[^a-z]+/);
+  if (words.some((word) => MALE_VOICE_NAMES.includes(word))) return -1;
+  if (words.some((word) => FEMALE_VOICE_NAMES.includes(word))) return 1;
+  return 0;
+}

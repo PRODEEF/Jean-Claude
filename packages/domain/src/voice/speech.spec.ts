@@ -3,6 +3,7 @@ import {
   speakablePrefixLength,
   speechRequestSchema,
   splitForSpeech,
+  voiceGenderRank,
 } from "./speech";
 
 describe("splitForSpeech", () => {
@@ -115,5 +116,28 @@ describe("speakablePrefixLength", () => {
       "Première phrase terminée. Seconde phrase longue assez.".length,
     );
     expect(speakablePrefixLength(text, spoken, 80)).toBe(spoken);
+  });
+});
+
+describe("voiceGenderRank", () => {
+  it("reconnaît des voix de femme, accents et casse compris", () => {
+    expect(voiceGenderRank("Amélie")).toBe(1);
+    expect(voiceGenderRank("Microsoft Hortense - French (France)")).toBe(1);
+    expect(voiceGenderRank("AUDREY")).toBe(1);
+  });
+
+  it("reconnaît des voix d'homme", () => {
+    expect(voiceGenderRank("Thomas")).toBe(-1);
+    expect(voiceGenderRank("Microsoft Paul - French (France)")).toBe(-1);
+  });
+
+  it("ne tranche pas quand le nom ne dit rien", () => {
+    expect(voiceGenderRank("Google français")).toBe(0);
+    expect(voiceGenderRank("")).toBe(0);
+  });
+
+  it("ne confond pas un nom d'homme avec un nom de femme qui le contient", () => {
+    // « Paulina » est une voix de femme, pas « Paul ».
+    expect(voiceGenderRank("Paulina")).toBe(1);
   });
 });

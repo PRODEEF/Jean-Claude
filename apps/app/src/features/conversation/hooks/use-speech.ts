@@ -8,6 +8,7 @@ import {
   SPEECH_TOTAL_MAX_CHARS,
   speakablePrefixLength,
   splitForSpeech,
+  voiceGenderRank,
   type Language,
 } from "@jc/domain";
 import { api } from "@/shared/lib/api";
@@ -296,7 +297,9 @@ function bestVoice(language: Language): Promise<string | null> {
       );
       if (matching.length === 0) return null;
 
+      // Le genre passe avant tout : Jean-Claude parle toujours d'une voix de femme (Yann, 17 décembre).
       const score = (voice: Speech.Voice) =>
+        voiceGenderRank(voice.name) * 10 +
         (voice.language.toLowerCase() === SPEECH_LOCALES[language].toLowerCase() ? 2 : 0) +
         (voice.quality === Speech.VoiceQuality.Enhanced ? 1 : 0);
 
