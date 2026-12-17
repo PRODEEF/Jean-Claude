@@ -2933,7 +2933,7 @@ describe("ConversationService", () => {
                 message: "On organise ça en deux listes ?",
                 lists: [
                   { title: "Courses samedi matin", kind: "shopping", items: [] },
-                  { title: "Devoirs samedi après-midi", kind: "todo", items: [] },
+                  { title: "Courses du dimanche", kind: "shopping", items: [] },
                 ],
               },
             },
@@ -2943,7 +2943,7 @@ describe("ConversationService", () => {
 
       await drain(makeService(repo, llm, suggestions));
 
-      // Une liste se propose remplie : aucune carte, et la question porte sur
+      // Une liste d'achats se propose remplie : aucune carte, et la question porte sur
       // ce qui manque plutôt que sur l'envie d'avoir des listes.
       expect(callCount(llm)).toBe(1);
       expect(suggestions.create).not.toHaveBeenCalled();
@@ -2953,10 +2953,44 @@ describe("ConversationService", () => {
         USER,
         expect.objectContaining({
           content:
-            "Qu'est-ce qu'on met dans « Courses samedi matin » et « Devoirs samedi après-midi » ? Dis-le-moi, et je te les propose.",
+            "Qu'est-ce qu'on met dans « Courses samedi matin » et « Courses du dimanche » ? Dis-le-moi, et je te les propose.",
         }),
         TOKEN,
       );
+      jest.restoreAllMocks();
+    });
+
+    it("propose une tâche réduite à son titre au lieu de demander son contenu", async () => {
+      jest.spyOn(console, "warn").mockImplementation(() => undefined);
+      const suggestions = makeSuggestionRepository();
+      const repo = makeRepository({
+        findById: jest.fn().mockResolvedValue(makeConversation({ kind: "assistant" })),
+      });
+      // « pose-moi une tâche demain à 10h : test » (Yann, 17 décembre) : titre seul, sans lignes.
+      const llm = makeLlmTurns([
+        {
+          chunks: ["Je te la pose demain à 10h."],
+          toolCalls: [
+            {
+              id: "call-1",
+              name: "suggest_task_list",
+              input: {
+                message: "Je te la pose demain à 10h.",
+                lists: [{ title: "test", kind: "todo", dueAt: "2026-12-18T09:00:00.000Z" }],
+              },
+            },
+          ],
+        },
+      ]);
+
+      await drain(makeService(repo, llm, suggestions), {
+        content: "pose-moi une tâche demain à 10h : test",
+        inputMode: "text",
+        attachmentIds: [],
+      });
+
+      expect(suggestions.create).toHaveBeenCalled();
+      expect(callCount(llm)).toBe(1);
       jest.restoreAllMocks();
     });
 
