@@ -3162,8 +3162,8 @@ function proposalReminder(toolCalls: LlmToolCall[]): string {
   if (empty.length > 0) {
     lines.push(
       "",
-      "Les listes que tu voulais proposer n'ont encore aucune ligne : elles ne",
-      "s'afficheront pas. Une liste se propose remplie — demande à l'utilisateur ce",
+      "Les listes d'achats que tu voulais proposer n'ont encore aucune ligne : elles ne",
+      "s'afficheront pas. Une liste d'achats se propose remplie — demande à l'utilisateur ce",
       "qu'il faut y mettre.",
     );
   }
@@ -3174,8 +3174,8 @@ function proposalReminder(toolCalls: LlmToolCall[]): string {
 /**
  * Todolistes proposées sans ligne par cet appel — aucune si ce n'en est pas un.
  *
- * Une liste se propose remplie (§12.1, A.2) : la capture les écarte, et le
- * modèle doit d'abord en demander le contenu.
+ * Une liste d'achats se propose remplie (§12.1, A.2) : la capture l'écarte, et le
+ * modèle doit d'abord en demander le contenu. Une liste « tâche » n'a besoin que de son titre.
  */
 function emptyTaskLists(toolCall: LlmToolCall): object[] {
   if (toolCall.name !== SUGGEST_TASK_LIST.name) return [];
@@ -3185,6 +3185,8 @@ function emptyTaskLists(toolCall: LlmToolCall): object[] {
 
   return lists.filter((list: unknown): list is object => {
     if (typeof list !== "object" || list === null) return false;
+    // Seule une liste d'achats se propose remplie : une liste « tâche » n'a que son titre.
+    if (!("kind" in list) || list.kind !== "shopping") return false;
     const items = "items" in list ? list.items : null;
     return !Array.isArray(items) || items.length === 0;
   });

@@ -295,27 +295,35 @@ export const MAX_PROPOSED_LISTS = 10;
 export const createTaskListsPayloadSchema = z.object({
   lists: z
     .array(
-      z.object({
-        title: modelTitleSchema,
-        kind: taskListKindSchema,
-        dueAt: isoDateTimeSchema.nullable().catch(null).default(null),
-        /** Durée du créneau, quand la liste a une heure précise. */
-        durationMinutes: durationMinutesSchema,
-        // Absent : le serveur range la liste selon la conversation. Un dossier
-        // choisi dans la carte avant validation l'emporte ; `null` y dit « aucun ».
-        folderId: uuidSchema.nullable().optional(),
-        items: z
-          .array(
-            z
-              .object({
-                ...modelListItemShape,
-                dueOn: calendarDateSchema.nullable().catch(null).default(null),
-              })
-              .transform(fullTextInNotes),
-          )
-          .min(1)
-          .max(MAX_PROPOSED_LIST_ITEMS),
-      }),
+      z
+        .object({
+          title: modelTitleSchema,
+          kind: taskListKindSchema,
+          dueAt: isoDateTimeSchema.nullable().catch(null).default(null),
+          /** Durée du créneau, quand la liste a une heure précise. */
+          durationMinutes: durationMinutesSchema,
+          // Absent : le serveur range la liste selon la conversation. Un dossier
+          // choisi dans la carte avant validation l'emporte ; `null` y dit « aucun ».
+          folderId: uuidSchema.nullable().optional(),
+          items: z
+            .array(
+              z
+                .object({
+                  ...modelListItemShape,
+                  dueOn: calendarDateSchema.nullable().catch(null).default(null),
+                })
+                .transform(fullTextInNotes),
+            )
+            // Une liste « tâche » peut arriver sans ligne : « pose-moi une tâche demain à 10h :
+            // test » donne la liste « test », vide, que l'utilisateur remplit dans la Todo (Yann,
+            // 17 décembre : ajouter doit rester très simple). Les achats, eux, restent remplis.
+            .max(MAX_PROPOSED_LIST_ITEMS)
+            .default([]),
+        })
+        .refine((list) => list.kind !== "shopping" || list.items.length > 0, {
+          message: "Une liste d'achats se propose remplie.",
+          path: ["items"],
+        }),
     )
     .min(1)
     .max(MAX_PROPOSED_LISTS),
