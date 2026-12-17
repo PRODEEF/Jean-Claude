@@ -1037,6 +1037,8 @@ function useSuggestionPreview(suggestion: Suggestion): {
       (taskLists.data ?? []).flatMap((list) => list.tasks).map((task) => [task.id, task.title]),
     );
 
+    const listTitles = new Map((taskLists.data ?? []).map((list) => [list.id, list.title]));
+
     return {
       acceptLabel: "Mettre à jour la liste",
       lines: proposed.success
@@ -1052,6 +1054,11 @@ function useSuggestionPreview(suggestion: Suggestion): {
             ...proposed.data.added.map((item, index) => ({
               key: `ajout-${index}`,
               label: `${item.title} (ajoutée)`,
+              nested: false,
+            })),
+            ...proposed.data.completions.map((completion) => ({
+              key: `coche-${completion.listId}`,
+              label: `${listTitles.get(completion.listId) ?? "Liste"} (cochée)`,
               nested: false,
             })),
           ]

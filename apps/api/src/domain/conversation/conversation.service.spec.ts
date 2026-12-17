@@ -1562,6 +1562,119 @@ describe("ConversationService", () => {
       });
     });
 
+    describe("ordres sur l'existant lus par le serveur, sans le modèle", () => {
+      const LIST_ID = "22222222-2222-4222-8222-222222222222";
+      const send = (content: string) => ({
+        content,
+        inputMode: "text" as const,
+        attachmentIds: [],
+      });
+      function threadWith(content: string): IConversationRepository {
+        return makeRepository({
+          findById: jest.fn().mockResolvedValue(makeConversation({ kind: "assistant" })),
+          listMessages: jest.fn().mockResolvedValue({
+            items: [makeMessage({ id: "msg-user", role: "user", content })],
+            nextCursor: null,
+          }),
+        });
+      }
+      // Demain 3 septembre, 10h à Paris : la tâche « TEST », sans ligne.
+      const TEST_LIST = makeTaskList({
+        id: LIST_ID,
+        title: "TEST",
+        kind: "todo",
+        dueAt: "2026-09-03T08:00:00.000Z",
+        dueAllDay: false,
+      });
+
+      function run(content: string, lists: TaskListWithTasks[]) {
+        const llm = makeLlmTurns([{ chunks: ["Ne doit jamais être lu."] }]);
+        const suggestions = makeSuggestionRepository();
+        const service = makeService(
+          threadWith(content),
+          llm,
+          suggestions,
+          makeFolderRepository(),
+          makeUserRepository(),
+          makeCalendarRepository(),
+          makeTaskRepository(lists),
+        );
+        return { llm, suggestions, done: drain(service, send(content)) };
+      }
+
+      it("propose la suppression de la tâche visée, avec son titre", async () => {
+        const { llm, suggestions, done } = run("supprime la tâche test", [TEST_LIST]);
+        const events = await done;
+
+        expect(callCount(llm)).toBe(0);
+        expect(suggestions.create).toHaveBeenCalledWith(
+          USER,
+          expect.objectContaining({
+            kind: "delete_item",
+            payload: {
+              itemType: "list",
+              itemId: LIST_ID,
+              title: "TEST",
+              // Le jour de la tâche : le volet s'ouvre dessus et la montre à sa place.
+              at: "2026-09-03T08:00:00.000Z",
+            },
+          }),
+          TOKEN,
+        );
+        // Le volet « Calendrier – Todo » s'ouvre aussi pour une suppression (V0.00.93).
+        expect(events.some((event) => event.type === "proposing")).toBe(true);
+      });
+
+      it("propose de décaler la tâche à demain 11h : le serveur calcule la date", async () => {
+        const { llm, suggestions, done } = run("décale la tâche test à vendredi 11h", [TEST_LIST]);
+        await done;
+
+        expect(callCount(llm)).toBe(0);
+        // Vendredi 4 septembre, 11h à Paris.
+        expect(suggestions.create).toHaveBeenCalledWith(
+          USER,
+          expect.objectContaining({
+            kind: "update_task_list_due_date",
+            payload: { listId: LIST_ID, dueAt: "2026-09-04T09:00:00.000Z" },
+          }),
+          TOKEN,
+        );
+      });
+
+      it("propose UNE carte « tout cocher » pour ce qui était à faire avant maintenant", async () => {
+        const passed = makeTaskList({
+          id: LIST_ID,
+          title: "Passée",
+          kind: "todo",
+          dueAt: "2026-09-02T07:00:00.000Z",
+          dueAllDay: false,
+        });
+        const { llm, suggestions, done } = run("coche tout ce qui était à faire avant maintenant", [
+          passed,
+          { ...TEST_LIST, id: "33333333-3333-4333-8333-333333333333" },
+        ]);
+        await done;
+
+        expect(callCount(llm)).toBe(0);
+        expect(suggestions.create).toHaveBeenCalledTimes(1);
+        expect(suggestions.create).toHaveBeenCalledWith(
+          USER,
+          expect.objectContaining({
+            kind: "update_task_list_items",
+            payload: expect.objectContaining({ completions: [{ listId: LIST_ID }] }),
+          }),
+          TOKEN,
+        );
+      });
+
+      it("rend la main au modèle quand la cible n'existe pas", async () => {
+        const { llm, done } = run("supprime la tâche inconnue", [TEST_LIST]);
+        await done;
+
+        expect(callCount(llm)).toBe(1);
+      });
+    });
+
     describe("ordres simples lus par le serveur, sans le modèle", () => {
       /** Fil du canal permanent dont le dernier message est `content`. */
       function channelWith(content: string): IConversationRepository {

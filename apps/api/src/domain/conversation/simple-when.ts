@@ -115,6 +115,8 @@ export type When = {
   dayLabel: string;
   /** Vrai quand l'utilisateur n'a donné ni jour, ni heure, ni moment. */
   implicit: boolean;
+  /** Vrai quand une heure ou un moment est dit : sinon l'heure est celle d'un défaut, à ne pas imposer. */
+  timeExplicit: boolean;
   /** Les morceaux de phrase qui disaient le quand, pour les retirer du titre. */
   matches: string[];
 };
@@ -160,6 +162,7 @@ export function readWhen(instruction: string, now: Date, timezone: string): When
     dayLabel:
       offset === 0 ? "aujourd'hui" : offset === 1 ? "demain" : `${weekday} ${date.getUTCDate()}`,
     implicit: !time && !day && !moment,
+    timeExplicit: Boolean(time || moment || day?.moment),
     matches: [
       ...(time ? [time.match] : []),
       ...(day ? [day.match] : []),
