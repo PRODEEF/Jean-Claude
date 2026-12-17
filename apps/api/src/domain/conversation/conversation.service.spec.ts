@@ -1797,7 +1797,9 @@ describe("ConversationService", () => {
       });
 
       const system = lastRequest(llm).system ?? "";
-      expect(system).toContain("Ne repropose ni ce qui a été accepté");
+      expect(system).toContain("Ne repropose pas de toi-même ce qui a été accepté");
+      // Yann, 17 décembre : la même tâche, acceptée puis supprimée, ne pouvait plus être redemandée.
+      expect(system).toContain("quand l'utilisateur redemande lui-même la chose");
     });
 
     it("n'expose au canal permanent que les outils de son périmètre (A.10)", async () => {

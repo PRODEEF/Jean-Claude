@@ -4303,9 +4303,14 @@ function describeDecisions(suggestions: Suggestion[]): string[] {
     ...recent.map((suggestion) => `- « ${suggestion.message} » → ${outcome(suggestion.status)}`),
     // L'accepté était absent de cette phrase : le modèle reproposait donc à
     // l'identique ce qui venait d'être créé.
-    "Ne repropose ni ce qui a été accepté, ni ce qui a été écarté, ni ce qui attend",
-    "encore une réponse — sauf pour corriger, à la demande de l'utilisateur, des",
+    "Ne repropose pas de toi-même ce qui a été accepté, ni ce qui a été écarté, ni ce qui",
+    "attend encore une réponse — sauf pour corriger, à la demande de l'utilisateur, des",
     "todolistes qui attendent encore.",
+    // Yann, 17 décembre : « pose-moi une tâche demain à 10h : test » refusé quatre fois de suite
+    // (« Je n'ai pas réussi à préparer la proposition ») parce que la même tâche, acceptée puis
+    // supprimée, figurait dans cette liste.
+    "Mais quand l'utilisateur redemande lui-même la chose dans son dernier message, propose-la",
+    "à nouveau : ce qui a été accepté a pu être supprimé depuis, et sa demande l'emporte.",
     // Retour de Yann, 5 décembre : « oui » tapé dans le fil, et le modèle écrivait « tâche ajoutée ».
     "Quand une proposition attend encore une réponse et que l'utilisateur dit « oui »",
     "dans le fil, elle n'est PAS faite : ne dis jamais qu'elle est ajoutée ou notée.",

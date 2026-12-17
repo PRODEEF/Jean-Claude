@@ -1,5 +1,5 @@
 import type { Message } from "@jc/domain";
-import { forgetAgendaRecitals, isAgendaRecital } from "./agenda-recital.js";
+import { forgetAgendaRecitals, isAgendaRecital, isFailedProposal } from "./agenda-recital.js";
 
 function message(role: Message["role"], content: string): Message {
   return {
@@ -24,6 +24,14 @@ describe("isAgendaRecital", () => {
     expect(
       isAgendaRecital(
         "Voici :\n- 17h00 : DEV (10 tâches à faire)\n- 20h00 : PERSO (2 tâches à faire)",
+      ),
+    ).toBe(true);
+  });
+
+  it("reconnaît la note « Récapitulatif d'agenda… périmé » restée enregistrée dans le fil", () => {
+    expect(
+      isAgendaRecital(
+        "[Récapitulatif d'agenda écrit à 15:33, périmé : ne pas le reprendre. L'agenda à jour est dans la consigne.]",
       ),
     ).toBe(true);
   });
@@ -79,5 +87,31 @@ describe("forgetAgendaRecitals", () => {
     const ordinary = message("assistant", "D'accord, je te le propose.");
     const user = message("user", recital);
     expect(forgetAgendaRecitals([user, ordinary])).toEqual([user, ordinary]);
+  });
+});
+
+describe("échec de proposition", () => {
+  const failure =
+    "Je n'ai pas réussi à préparer la proposition. Redis-moi le rendez-vous ou la liste (jour et heure) et je la prépare.";
+
+  it("reconnaît le message écrit par le serveur quand la carte n'a pas pu naître", () => {
+    expect(isFailedProposal(failure)).toBe(true);
+    expect(isFailedProposal("Je te la pose demain à 10h.")).toBe(false);
+  });
+
+  it("retire l'échec et la demande qui l'a provoqué, sans toucher au reste", () => {
+    const history = [
+      message("user", "salut"),
+      message("assistant", "Bonjour !"),
+      message("user", "pose-moi une tâche demain à 10h : test"),
+      message("assistant", failure),
+      message("user", "pose-moi une tâche demain à 10h : test"),
+      message("assistant", failure),
+    ];
+
+    expect(forgetAgendaRecitals(history).map((entry) => entry.content)).toEqual([
+      "salut",
+      "Bonjour !",
+    ]);
   });
 });
