@@ -1,6 +1,7 @@
 import {
   assistantScopeSchema,
   calendarDateSchema,
+  createTaskListsPayloadSchema,
   DEFAULT_ASSISTANT_NAME,
   DEFAULT_CONVERSATION_TITLE,
   askedQuestionSchema,
@@ -53,7 +54,7 @@ import {
 } from "./conversation-title.js";
 import { claimsCreated, PENDING_REMINDER } from "./conversation-claims.js";
 import { forgetAgendaRecitals } from "./agenda-recital.js";
-import { parseSimpleAdd, type SimpleAdd } from "./simple-add.js";
+import { readSimpleOrder } from "./simple-orders.js";
 import { sectionTitle } from "./section-title.js";
 import { describeDelay } from "./agenda-time.js";
 import { describePrompt, describeTurn } from "./turn-timing.js";
@@ -1086,14 +1087,14 @@ export class ConversationService {
     logger.info(SCOPE, describePrompt(request));
 
     try {
-      // Un ordre d'ajout net (« pose-moi une tâche demain à 10h : test ») ne passe pas par le
-      // modèle : le serveur bâtit lui-même la carte, tout de suite, et la réponse ne dépend plus
-      // de son humeur (Yann, 17 décembre). Toujours une proposition en attente (§12.1).
-      const simpleAdd =
-        command === null && lastUserText.length > 0 && todo.tools.includes(SUGGEST_TASK_LIST)
-          ? parseSimpleAdd(lastUserText, now, context.timezone)
+      // Un ordre simple (tâche, rendez-vous, courses) ne passe pas par le modèle : le serveur bâtit
+      // lui-même la carte, tout de suite, et la réponse ne dépend plus de son humeur (Yann,
+      // 17 décembre). Toujours une proposition en attente (§12.1).
+      const serverTurn =
+        command === null && lastUserText.length > 0 && !context.onboarding
+          ? readServerTurn(lastUserText, now, context, todo)
           : null;
-      const mainStream = simpleAdd ? serverAddStream(simpleAdd) : this.llm.stream(request);
+      const mainStream = serverTurn ? serverStream(serverTurn) : this.llm.stream(request);
       // Le titre se demande à part, en même temps que la réponse : il ne retarde rien. Une
       // conversation encore intitulée par défaut, et seulement la classique (le canal
       // permanent n'a pas de titre à donner).
@@ -3619,29 +3620,144 @@ const EVENTS_RULES = [
   "posés.",
 ];
 
+/** Un tour que le serveur écrit lui-même : une phrase courte et l'appel d'un outil de suggestion. */
+type ServerTurn = { tool: LlmTool; message: string; input: Record<string, unknown> };
+
+/**
+ * Reconnaît un ordre simple et bâtit la proposition correspondante, sans le modèle. Les analyseurs
+ * sont disjoints (chacun écarte les mots des autres) ; tout ce qui n'est pas net rend `null` et
+ * c'est le modèle qui répond. Un outil absent du tour — capacité coupée dans les réglages — n'est
+ * jamais produit : le serveur refuse ici comme à la capture (A.10).
+ */
+function readServerTurn(
+  text: string,
+  now: Date,
+  context: AssistantContext,
+  todo: Housekeeping,
+): ServerTurn | null {
+  const timezone = context.timezone;
+  const order = readSimpleOrder(text, now, timezone);
+  if (order === null) return null;
+
+  if (order.type === "task" && todo.tools.includes(SUGGEST_TASK_LIST)) {
+    return {
+      tool: SUGGEST_TASK_LIST,
+      message: order.message,
+      input: {
+        message: order.message,
+        lists: [
+          {
+            title: order.title,
+            kind: "todo",
+            dueAt: order.dueAt,
+            dueTime: order.dueTime,
+            items: [],
+          },
+        ],
+      },
+    };
+  }
+  if (
+    order.type === "event" &&
+    (todo.tools.includes(SUGGEST_EVENTS) || isPending(todo.decided, "create_events"))
+  ) {
+    return {
+      tool: SUGGEST_EVENTS,
+      message: order.message,
+      input: {
+        message: order.message,
+        events: [
+          {
+            title: order.title,
+            startsAt: order.startsAt,
+            durationMinutes: order.durationMinutes,
+          },
+        ],
+      },
+    };
+  }
+  if (order.type === "shopping") return shoppingTurn(order.items, todo, context.scope);
+  return null;
+}
+
+/**
+ * Les courses : à la liste d'achats qui existe déjà, sinon à celle dont la carte attend encore son
+ * geste (la refaire complète remplace la carte, sans perdre les articles d'avant), sinon une
+ * nouvelle liste, non datée.
+ */
+function shoppingTurn(
+  items: string[],
+  todo: Housekeeping,
+  scope: AssistantScope,
+): ServerTurn | null {
+  const existing = [...todo.lists, ...(todo.organization?.undated ?? [])].find(
+    (list) => list.kind === "shopping",
+  );
+  // L'outil n'est pas exposé dans le canal permanent : la liste y est vue par l'agenda, et seul
+  // le réglage de périmètre décide si l'ajout peut être proposé.
+  if (existing && isAllowedByScope(SUGGEST_TASK_LIST_ITEMS.name, scope)) {
+    const known = new Set(existing.tasks.map((task) => task.title.trim().toLowerCase()));
+    const fresh = items.filter((item) => !known.has(item.toLowerCase()));
+    if (fresh.length === 0) return null;
+    const message = `J'ajoute ${fresh.join(", ").toLowerCase()} à ${existing.title}.`;
+    return {
+      tool: SUGGEST_TASK_LIST_ITEMS,
+      message,
+      input: { message, listId: existing.id, items: fresh.map((title) => ({ title })) },
+    };
+  }
+  if (!todo.tools.includes(SUGGEST_TASK_LIST)) return null;
+
+  const pending = pendingShoppingList(todo.decided);
+  const all = pending
+    ? [...pending.items, ...items.filter((i) => !pending.items.includes(i))]
+    : items;
+  const message = `Je te prépare la liste de courses : ${all.join(", ").toLowerCase()}.`;
+  return {
+    tool: SUGGEST_TASK_LIST,
+    message,
+    input: {
+      message,
+      lists: [
+        {
+          title: pending?.title ?? "Courses",
+          kind: "shopping",
+          items: all.map((title) => ({ title })),
+        },
+      ],
+    },
+  };
+}
+
+/** La liste d'achats d'une carte « créer » encore en attente, avec ses articles. */
+function pendingShoppingList(decided: Suggestion[]): { title: string; items: string[] } | null {
+  for (const suggestion of decided) {
+    if (suggestion.status !== "pending" || suggestion.kind !== "create_task_list") continue;
+    const parsed = createTaskListsPayloadSchema.safeParse(suggestion.payload);
+    const list = parsed.success ? parsed.data.lists.find((l) => l.kind === "shopping") : undefined;
+    if (list) return { title: list.title, items: list.items.map((item) => item.title) };
+  }
+  return null;
+}
+
 /**
  * Le flux d'un tour que le serveur a écrit lui-même : une phrase courte et l'appel de l'outil, dans
  * le même ordre que ceux du modèle, pour que la capture, le volet et la relance soient ceux de
  * tout autre tour.
  */
-async function* serverAddStream(add: SimpleAdd): AsyncIterable<LlmStreamChunk> {
+async function* serverStream(turn: ServerTurn): AsyncIterable<LlmStreamChunk> {
   const toolCall: LlmToolCall = {
-    id: `server-add-${Date.now()}`,
-    name: SUGGEST_TASK_LIST.name,
-    input: {
-      message: add.message,
-      lists: [
-        { title: add.title, kind: "todo", dueAt: add.dueAt, dueTime: add.dueTime, items: [] },
-      ],
-    },
+    id: `server-${turn.tool.name}-${Date.now()}`,
+    name: turn.tool.name,
+    input: turn.input,
   };
-  yield { type: "tool_call_start", name: SUGGEST_TASK_LIST.name };
-  yield { type: "text", text: add.message };
+  yield { type: "tool_call_start", name: turn.tool.name };
+  yield { type: "text", text: turn.message };
   yield { type: "tool_call", toolCall };
   yield {
     type: "done",
     response: {
-      text: add.message,
+      text: turn.message,
       toolCalls: [toolCall],
       provider: "server",
       model: "analyseur",

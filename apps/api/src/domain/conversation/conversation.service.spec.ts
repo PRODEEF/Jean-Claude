@@ -1353,7 +1353,11 @@ describe("ConversationService", () => {
         findById: jest.fn().mockResolvedValue(makeConversation({ kind: "assistant" })),
       });
 
-      await drain(makeService(repo, llm), { content: "Salut", inputMode: "text", attachmentIds: [] });
+      await drain(makeService(repo, llm), {
+        content: "Salut",
+        inputMode: "text",
+        attachmentIds: [],
+      });
 
       const system = lastRequest(llm).system ?? "";
       expect(system).toContain("Réponds court");
@@ -1373,7 +1377,11 @@ describe("ConversationService", () => {
         findById: jest.fn().mockResolvedValue(makeConversation({ kind: "chat" })),
       });
 
-      await drain(makeService(repo, llm), { content: "Salut", inputMode: "text", attachmentIds: [] });
+      await drain(makeService(repo, llm), {
+        content: "Salut",
+        inputMode: "text",
+        attachmentIds: [],
+      });
 
       const system = lastRequest(llm).system ?? "";
       expect(system).toContain("Réponds court");
@@ -1424,6 +1432,172 @@ describe("ConversationService", () => {
         TOKEN,
       );
       expect(events.some((event) => event.type === "proposing")).toBe(true);
+    });
+
+    describe("ordres simples lus par le serveur, sans le modèle", () => {
+      /** Fil du canal permanent dont le dernier message est `content`. */
+      function channelWith(content: string): IConversationRepository {
+        return makeRepository({
+          findById: jest.fn().mockResolvedValue(makeConversation({ kind: "assistant" })),
+          listMessages: jest.fn().mockResolvedValue({
+            items: [makeMessage({ id: "msg-user", role: "user", content })],
+            nextCursor: null,
+          }),
+        });
+      }
+      const send = (content: string) => ({
+        content,
+        inputMode: "text" as const,
+        attachmentIds: [],
+      });
+
+      it("pose lui-même la carte d'un rendez-vous (create_events)", async () => {
+        const llm = makeLlmTurns([{ chunks: ["Ne doit jamais être lu."] }]);
+        const suggestions = makeSuggestionRepository();
+        const content = "pose-moi un rendez-vous jeudi à 15h : dentiste";
+
+        const events = await drain(
+          makeService(channelWith(content), llm, suggestions),
+          send(content),
+        );
+
+        expect(callCount(llm)).toBe(0);
+        // Jeudi 3 septembre 2026, 15h à Paris (l'horloge des tests est au 2 septembre).
+        expect(suggestions.create).toHaveBeenCalledWith(
+          USER,
+          expect.objectContaining({
+            kind: "create_events",
+            payload: {
+              events: [
+                expect.objectContaining({
+                  title: "dentiste",
+                  startsAt: "2026-09-03T13:00:00.000Z",
+                }),
+              ],
+            },
+          }),
+          TOKEN,
+        );
+        expect(events.some((event) => event.type === "proposing")).toBe(true);
+      });
+
+      it("propose une nouvelle liste d'achats non datée pour « ajoute du lait et du pain »", async () => {
+        const llm = makeLlmTurns([{ chunks: ["Ne doit jamais être lu."] }]);
+        const suggestions = makeSuggestionRepository();
+        const content = "ajoute du lait et du pain à la liste de courses";
+
+        await drain(makeService(channelWith(content), llm, suggestions), send(content));
+
+        expect(callCount(llm)).toBe(0);
+        expect(suggestions.create).toHaveBeenCalledWith(
+          USER,
+          expect.objectContaining({
+            kind: "create_task_list",
+            payload: {
+              lists: [
+                expect.objectContaining({
+                  title: "Courses",
+                  kind: "shopping",
+                  dueAt: null,
+                  items: [
+                    expect.objectContaining({ title: "Lait" }),
+                    expect.objectContaining({ title: "Pain" }),
+                  ],
+                }),
+              ],
+            },
+          }),
+          TOKEN,
+        );
+      });
+
+      it("ajoute les articles à la liste d'achats qui existe déjà (add_task_list_items)", async () => {
+        const llm = makeLlmTurns([{ chunks: ["Ne doit jamais être lu."] }]);
+        const suggestions = makeSuggestionRepository();
+        const content = "ajoute du lait et du pain à la liste de courses";
+        const existing = makeTaskList({
+          id: "11111111-1111-4111-8111-111111111111",
+          title: "Courses",
+          kind: "shopping",
+          conversationId: "conv-1",
+          tasks: [makeTaskListItem({ title: "Pain" })],
+        });
+
+        await drain(
+          makeService(
+            channelWith(content),
+            llm,
+            suggestions,
+            makeFolderRepository(),
+            makeUserRepository(),
+            makeCalendarRepository(),
+            makeTaskRepository([existing]),
+          ),
+          send(content),
+        );
+
+        expect(callCount(llm)).toBe(0);
+        // Le pain y est déjà : seule la ligne nouvelle est proposée.
+        expect(suggestions.create).toHaveBeenCalledWith(
+          USER,
+          expect.objectContaining({
+            kind: "add_task_list_items",
+            payload: {
+              listId: "11111111-1111-4111-8111-111111111111",
+              items: [expect.objectContaining({ title: "Lait" })],
+            },
+          }),
+          TOKEN,
+        );
+      });
+
+      it("garde les articles de la carte en attente quand on en ajoute d'autres", async () => {
+        const llm = makeLlmTurns([{ chunks: ["Ne doit jamais être lu."] }]);
+        const content = "ajoute des oeufs à la liste de courses";
+        const suggestions = makeSuggestionRepository({
+          listForConversation: jest.fn().mockResolvedValue([
+            makeSuggestion({
+              kind: "create_task_list",
+              status: "pending",
+              payload: {
+                lists: [{ title: "Courses", kind: "shopping", items: [{ title: "Lait" }] }],
+              },
+            }),
+          ]),
+        });
+
+        await drain(makeService(channelWith(content), llm, suggestions), send(content));
+
+        expect(callCount(llm)).toBe(0);
+        // Sans cela, la nouvelle carte (« Oeufs » seul) remplacerait l'ancienne et le lait serait perdu.
+        expect(suggestions.create).toHaveBeenCalledWith(
+          USER,
+          expect.objectContaining({
+            kind: "create_task_list",
+            payload: {
+              lists: [
+                expect.objectContaining({
+                  items: [
+                    expect.objectContaining({ title: "Lait" }),
+                    expect.objectContaining({ title: "Oeufs" }),
+                  ],
+                }),
+              ],
+            },
+          }),
+          TOKEN,
+        );
+      });
+
+      it("rend la main au modèle pour un message qui n'est pas un ordre net", async () => {
+        const llm = makeLlmTurns([{ chunks: ["Bien sûr."] }]);
+        const content =
+          "pose-moi un rendez-vous jeudi à 15h : dentiste et un autre vendredi à 10h : coiffeur";
+
+        await drain(makeService(channelWith(content), llm), send(content));
+
+        expect(callCount(llm)).toBe(1);
+      });
     });
 
     it("annonce une proposition dès que le modèle commence à la préparer", async () => {
