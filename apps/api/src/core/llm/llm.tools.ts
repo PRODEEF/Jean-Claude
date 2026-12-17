@@ -129,21 +129,19 @@ export const SUGGEST_TASK_LIST: LlmTool = {
                 },
                 required: ["title"],
               },
-              // Même borne que `createTaskListsPayloadSchema` : une liste sans
-              // ligne y est refusée, et la proposition entière avec elle.
-              minItems: 1,
+              // Une liste « tâche » peut n'avoir que son titre (`createTaskListsPayloadSchema`) ;
+              // une liste d'achats se propose remplie.
               description:
-                "Lignes de la liste, au moins une, une par article. Un plat ou une recette " +
+                "Lignes de la liste, une par article. Un plat ou une recette " +
                 "(« de quoi faire des lasagnes ») se décline en ses ingrédients, une ligne " +
-                "chacun. Une catégorie vague (« des légumes », « des fruits ») ne se devine " +
-                "pas : tant qu'elle n'est pas précisée, n'appelle pas l'outil et demande " +
-                "d'abord lesquels. Une tâche énoncée (« devoirs de maths ») se reprend " +
-                "telle quelle. Une liste se propose remplie : tant que la conversation ne " +
-                "dit pas ce qu'elle contient, ne l'appelle pas et demande d'abord à " +
-                "l'utilisateur ce qu'il faut y mettre.",
+                "chacun. Une tâche énoncée (« devoirs de maths ») se reprend telle quelle. " +
+                "Omettre quand l'utilisateur ne donne qu'un titre (« pose-moi une tâche demain " +
+                "à 10h : test ») : la liste est proposée vide, il la remplit ensuite. Une liste " +
+                "d'ACHATS sans contenu (« des légumes ») ne se devine pas : n'appelle pas " +
+                "l'outil et demande d'abord ce qu'il faut y mettre.",
             },
           },
-          required: ["title", "kind", "items"],
+          required: ["title", "kind"],
         },
         minItems: 1,
         maxItems: 10,

@@ -8,6 +8,33 @@ import {
 const LONG =
   "THUNDERBIRD : Paramétrages des dossiers entre ROUNDCUBE / THUNDERBIRD et OUTLOOK, demander à Claude pourquoi l'existence de ce dossier n'émane pas d'OUTLOOK";
 
+describe("listes proposées sans ligne", () => {
+  it("accepte une liste « tâche » qui n'a que son titre", () => {
+    const parsed = createTaskListsPayloadSchema.safeParse({
+      lists: [{ title: "test", kind: "todo", dueAt: "2026-12-18T09:00:00.000Z" }],
+    });
+
+    expect(parsed.success).toBe(true);
+    expect(parsed.success ? parsed.data.lists[0]?.items : null).toEqual([]);
+  });
+
+  it("accepte une liste « tâche » dont les lignes sont un tableau vide", () => {
+    const parsed = createTaskListsPayloadSchema.safeParse({
+      lists: [{ title: "test", kind: "todo", items: [] }],
+    });
+
+    expect(parsed.success).toBe(true);
+  });
+
+  it("refuse toujours une liste d'achats sans ligne", () => {
+    const parsed = createTaskListsPayloadSchema.safeParse({
+      lists: [{ title: "Courses", kind: "shopping", items: [] }],
+    });
+
+    expect(parsed.success).toBe(false);
+  });
+});
+
 describe("titres venus du modèle", () => {
   it("raccourcit une sous-tâche trop longue au lieu de rejeter la proposition", () => {
     const parsed = createTaskListsPayloadSchema.safeParse({
