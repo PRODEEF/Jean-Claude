@@ -41,6 +41,7 @@ import type {
   LlmContentPart,
   LlmMessage,
   LlmProvider,
+  LlmStreamChunk,
   LlmTool,
   LlmToolCall,
 } from "../../core/llm/llm.port.js";
@@ -52,6 +53,7 @@ import {
 } from "./conversation-title.js";
 import { claimsCreated, PENDING_REMINDER } from "./conversation-claims.js";
 import { forgetAgendaRecitals } from "./agenda-recital.js";
+import { parseSimpleAdd, type SimpleAdd } from "./simple-add.js";
 import { sectionTitle } from "./section-title.js";
 import { describeDelay } from "./agenda-time.js";
 import { describePrompt, describeTurn } from "./turn-timing.js";
@@ -1084,7 +1086,14 @@ export class ConversationService {
     logger.info(SCOPE, describePrompt(request));
 
     try {
-      const mainStream = this.llm.stream(request);
+      // Un ordre d'ajout net (« pose-moi une tâche demain à 10h : test ») ne passe pas par le
+      // modèle : le serveur bâtit lui-même la carte, tout de suite, et la réponse ne dépend plus
+      // de son humeur (Yann, 17 décembre). Toujours une proposition en attente (§12.1).
+      const simpleAdd =
+        command === null && lastUserText.length > 0 && todo.tools.includes(SUGGEST_TASK_LIST)
+          ? parseSimpleAdd(lastUserText, now, context.timezone)
+          : null;
+      const mainStream = simpleAdd ? serverAddStream(simpleAdd) : this.llm.stream(request);
       // Le titre se demande à part, en même temps que la réponse : il ne retarde rien. Une
       // conversation encore intitulée par défaut, et seulement la classique (le canal
       // permanent n'a pas de titre à donner).
@@ -3609,6 +3618,37 @@ const EVENTS_RULES = [
   "porte sur une répétition. Ne présente jamais les rendez-vous comme déjà",
   "posés.",
 ];
+
+/**
+ * Le flux d'un tour que le serveur a écrit lui-même : une phrase courte et l'appel de l'outil, dans
+ * le même ordre que ceux du modèle, pour que la capture, le volet et la relance soient ceux de
+ * tout autre tour.
+ */
+async function* serverAddStream(add: SimpleAdd): AsyncIterable<LlmStreamChunk> {
+  const toolCall: LlmToolCall = {
+    id: `server-add-${Date.now()}`,
+    name: SUGGEST_TASK_LIST.name,
+    input: {
+      message: add.message,
+      lists: [
+        { title: add.title, kind: "todo", dueAt: add.dueAt, dueTime: add.dueTime, items: [] },
+      ],
+    },
+  };
+  yield { type: "tool_call_start", name: SUGGEST_TASK_LIST.name };
+  yield { type: "text", text: add.message };
+  yield { type: "tool_call", toolCall };
+  yield {
+    type: "done",
+    response: {
+      text: add.message,
+      toolCalls: [toolCall],
+      provider: "server",
+      model: "analyseur",
+      usage: { inputTokens: 0, outputTokens: 0 },
+    },
+  };
+}
 
 function buildSystemPrompt(
   kind: Conversation["kind"],
