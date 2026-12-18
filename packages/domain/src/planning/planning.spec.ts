@@ -880,6 +880,7 @@ function task(id: string): Task {
     parentId: null,
     dueOn: null,
     position: 0,
+    gapBefore: 0,
     createdAt: localIso(2026, 9, 1),
     updatedAt: localIso(2026, 9, 1),
   };

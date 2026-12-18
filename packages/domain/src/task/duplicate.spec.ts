@@ -15,6 +15,7 @@ function task(n: number, over: Partial<Task> = {}): Task {
     parentId: null,
     dueOn: null,
     position: n,
+    gapBefore: 0,
     createdAt: "2026-11-01T00:00:00.000Z",
     updatedAt: "2026-11-01T00:00:00.000Z",
     ...over,
@@ -84,10 +85,16 @@ describe("duplicateOfList", () => {
     ).items;
 
     expect(items).toEqual([
-      { title: "Tâche 1", depth: 0 },
-      { title: "Tâche 2", depth: 0 },
-      { title: "Tâche 3", depth: 1 },
+      { title: "Tâche 1", depth: 0, gapBefore: 0 },
+      { title: "Tâche 2", depth: 0, gapBefore: 0 },
+      { title: "Tâche 3", depth: 1, gapBefore: 0 },
     ]);
+  });
+
+  it("recopie les espaces laissés devant une ligne", () => {
+    const copy = duplicateOfList(list({ tasks: [task(1), task(2, { gapBefore: 2 })] }), today);
+
+    expect(copy.items.map((item) => item.gapBefore)).toEqual([0, 2]);
   });
 
   it("garde le jour d'une ligne à venir et abandonne celui d'une ligne révolue", () => {
@@ -97,8 +104,8 @@ describe("duplicateOfList", () => {
     ).items;
 
     expect(items).toEqual([
-      { title: "Tâche 1", depth: 0, dueOn: "2026-11-30" },
-      { title: "Tâche 2", depth: 0 },
+      { title: "Tâche 1", depth: 0, gapBefore: 0, dueOn: "2026-11-30" },
+      { title: "Tâche 2", depth: 0, gapBefore: 0 },
     ]);
   });
 

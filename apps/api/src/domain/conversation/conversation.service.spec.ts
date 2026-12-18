@@ -453,6 +453,7 @@ function makeTaskListItem(overrides: Partial<Task> = {}): Task {
     parentId: null,
     dueOn: null,
     position: 0,
+    gapBefore: 0,
     createdAt: "2026-09-03T08:00:00.000Z",
     updatedAt: "2026-09-03T08:00:00.000Z",
     ...overrides,

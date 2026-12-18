@@ -11,6 +11,7 @@ import { ChevronsLeft, ChevronsRight, NotebookPen } from "lucide-react-native";
 import type { Task, TaskListWithTasks } from "@jc/domain";
 import {
   dateOfCalendarDay,
+  MAX_TASK_GAP,
   pasteIntoTitle,
   rangeKeys,
   removeRows,
@@ -166,12 +167,13 @@ export const TaskListEditor = memo(function TaskListEditor({
       if (timer.current) clearTimeout(timer.current);
       timer.current = null;
 
-      const written = current.filter((row) => row.title.trim().length > 0);
+      const { written, gaps } = writtenRows(current);
       const dueOn = dueOnRef.current;
-      const edited = written.map((row) => ({
+      const edited = written.map((row, at) => ({
         ...(row.id ? { id: row.id } : {}),
         title: row.title.trim(),
         depth: row.depth,
+        gapBefore: gaps[at] ?? 0,
         // Seulement les lignes neuves : une ligne déjà là garde le jour que
         // le serveur lui connaît, et le renvoyer l'écraserait.
         ...(!row.id && dueOn ? { dueOn } : {}),
@@ -817,6 +819,30 @@ function newIdsByKey(
   return assigned;
 }
 
+/**
+ * Les lignes à enregistrer, et pour chacune le nombre d'espaces laissés devant elle.
+ *
+ * Une ligne vide jamais enregistrée (sans identifiant) est un espace posé à la main : il s'attache
+ * à la tâche qui le suit. Une ligne vide qui avait un identifiant est une tâche qu'on a vidée, pas
+ * un espace — elle s'écarte comme avant. Les espaces tout en bas, ou devant la ligne vierge, ne
+ * suivent aucune tâche et ne sont pas gardés.
+ */
+function writtenRows(rows: Row[]): { written: Row[]; gaps: number[] } {
+  const written: Row[] = [];
+  const gaps: number[] = [];
+  let pending = 0;
+  for (const row of rows) {
+    if (row.title.trim().length > 0) {
+      written.push(row);
+      gaps.push(Math.min(pending, MAX_TASK_GAP));
+      pending = 0;
+    } else if (row.id === undefined && row.key !== "draft") {
+      pending += 1;
+    }
+  }
+  return { written, gaps };
+}
+
 function adopt(rows: Row[], assigned: Map<string, string>): Row[] {
   let changed = false;
   const next = rows.map((row) => {
@@ -1219,7 +1245,7 @@ function canIndent(rows: Row[], index: number): boolean {
  * pour le contenu complet. Elles reprennent la place du premier bloc visible,
  * les tâches d'un autre jour restent où elles étaient.
  */
-type ListedItem = { id?: string; title: string; depth: 0 | 1; dueOn?: string };
+type ListedItem = { id?: string; title: string; depth: 0 | 1; dueOn?: string; gapBefore?: number };
 
 function mergeVisibleItems(
   tasks: Task[],
@@ -1240,6 +1266,7 @@ function mergeVisibleItems(
         id: task.id,
         title: task.title,
         depth: task.parentId === null ? 0 : 1,
+        gapBefore: task.gapBefore,
       });
       continue;
     }
@@ -1258,13 +1285,23 @@ function mergeVisibleItems(
 function seed(list: TaskListWithTasks, visibleTaskIds: readonly string[] | undefined): Row[] {
   const allowed = visibleTaskIds === undefined ? null : new Set(visibleTaskIds);
   const tasks = allowed === null ? list.tasks : list.tasks.filter((task) => allowed.has(task.id));
-  const rows: Row[] = tasks.map((task) => ({
-    key: task.id,
-    id: task.id,
-    title: task.title,
-    depth: task.parentId === null ? 0 : 1,
-    done: task.done,
-  }));
+  // Les espaces d'une tâche redeviennent des lignes vides devant elle : c'est ce que l'éditeur sait
+  // montrer et que `writtenRows` replie à l'enregistrement.
+  const rows: Row[] = tasks.flatMap((task) => [
+    ...Array.from({ length: task.gapBefore }, (_, at) => ({
+      key: `gap-${task.id}-${at}`,
+      title: "",
+      depth: 0 as const,
+      done: false,
+    })),
+    {
+      key: task.id,
+      id: task.id,
+      title: task.title,
+      depth: task.parentId === null ? (0 as const) : (1 as const),
+      done: task.done,
+    },
+  ]);
 
   return [...rows, { key: "draft", title: "", depth: 0, done: false }];
 }
@@ -1277,7 +1314,7 @@ function seed(list: TaskListWithTasks, visibleTaskIds: readonly string[] | undef
  */
 function contentSignature(tasks: Task[]): string {
   return tasks
-    .map((task) => `${task.id}#${task.title}#${task.parentId === null ? 0 : 1}`)
+    .map((task) => `${task.id}#${task.title}#${task.parentId === null ? 0 : 1}#${task.gapBefore}`)
     .join("|");
 }
 
@@ -1287,8 +1324,12 @@ function contentSignature(tasks: Task[]): string {
  * L'identifiant entre dans la signature : deux tâches au même texte restent
  * distinctes, et les échanger doit bien partir au serveur.
  */
-function payloadSignature(items: { id?: string; title: string; depth: number }[]): string {
-  return items.map((item) => `${item.id ?? ""}#${item.title}#${item.depth}`).join("|");
+function payloadSignature(
+  items: { id?: string; title: string; depth: number; gapBefore?: number }[],
+): string {
+  return items
+    .map((item) => `${item.id ?? ""}#${item.title}#${item.depth}#${item.gapBefore ?? 0}`)
+    .join("|");
 }
 
 /**
@@ -1303,7 +1344,8 @@ function payloadSignature(items: { id?: string; title: string; depth: number }[]
 function stateSignature(tasks: Task[]): string {
   return tasks
     .map(
-      (task) => `${task.id}#${task.title}#${task.parentId === null ? 0 : 1}#${task.done ? 1 : 0}`,
+      (task) =>
+        `${task.id}#${task.title}#${task.parentId === null ? 0 : 1}#${task.done ? 1 : 0}#${task.gapBefore}`,
     )
     .join("|");
 }
