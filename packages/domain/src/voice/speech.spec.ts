@@ -1,8 +1,8 @@
 import {
   SPEECH_CHUNK_MAX_CHARS,
   speakablePrefixLength,
-  speechPreviewRequestSchema,
   speechRequestSchema,
+  SPEECH_PREVIEW_SENTENCE,
   SPEECH_VOICE_CHOICES,
   DEFAULT_SPEECH_VOICE,
   splitForSpeech,
@@ -150,12 +150,19 @@ describe("voix à l'écoute", () => {
     expect(SPEECH_VOICE_CHOICES.some((choice) => choice.id === DEFAULT_SPEECH_VOICE)).toBe(true);
   });
 
-  it("refuse une voix qui n'est pas proposée", () => {
+  it("refuse une voix qui n'est pas proposée, accepte les autres et l'absence de voix", () => {
+    expect(speechRequestSchema.safeParse({ text: "Bonjour", voice: "inconnue" }).success).toBe(
+      false,
+    );
     expect(
-      speechPreviewRequestSchema.safeParse({ text: "Bonjour", voice: "inconnue" }).success,
-    ).toBe(false);
-    expect(
-      speechPreviewRequestSchema.safeParse({ text: "Bonjour", voice: "fr_marie_neutral" }).success,
+      speechRequestSchema.safeParse({ text: "Bonjour", voice: "fr_marie_neutral" }).success,
     ).toBe(true);
+    expect(speechRequestSchema.safeParse({ text: "Bonjour" }).success).toBe(true);
+  });
+
+  it("la phrase d'essai est celle de Yann", () => {
+    expect(SPEECH_PREVIEW_SENTENCE).toBe(
+      "Bonjour, Je suis ton assistant, que puis je faire pour toi ?",
+    );
   });
 });

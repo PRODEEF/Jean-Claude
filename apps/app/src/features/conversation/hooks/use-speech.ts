@@ -14,6 +14,7 @@ import {
 import { api } from "@/shared/lib/api";
 import { markdownToSpeech } from "@/shared/lib/markdown";
 import { useProfile } from "@/shared/hooks/use-profile";
+import { currentSpeechVoice } from "@/shared/lib/speech-voice-setting";
 
 /**
  * Meilleure voix disponible sur l'appareil pour chaque langue, résolue une fois
@@ -78,36 +79,43 @@ const SERVER_VOICE_AVAILABLE = Platform.OS === "web" && typeof Audio !== "undefi
  * 13 décembre : « presque 3 secondes de décalage »). Gardé une minute, par texte de morceau.
  */
 const prefetched = new Map<string, Promise<string>>();
+
+/** Un son préparé n'est valable que pour la voix qui l'a produit. */
+function prefetchKey(chunk: string): string {
+  return `${currentSpeechVoice()}|${chunk}`;
+}
 const PREFETCH_MAX = 4;
 const PREFETCH_TTL_MS = 60_000;
 
 function synthesizeChunk(chunk: string, signal?: AbortSignal): Promise<string> {
-  return api.speech.synthesize(chunk, signal).then(URL.createObjectURL);
+  return api.speech.synthesize(chunk, signal, currentSpeechVoice()).then(URL.createObjectURL);
 }
 
 /** Le son d'un morceau : celui déjà préparé s'il y en a un, sinon une demande au serveur. */
 function chunkAudio(chunk: string, signal: AbortSignal): Promise<string> {
-  const ready = prefetched.get(chunk);
+  const key = prefetchKey(chunk);
+  const ready = prefetched.get(key);
   // Une seule reprise : un à-coup du fournisseur ne doit pas changer de voix en cours de phrase.
   if (!ready) return synthesizeChunk(chunk, signal).catch(() => synthesizeChunk(chunk, signal));
-  prefetched.delete(chunk);
+  prefetched.delete(key);
   // La préparation a pu échouer à l'écart : on redemande, comme si elle n'avait pas eu lieu.
   return ready.catch(() => synthesizeChunk(chunk, signal));
 }
 
 function prefetchChunk(chunk: string): void {
-  if (prefetched.has(chunk)) return;
+  const key = prefetchKey(chunk);
+  if (prefetched.has(key)) return;
   if (prefetched.size >= PREFETCH_MAX) {
     const oldest = prefetched.keys().next().value;
     if (oldest !== undefined) prefetched.delete(oldest);
   }
   const audio = synthesizeChunk(chunk);
-  prefetched.set(chunk, audio);
-  audio.catch(() => prefetched.delete(chunk));
+  prefetched.set(key, audio);
+  audio.catch(() => prefetched.delete(key));
   setTimeout(() => {
     // Jamais lu : le son est libéré, il ne servirait plus.
-    if (prefetched.get(chunk) === audio) {
-      prefetched.delete(chunk);
+    if (prefetched.get(key) === audio) {
+      prefetched.delete(key);
       audio.then(URL.revokeObjectURL).catch(() => undefined);
     }
   }, PREFETCH_TTL_MS);

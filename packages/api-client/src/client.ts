@@ -616,13 +616,11 @@ export class JeanClaudeClient {
 
   /** Voix du serveur : le mp3 d'un morceau de texte (§12.3). */
   readonly speech = {
-    synthesize: (text: string, signal?: AbortSignal) =>
-      this.http.blob("/speech", { method: "POST", body: { text }, ...(signal ? { signal } : {}) }),
-    /** Écoute d'une voix précise (équipe seulement) : le banc d'écoute de l'espace « Voix ». */
-    preview: (text: string, voice: string, signal?: AbortSignal) =>
-      this.http.blob("/speech/preview", {
+    /** `voice` : la voix choisie dans les réglages de l'appareil ; absente, la voix en service. */
+    synthesize: (text: string, signal?: AbortSignal, voice?: string) =>
+      this.http.blob("/speech", {
         method: "POST",
-        body: { text, voice },
+        body: { text, ...(voice ? { voice } : {}) },
         ...(signal ? { signal } : {}),
       }),
   };

@@ -21,10 +21,6 @@ export const SPEECH_FIRST_CHUNK_MAX_CHARS = 150;
 /** Au-delà, le reste n'est pas lu : une longue réponse coûterait plusieurs centimes à chaque écoute. */
 export const SPEECH_TOTAL_MAX_CHARS = 3_000;
 
-export const speechRequestSchema = z.object({
-  text: z.string().trim().min(1, "Rien à lire.").max(SPEECH_CHUNK_MAX_CHARS, "Texte trop long."),
-});
-
 export type SpeechRequest = z.infer<typeof speechRequestSchema>;
 
 /** Une phrase, ponctuation finale et guillemets fermants compris. */
@@ -184,7 +180,7 @@ export const DEFAULT_SPEECH_VOICE = "fr_marie_neutral";
 
 /** Phrase d'essai du banc d'écoute des voix. */
 export const SPEECH_PREVIEW_SENTENCE =
-  "Bonjour, je suis ton assistant, qui puis-je faire pour toi ?";
+  "Bonjour, Je suis ton assistant, que puis je faire pour toi ?";
 
 /**
  * Voix françaises Voxtral proposées à l'écoute dans l'espace équipe. Les noms sont ceux des voix
@@ -199,9 +195,10 @@ export const SPEECH_VOICE_CHOICES = [
   { id: "fr_marie_sad", label: "Marie, posée" },
 ] as const;
 
-export const speechPreviewRequestSchema = z.object({
+export const speechRequestSchema = z.object({
   text: z.string().trim().min(1, "Rien à lire.").max(SPEECH_CHUNK_MAX_CHARS, "Texte trop long."),
-  voice: z.enum(SPEECH_VOICE_CHOICES.map((choice) => choice.id) as [string, ...string[]]),
+  /** Voix choisie dans les réglages de l'appareil ; absente, la voix en service. */
+  voice: z
+    .enum(SPEECH_VOICE_CHOICES.map((choice) => choice.id) as [string, ...string[]])
+    .optional(),
 });
-
-export type SpeechPreviewRequest = z.infer<typeof speechPreviewRequestSchema>;

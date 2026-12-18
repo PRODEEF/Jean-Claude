@@ -1079,7 +1079,6 @@ export function AppSidebar({
               ? [
                   { label: "Retours des testeurs", icon: Inbox, onPress: () => go("/feedback") },
                   { label: "Diagnostic de vitesse", icon: Gauge, onPress: () => go("/diagnostic") },
-                  { label: "Voix", icon: Mic, onPress: () => go("/voix-admin") },
                 ]
               : []),
             { label: "Se déconnecter", icon: LogOut, onPress: () => void signOut() },
