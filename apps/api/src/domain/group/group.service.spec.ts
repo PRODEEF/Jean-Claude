@@ -812,7 +812,7 @@ describe("GroupService", () => {
     it("répond à une mention sans attendre ni demander l'avis du petit modèle", async () => {
       const { llm, requests } = makeLlm(response({ text: "Jeudi 18 h, comme convenu." }));
       const repo = inWorkspace({
-        findAssistantModel: jest.fn().mockResolvedValue("openai/gpt-5.4-mini"),
+        findAssistantModel: jest.fn().mockResolvedValue("openai/gpt-5.5"),
       });
       const deps = makeDeps(llm);
 
@@ -820,7 +820,7 @@ describe("GroupService", () => {
 
       expect(deps.wait).not.toHaveBeenCalled();
       expect(requests).toHaveLength(1);
-      expect(requests[0]?.model).toBe("openai/gpt-5.4-mini");
+      expect(requests[0]?.model).toBe("openai/gpt-5.5");
       expect(repo.appendAssistantMessage).toHaveBeenCalledWith(
         "group-1",
         "bruno",
