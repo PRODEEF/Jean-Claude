@@ -70,6 +70,8 @@ export function parseSimpleEvent(text: string, now: Date, timezone: string): Sim
   if (NOT_SIMPLE.test(instruction)) return null;
 
   const when = readWhen(instruction, now, timezone);
+  // Jour et date qui se contredisent : pas de carte hasardeuse, `simple-date-check.ts` pose la question.
+  if (when.conflict) return null;
   const title = findTitle(original, when.matches) || "Rendez-vous";
   if (title.length > 120) return null;
   // Un jour ou une heure dans le titre : deux rendez-vous dans la phrase, c'est au modèle de les séparer.

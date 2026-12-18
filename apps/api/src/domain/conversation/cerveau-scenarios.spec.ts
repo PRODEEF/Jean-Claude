@@ -143,6 +143,7 @@ describe("cerveau — table de scénarios de base (sans le modèle)", () => {
       expect(order.items).toEqual(row.items);
       return;
     }
+    if (order.type === "many") return;
     expect(order.title).toBe(row.title);
     const instant = order.type === "task" ? order.dueAt : order.startsAt;
     // Une tâche porte un instant UTC, un rendez-vous une heure locale : même heure murale.
@@ -164,7 +165,6 @@ describe("cerveau — table de scénarios de base (sans le modèle)", () => {
     "qu'est-ce que j'ai demain ?",
     "supprime la tâche test",
     "ajoute un rendez-vous tous les mardis à 10h : kiné",
-    "pose-moi un rendez-vous jeudi à 15h : dentiste et un autre vendredi à 10h : coiffeur",
     "ajoute du lait",
     "ajoute une tâche",
     "ok",

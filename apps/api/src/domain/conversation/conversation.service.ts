@@ -56,6 +56,8 @@ import {
 } from "./conversation-title.js";
 import { claimsCreated, PENDING_REMINDER } from "./conversation-claims.js";
 import { forgetAgendaRecitals } from "./agenda-recital.js";
+import { parseDateConflict } from "./simple-date-check.js";
+import { MANY_DURATION_MINUTES } from "./simple-many.js";
 import { readSimpleOrder } from "./simple-orders.js";
 import { foldText, type ShoppingContext, type SimpleShopping } from "./simple-shopping.js";
 import { parseNavigation } from "./simple-navigation.js";
@@ -3768,6 +3770,17 @@ function readServerTurn(
   todo: Housekeeping,
 ): ServerTurn | null {
   const timezone = context.timezone;
+  // Un jour et une date qui se contredisent : aucune carte, une question à deux réponses d'un appui.
+  const dateQuestion = parseDateConflict(text, now, timezone);
+  if (dateQuestion) {
+    const asks = todo.tools.includes(ASK_QUESTION);
+    return {
+      ...(asks ? { tool: ASK_QUESTION } : {}),
+      message: dateQuestion.question,
+      input: { question: dateQuestion.question, choices: dateQuestion.choices },
+    };
+  }
+
   const order = readSimpleOrder(text, now, timezone, shoppingContextOf(todo));
   if (order === null) return targetTurn(text, now, context, todo);
 
@@ -3805,6 +3818,40 @@ function readServerTurn(
             durationMinutes: order.durationMinutes,
           },
         ],
+      },
+    };
+  }
+  if (
+    order.type === "many" &&
+    order.kind === "events" &&
+    (todo.tools.includes(SUGGEST_EVENTS) || isPending(todo.decided, "create_events"))
+  ) {
+    return {
+      tool: SUGGEST_EVENTS,
+      message: order.message,
+      input: {
+        message: order.message,
+        events: order.entries.map((entry) => ({
+          title: entry.title,
+          startsAt: entry.startsAt,
+          durationMinutes: MANY_DURATION_MINUTES,
+        })),
+      },
+    };
+  }
+  if (order.type === "many" && order.kind === "tasks" && todo.tools.includes(SUGGEST_TASK_LIST)) {
+    return {
+      tool: SUGGEST_TASK_LIST,
+      message: order.message,
+      input: {
+        message: order.message,
+        lists: order.entries.map((entry) => ({
+          title: entry.title,
+          kind: "todo",
+          dueAt: entry.dueAt,
+          dueTime: entry.dueTime,
+          items: [],
+        })),
       },
     };
   }

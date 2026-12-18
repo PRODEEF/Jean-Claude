@@ -80,6 +80,8 @@ export function parseSimpleAdd(text: string, now: Date, timezone: string): Simpl
 
   // Seule la partie avant « : » dit quand ; après, c'est le titre, mot pour mot.
   const when = readWhen(instruction, now, timezone);
+  // Jour et date qui se contredisent : pas de carte hasardeuse, `simple-date-check.ts` pose la question.
+  if (when.conflict) return null;
   const title = findTitle(original, when.matches);
   if (title.length === 0 || title.length > 120) return null;
 

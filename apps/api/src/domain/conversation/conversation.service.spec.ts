@@ -2012,12 +2012,51 @@ describe("ConversationService", () => {
 
       it("rend la main au modèle pour un message qui n'est pas un ordre net", async () => {
         const llm = makeLlmTurns([{ chunks: ["Bien sûr."] }]);
-        const content =
-          "pose-moi un rendez-vous jeudi à 15h : dentiste et un autre vendredi à 10h : coiffeur";
+        const content = "ajoute un truc pour la semaine prochaine";
 
         await drain(makeService(channelWith(content), llm), send(content));
 
         expect(callCount(llm)).toBe(1);
+      });
+
+      it("pose UNE carte à DEUX rendez-vous dits dans une phrase, sans le modèle", async () => {
+        const llm = makeLlmTurns([{ chunks: ["Ne doit jamais être lu."] }]);
+        const suggestions = makeSuggestionRepository();
+        const content = "pose-moi le dentiste vendredi à 15h et le coiffeur samedi à 10h";
+
+        await drain(makeService(channelWith(content), llm, suggestions), send(content));
+
+        expect(callCount(llm)).toBe(0);
+        expect(suggestions.create).toHaveBeenCalledTimes(1);
+        expect(suggestions.create).toHaveBeenCalledWith(
+          USER,
+          expect.objectContaining({
+            kind: "create_events",
+            payload: {
+              events: [
+                expect.objectContaining({ title: "Dentiste" }),
+                expect.objectContaining({ title: "Coiffeur" }),
+              ],
+            },
+          }),
+          TOKEN,
+        );
+      });
+
+      it("ne bâtit aucune carte quand le jour et la date se contredisent, et pose la question", async () => {
+        const llm = makeLlmTurns([{ chunks: ["Ne doit jamais être lu."] }]);
+        const suggestions = makeSuggestionRepository();
+        const content = "ajoute une tâche samedi 18 décembre à 10h : test";
+
+        const events = await drain(
+          makeService(channelWith(content), llm, suggestions),
+          send(content),
+        );
+
+        expect(callCount(llm)).toBe(0);
+        expect(suggestions.create).not.toHaveBeenCalled();
+        const text = events.flatMap((e) => (e.type === "text" ? [e.text] : [])).join("");
+        expect(text).toBe("Vendredi 18 ou samedi 19 ?");
       });
     });
 
