@@ -50,6 +50,11 @@ export class WorkspaceService {
     return { ...workspace, name: input.name };
   }
 
+  async remove(id: string, userId: string, accessToken: string): Promise<void> {
+    await this.requireAdmin(id, userId, accessToken);
+    await this.workspaces.delete(id, accessToken);
+  }
+
   async listMembers(id: string, userId: string, accessToken: string): Promise<WorkspaceMember[]> {
     await this.requireMember(id, userId, accessToken);
     return this.workspaces.findMembers(id, accessToken);

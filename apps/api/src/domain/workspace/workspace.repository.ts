@@ -147,6 +147,18 @@ export const workspaceRepository: IWorkspaceRepository = {
     if (error) throw new Error(error.message);
   },
 
+  async delete(id, accessToken) {
+    // Sans la policy de suppression, Postgres ne rend ni erreur ni ligne :
+    // on le détecte pour ne pas annoncer une suppression qui n'a pas eu lieu.
+    const { data, error } = await forUser(accessToken)
+      .from("workspaces")
+      .delete()
+      .eq("id", id)
+      .select("id");
+    if (error) throw new Error(error.message);
+    if (!data || data.length === 0) throw new Error("Suppression de l'espace sans effet");
+  },
+
   async findMembers(workspaceId, accessToken) {
     const { data, error } = await forUser(accessToken)
       .rpc("workspace_member_profiles", { p_workspace: workspaceId })

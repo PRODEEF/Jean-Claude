@@ -4,8 +4,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import * as Clipboard from "expo-clipboard";
 import { Check, Copy, MoreHorizontal } from "lucide-react-native";
 import type { Workspace, WorkspaceInvitation, WorkspaceMember } from "@jc/domain";
-import { CreateGroupDialog } from "@/features/group/CreateGroupDialog";
-import { useGroups } from "@/features/group/hooks/use-groups";
+import { useCreateGroup } from "@/features/group/hooks/use-groups";
 import { useAuth } from "@/shared/providers/auth-provider";
 import { useTheme } from "@/shared/providers/theme-provider";
 import { Button } from "@/shared/ui/button";
@@ -28,7 +27,7 @@ import { WorkspaceLeaveDialog } from "./WorkspaceLeaveDialog";
 import { WorkspaceNameDialog } from "./WorkspaceNameDialog";
 
 /**
- * Un espace d'équipe : ses membres, et pour un admin les invitations.
+ * Un espace de collaboration : ses membres, les invitations (admin), le démarrage d'une conversation, puis quitter ou supprimer l'espace.
  *
  * Les discussions de groupe s'ouvrent depuis la barre latérale.
  * Les droits sont vérifiés par le serveur ; l'écran ne fait que masquer les
@@ -65,7 +64,7 @@ export function WorkspaceScreen() {
 
   return (
     <ScreenShell
-      title={workspace.name}
+      title="Espace de collaboration"
       maxWidth={FORM_MAX_WIDTH}
       action={
         isAdmin ? (
@@ -76,10 +75,13 @@ export function WorkspaceScreen() {
       }
     >
       <View className="gap-8 pb-8">
-        <GettingStarted workspace={workspace} />
+        <Text className="text-xl font-semibold" role="heading">
+          {`Nom de l'espace : ${workspace.name}`}
+        </Text>
         <MembersSection workspace={workspace} />
         {isAdmin ? <InvitationsSection workspace={workspace} /> : null}
-        <LeaveSection workspace={workspace} />
+        <ConversationsSection workspace={workspace} />
+        <LeaveDeleteSection workspace={workspace} />
       </View>
 
       <WorkspaceNameDialog
@@ -88,89 +90,6 @@ export function WorkspaceScreen() {
         onDone={() => setRenaming(false)}
       />
     </ScreenShell>
-  );
-}
-
-/**
- * Les étapes d'un espace neuf, tant qu'il n'a aucune conversation.
- *
- * L'invitation ne s'accepte que plus tard, hors de l'application. La
- * conversation, elle, peut démarrer seul : inutile d'attendre une réponse.
- * Un simple membre n'invite personne, il n'a donc que la dernière étape.
- */
-function GettingStarted({ workspace }: { workspace: Workspace }) {
-  const router = useRouter();
-  const isAdmin = workspace.role === "admin";
-  const groups = useGroups(workspace.id);
-  const members = useWorkspaceMembers(workspace.id);
-  const invitations = useWorkspaceInvitations(workspace.id, isAdmin);
-  const [creating, setCreating] = useState(false);
-
-  // Rien à afficher tant qu'on ignore si des conversations existent.
-  if (!groups.data || groups.data.length > 0) return null;
-
-  const joined = (members.data?.length ?? 0) > 1;
-  const invited = joined || (invitations.data?.length ?? 0) > 0;
-
-  return (
-    <View className="gap-3 rounded-xl border border-border bg-card px-4 py-4">
-      <SectionTitle>Pour démarrer</SectionTitle>
-      <View className="gap-3">
-        {isAdmin ? (
-          <>
-            <Step
-              done={invited}
-              title="Invitez une personne"
-              detail="Saisissez son adresse dans « Inviter », puis copiez le message pour le lui envoyer."
-            />
-            <Step
-              done={joined}
-              title="Elle rejoint l'espace"
-              detail="Elle voit l'invitation en se connectant avec cette adresse."
-            />
-          </>
-        ) : null}
-        <Step
-          done={false}
-          title="Lancez la première conversation"
-          detail="Vous pouvez la démarrer seul. Jean-Claude s'y joint."
-        />
-      </View>
-      <View className="items-start">
-        <Button onPress={() => setCreating(true)}>
-          <Text>Démarrer une conversation</Text>
-        </Button>
-      </View>
-
-      <CreateGroupDialog
-        workspaceId={creating ? workspace.id : null}
-        onClose={() => setCreating(false)}
-        onCreated={(group) => {
-          setCreating(false);
-          router.push(`/workspace/${workspace.id}/group/${group.id}`);
-        }}
-      />
-    </View>
-  );
-}
-
-function Step({ done, title, detail }: { done: boolean; title: string; detail: string }) {
-  return (
-    <View className="flex-row items-start gap-3">
-      <View
-        className={
-          done
-            ? "mt-0.5 size-5 items-center justify-center rounded-full bg-primary"
-            : "mt-0.5 size-5 items-center justify-center rounded-full border border-border"
-        }
-      >
-        {done ? <Icon as={Check} size={12} className="text-primary-foreground" /> : null}
-      </View>
-      <View className="min-w-0 flex-1 gap-0.5">
-        <Text className="text-sm font-medium">{title}</Text>
-        <Text className="text-xs text-muted-foreground">{detail}</Text>
-      </View>
-    </View>
   );
 }
 
@@ -459,22 +378,112 @@ function InvitationRow({
   );
 }
 
-function LeaveSection({ workspace }: { workspace: Workspace }) {
+/**
+ * Démarrer une conversation de l'espace : le nom suffit, on peut la lancer seul.
+ * Les autres membres s'ajoutent ensuite, depuis la conversation.
+ */
+function ConversationsSection({ workspace }: { workspace: Workspace }) {
+  const router = useRouter();
+  const create = useCreateGroup();
+  const [title, setTitle] = useState("");
+  const trimmed = title.trim();
+
+  const submit = () => {
+    if (!trimmed || create.isPending) return;
+    create.mutate(
+      { workspaceId: workspace.id, title: trimmed, memberIds: [] },
+      {
+        onSuccess: (group) => {
+          setTitle("");
+          router.push(`/workspace/${workspace.id}/group/${group.id}`);
+        },
+      },
+    );
+  };
+
+  return (
+    <View className="gap-3">
+      <SectionTitle>CONVERSATIONS</SectionTitle>
+      <Input
+        value={title}
+        onChangeText={setTitle}
+        onSubmitEditing={submit}
+        placeholder="Nom de la conversation"
+        maxLength={120}
+        returnKeyType="done"
+        accessibilityLabel="Nom de la conversation"
+      />
+      {create.error ? (
+        <Text className="text-sm text-destructive">
+          {workspaceErrorMessage(
+            create.error,
+            "La conversation n'a pas pu être créée. Réessayez dans un instant.",
+          )}
+        </Text>
+      ) : null}
+      <View className="items-start">
+        <Button onPress={submit} disabled={!trimmed || create.isPending}>
+          <Text>Démarrer la conversation</Text>
+        </Button>
+      </View>
+    </View>
+  );
+}
+
+/** Quitter, et pour un admin supprimer : deux gestes rouges, chacun confirmé. */
+function LeaveDeleteSection({ workspace }: { workspace: Workspace }) {
   const { session } = useAuth();
-  const [confirming, setConfirming] = useState(false);
+  const router = useRouter();
+  const { remove } = useWorkspaceActions();
+  const [leaving, setLeaving] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
   if (!session?.user.id) return null;
 
   return (
-    <View className="items-start">
-      <Button variant="ghost" onPress={() => setConfirming(true)} className="px-0">
-        <Text className="text-destructive">Quitter l'espace</Text>
+    <View className="items-stretch gap-3">
+      <Button variant="destructive" onPress={() => setLeaving(true)}>
+        <Text>QUITTER L'ESPACE</Text>
       </Button>
+      {workspace.role === "admin" ? (
+        <Button variant="destructive" onPress={() => setDeleting(true)}>
+          <Text>SUPPRIMER L'ESPACE</Text>
+        </Button>
+      ) : null}
 
       <WorkspaceLeaveDialog
-        workspace={confirming ? workspace : null}
-        onClose={() => setConfirming(false)}
+        workspace={leaving ? workspace : null}
+        onClose={() => setLeaving(false)}
       />
+
+      {deleting ? (
+        <Modal
+          open
+          onClose={() => setDeleting(false)}
+          variant="confirm"
+          title={`Supprimer « ${workspace.name} » ?`}
+          description="L'espace, ses conversations et ses invitations sont supprimés pour tout le monde. C'est définitif."
+          error={workspaceErrorMessage(
+            remove.error,
+            "La suppression a échoué. Réessayez dans un instant.",
+          )}
+          actions={[
+            { label: "Annuler", onPress: () => setDeleting(false), disabled: remove.isPending },
+            {
+              label: "Supprimer",
+              variant: "destructive",
+              disabled: remove.isPending,
+              onPress: () =>
+                remove.mutate(workspace.id, {
+                  onSuccess: () => {
+                    setDeleting(false);
+                    router.replace("/chat");
+                  },
+                }),
+            },
+          ]}
+        />
+      ) : null}
     </View>
   );
 }

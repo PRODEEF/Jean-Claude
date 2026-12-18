@@ -54,6 +54,11 @@ export function useWorkspaceActions() {
     onSuccess: refreshList,
   });
 
+  const remove = useMutation({
+    mutationFn: (id: string) => api.workspaces.remove(id),
+    onSuccess: refreshList,
+  });
+
   const accept = useMutation({
     mutationFn: (invitationId: string) => api.workspaces.received.accept(invitationId),
     onSuccess: refreshList,
@@ -94,7 +99,7 @@ export function useWorkspaceActions() {
     },
   });
 
-  return { create, rename, accept, decline, invite, revoke, changeRole, removeMember };
+  return { create, rename, remove, accept, decline, invite, revoke, changeRole, removeMember };
 }
 
 /**

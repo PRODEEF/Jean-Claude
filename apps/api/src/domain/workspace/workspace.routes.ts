@@ -72,6 +72,12 @@ export const workspaceRoutes = new Hono<AuthEnv>()
     );
   })
 
+  .delete("/:id", idParam, async (c) => {
+    const user = c.get("user");
+    await service.remove(c.req.valid("param").id, user.id, user.accessToken);
+    return c.body(null, 204);
+  })
+
   // ── Membres ─────────────────────────────────────────────────────────────
   .get("/:id/members", idParam, async (c) => {
     const user = c.get("user");
