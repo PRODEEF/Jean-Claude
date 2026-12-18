@@ -1831,6 +1831,186 @@ describe("ConversationService", () => {
         );
       });
 
+      describe("courses vers une liste qui existe déjà", () => {
+        const LIST_ID = "11111111-1111-4111-8111-111111111111";
+
+        /** Une liste du compte, hors de ce fil : celle que Yann retrouvait en double. */
+        function accountRepository(list: TaskListWithTasks): ITaskRepository {
+          return {
+            ...makeTaskRepository([list]),
+            findByConversation: jest.fn().mockResolvedValue([]),
+          };
+        }
+
+        async function run(
+          content: string,
+          tasks: ITaskRepository,
+          suggestions = makeSuggestionRepository(),
+        ) {
+          const llm = makeLlmTurns([{ chunks: ["Ne doit jamais être lu."] }]);
+          const events = await drain(
+            makeService(
+              channelWith(content),
+              llm,
+              suggestions,
+              makeFolderRepository(),
+              makeUserRepository(),
+              makeCalendarRepository(),
+              tasks,
+            ),
+            send(content),
+          );
+          expect(callCount(llm)).toBe(0);
+          return { suggestions, events };
+        }
+
+        it("ajoute à la liste « Courses » du compte, accents et casse ignorés, sans doublon de ligne", async () => {
+          const existing = makeTaskList({
+            id: LIST_ID,
+            title: "Courses",
+            conversationId: "autre",
+            tasks: [makeTaskListItem({ title: "Café" })],
+          });
+
+          const { suggestions } = await run(
+            "ajoute du CAFE et du thé à la liste de courses",
+            accountRepository(existing),
+          );
+
+          expect(suggestions.create).toHaveBeenCalledWith(
+            USER,
+            expect.objectContaining({
+              kind: "add_task_list_items",
+              payload: { listId: LIST_ID, items: [expect.objectContaining({ title: "Thé" })] },
+            }),
+            TOKEN,
+          );
+        });
+
+        it("retrouve aussi une liste d'achats datée, au lieu d'en créer une seconde", async () => {
+          const existing = makeTaskList({
+            id: LIST_ID,
+            title: "Courses",
+            conversationId: "autre",
+            dueAt: "2026-09-05T08:00:00.000Z",
+          });
+
+          const { suggestions } = await run(
+            "ajoute du lait à la liste de courses",
+            accountRepository(existing),
+          );
+
+          expect(suggestions.create).toHaveBeenCalledWith(
+            USER,
+            expect.objectContaining({ kind: "add_task_list_items" }),
+            TOKEN,
+          );
+        });
+
+        it("crée une liste quand celle qui porte le nom est déjà faite", async () => {
+          const done = makeTaskList({
+            id: LIST_ID,
+            title: "Courses",
+            conversationId: "autre",
+            doneAt: "2026-09-01T08:00:00.000Z",
+          });
+
+          const { suggestions } = await run(
+            "ajoute du lait à la liste de courses",
+            accountRepository(done),
+          );
+
+          expect(suggestions.create).toHaveBeenCalledWith(
+            USER,
+            expect.objectContaining({ kind: "create_task_list" }),
+            TOKEN,
+          );
+        });
+
+        it("ajoute à une liste nommée qui existe (« à la liste Jardin »)", async () => {
+          const garden = makeTaskList({
+            id: LIST_ID,
+            title: "Jardin",
+            kind: "todo",
+            conversationId: "autre",
+          });
+
+          const { suggestions } = await run(
+            "ajoute tailler la haie à la liste Jardin",
+            accountRepository(garden),
+          );
+
+          expect(suggestions.create).toHaveBeenCalledWith(
+            USER,
+            expect.objectContaining({
+              kind: "add_task_list_items",
+              payload: {
+                listId: LIST_ID,
+                items: [expect.objectContaining({ title: "Tailler la haie" })],
+              },
+            }),
+            TOKEN,
+          );
+        });
+
+        it("comprend « ajoute lait » quand la liste de courses existe, sans mot « courses »", async () => {
+          const existing = makeTaskList({ id: LIST_ID, title: "Courses", conversationId: "autre" });
+
+          const { suggestions } = await run("ajoute lait", accountRepository(existing));
+
+          expect(suggestions.create).toHaveBeenCalledWith(
+            USER,
+            expect.objectContaining({ kind: "add_task_list_items" }),
+            TOKEN,
+          );
+        });
+
+        it("répond en une ligne, sans carte, quand tout y est déjà", async () => {
+          const existing = makeTaskList({
+            id: LIST_ID,
+            title: "Courses",
+            conversationId: "autre",
+            tasks: [makeTaskListItem({ title: "Lait" })],
+          });
+
+          const { suggestions, events } = await run("ajoute du lait", accountRepository(existing));
+
+          expect(suggestions.create).not.toHaveBeenCalled();
+          const text = events.flatMap((e) => (e.type === "text" ? [e.text] : [])).join("");
+          expect(text).toBe("C'est déjà dans Courses : lait.");
+        });
+
+        it("laisse « laut et pain merci » à la liste de courses dont on parle dans le fil", async () => {
+          const existing = makeTaskList({ id: LIST_ID, title: "Courses", conversationId: "autre" });
+          const suggestions = makeSuggestionRepository({
+            listForConversation: jest.fn().mockResolvedValue([
+              makeSuggestion({
+                kind: "add_task_list_items",
+                status: "accepted",
+                payload: { listId: LIST_ID, items: [{ title: "Riz" }] },
+              }),
+            ]),
+          });
+
+          await run("laut et pain merci", accountRepository(existing), suggestions);
+
+          expect(suggestions.create).toHaveBeenCalledWith(
+            USER,
+            expect.objectContaining({
+              kind: "add_task_list_items",
+              payload: {
+                listId: LIST_ID,
+                items: [
+                  expect.objectContaining({ title: "Laut" }),
+                  expect.objectContaining({ title: "Pain" }),
+                ],
+              },
+            }),
+            TOKEN,
+          );
+        });
+      });
+
       it("rend la main au modèle pour un message qui n'est pas un ordre net", async () => {
         const llm = makeLlmTurns([{ chunks: ["Bien sûr."] }]);
         const content =

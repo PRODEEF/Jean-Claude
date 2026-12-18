@@ -57,6 +57,7 @@ import {
 import { claimsCreated, PENDING_REMINDER } from "./conversation-claims.js";
 import { forgetAgendaRecitals } from "./agenda-recital.js";
 import { readSimpleOrder } from "./simple-orders.js";
+import { foldText, type ShoppingContext, type SimpleShopping } from "./simple-shopping.js";
 import { parseNavigation } from "./simple-navigation.js";
 import {
   hhmm,
@@ -3750,7 +3751,12 @@ const EVENTS_RULES = [
 ];
 
 /** Un tour que le serveur écrit lui-même : une phrase courte et l'appel d'un outil de suggestion. */
-type ServerTurn = { tool: LlmTool; message: string; input: Record<string, unknown> };
+type ServerTurn = {
+  /** Absent pour une réponse sans carte (« Lait est déjà dans Courses ») : un texte, rien à valider. */
+  tool?: LlmTool;
+  message: string;
+  input?: Record<string, unknown>;
+};
 
 /**
  * Reconnaît un ordre simple et bâtit la proposition correspondante, sans le modèle. Les analyseurs
@@ -3765,7 +3771,7 @@ function readServerTurn(
   todo: Housekeeping,
 ): ServerTurn | null {
   const timezone = context.timezone;
-  const order = readSimpleOrder(text, now, timezone);
+  const order = readSimpleOrder(text, now, timezone, shoppingContextOf(todo));
   if (order === null) return targetTurn(text, now, context, todo);
 
   if (order.type === "task" && todo.tools.includes(SUGGEST_TASK_LIST)) {
@@ -3805,7 +3811,7 @@ function readServerTurn(
       },
     };
   }
-  if (order.type === "shopping") return shoppingTurn(order.items, todo, context.scope);
+  if (order.type === "shopping") return shoppingTurn(order, todo, context.scope);
   return null;
 }
 
@@ -3949,26 +3955,79 @@ function recentTitle(decided: Suggestion[]): string | null {
   return null;
 }
 
+/** Les listes ouvertes que le serveur peut viser : celles du fil, puis celles du compte, sans les faites. */
+function openLists(todo: Housekeeping): TaskListWithTasks[] {
+  const seen = new Set<string>();
+  const lists: TaskListWithTasks[] = [];
+  const all = [
+    ...todo.lists,
+    ...(todo.organization?.undated ?? []),
+    ...(todo.organization?.due.map((entry) => entry.list) ?? []),
+  ];
+  for (const list of all) {
+    if (seen.has(list.id) || list.doneAt !== null) continue;
+    seen.add(list.id);
+    lists.push(list);
+  }
+  return lists;
+}
+
+/** Ce que le fil et le compte disent des courses : il décide si « ajoute du lait » est lisible. */
+function shoppingContextOf(todo: Housekeeping): ShoppingContext {
+  const shopping = openLists(todo).filter((list) => list.kind === "shopping");
+  return {
+    // Le canal permanent ne charge pas les listes du fil : ses propositions de courses, déjà
+    // faites, disent aussi que les courses sont le sujet en cours.
+    thread:
+      todo.decided.some(
+        (suggestion) =>
+          suggestion.status !== "dismissed" &&
+          (suggestion.kind === "add_task_list_items" || isShoppingCreation(suggestion)),
+      ) || todo.lists.some((list) => list.kind === "shopping" && list.doneAt === null),
+    exists: shopping.length > 0,
+  };
+}
+
 /**
- * Les courses : à la liste d'achats qui existe déjà, sinon à celle dont la carte attend encore son
- * geste (la refaire complète remplace la carte, sans perdre les articles d'avant), sinon une
- * nouvelle liste, non datée.
+ * Les courses : à la liste d'achats qui existe déjà (même nom, non faite), sinon à celle dont la
+ * carte attend encore son geste (la refaire complète remplace la carte, sans perdre les articles
+ * d'avant), sinon une nouvelle liste, non datée. Une liste nommée (« à la liste Jardin ») ne se
+ * crée jamais d'après une phrase : elle doit exister, sinon c'est le modèle qui répond.
  */
 function shoppingTurn(
-  items: string[],
+  order: SimpleShopping,
   todo: Housekeeping,
   scope: AssistantScope,
 ): ServerTurn | null {
-  const existing = [...todo.lists, ...(todo.organization?.undated ?? [])].find(
-    (list) => list.kind === "shopping",
-  );
-  // L'outil n'est pas exposé dans le canal permanent : la liste y est vue par l'agenda, et seul
-  // le réglage de périmètre décide si l'ajout peut être proposé.
-  if (existing && isAllowedByScope(SUGGEST_TASK_LIST_ITEMS.name, scope)) {
-    const known = new Set(existing.tasks.map((task) => task.title.trim().toLowerCase()));
-    const fresh = items.filter((item) => !known.has(item.toLowerCase()));
-    if (fresh.length === 0) return null;
-    const message = `J'ajoute ${fresh.join(", ").toLowerCase()} à ${existing.title}.`;
+  const lists = openLists(todo);
+  let existing: TaskListWithTasks | undefined;
+  if (order.listName !== null) {
+    const wanted = foldText(order.listName);
+    existing = lists.find((list) => foldText(list.title) === wanted);
+    if (!existing) return null;
+  } else {
+    // Le fil d'abord : les courses dont on parle sont celles qu'il a ouvertes.
+    const shopping = lists.filter((list) => list.kind === "shopping");
+    existing =
+      shopping.find((list) => todo.lists.some((own) => own.id === list.id)) ??
+      shopping.find((list) => foldText(list.title).startsWith("courses")) ??
+      shopping[0];
+  }
+
+  if (existing) {
+    // L'outil n'est pas exposé dans le canal permanent : seul le réglage de périmètre décide si
+    // l'ajout peut être proposé. Refusé, on ne crée pas pour autant une seconde liste du même nom.
+    if (!isAllowedByScope(SUGGEST_TASK_LIST_ITEMS.name, scope)) return null;
+    const wanted = existing.kind === "shopping" ? order.items : order.looseItems;
+    const known = new Set(existing.tasks.map((task) => foldText(task.title)));
+    const fresh = wanted.filter((item) => !known.has(foldText(item)));
+    if (fresh.length === 0) {
+      const names = joinList(wanted.map((item) => item.toLowerCase()));
+      return {
+        message: `${wanted.length === 1 ? "C'est déjà dans" : "Tout est déjà dans"} ${existing.title} : ${names}.`,
+      };
+    }
+    const message = `J'ajoute ${joinList(fresh.map((item) => item.toLowerCase()))} à ${existing.title}.`;
     return {
       tool: SUGGEST_TASK_LIST_ITEMS,
       message,
@@ -3978,10 +4037,11 @@ function shoppingTurn(
   if (!todo.tools.includes(SUGGEST_TASK_LIST)) return null;
 
   const pending = pendingShoppingList(todo.decided);
+  const known = new Set((pending?.items ?? []).map(foldText));
   const all = pending
-    ? [...pending.items, ...items.filter((i) => !pending.items.includes(i))]
-    : items;
-  const message = `Je te prépare la liste de courses : ${all.join(", ").toLowerCase()}.`;
+    ? [...pending.items, ...order.items.filter((item) => !known.has(foldText(item)))]
+    : order.items;
+  const message = `Je te prépare la liste de courses : ${joinList(all.map((item) => item.toLowerCase()))}.`;
   return {
     tool: SUGGEST_TASK_LIST,
     message,
@@ -3996,6 +4056,18 @@ function shoppingTurn(
       ],
     },
   };
+}
+
+/** « lait, pain et beurre » : l'énumération comme on la dit. */
+function joinList(items: string[]): string {
+  const last = items[items.length - 1];
+  return items.length <= 1 ? (last ?? "") : `${items.slice(0, -1).join(", ")} et ${last}`;
+}
+
+function isShoppingCreation(suggestion: Suggestion): boolean {
+  if (suggestion.kind !== "create_task_list") return false;
+  const parsed = createTaskListsPayloadSchema.safeParse(suggestion.payload);
+  return parsed.success && parsed.data.lists.some((list) => list.kind === "shopping");
 }
 
 /** La liste d'achats d'une carte « créer » encore en attente, avec ses articles. */
@@ -4015,19 +4087,21 @@ function pendingShoppingList(decided: Suggestion[]): { title: string; items: str
  * tout autre tour.
  */
 async function* serverStream(turn: ServerTurn): AsyncIterable<LlmStreamChunk> {
-  const toolCall: LlmToolCall = {
-    id: `server-${turn.tool.name}-${Date.now()}`,
-    name: turn.tool.name,
-    input: turn.input,
-  };
-  yield { type: "tool_call_start", name: turn.tool.name };
+  const toolCall: LlmToolCall | null = turn.tool
+    ? {
+        id: `server-${turn.tool.name}-${Date.now()}`,
+        name: turn.tool.name,
+        input: turn.input ?? {},
+      }
+    : null;
+  if (toolCall) yield { type: "tool_call_start", name: toolCall.name };
   yield { type: "text", text: turn.message };
-  yield { type: "tool_call", toolCall };
+  if (toolCall) yield { type: "tool_call", toolCall };
   yield {
     type: "done",
     response: {
       text: turn.message,
-      toolCalls: [toolCall],
+      toolCalls: toolCall ? [toolCall] : [],
       provider: "server",
       model: "analyseur",
       usage: { inputTokens: 0, outputTokens: 0 },
