@@ -24,6 +24,17 @@ export function isAgendaRecital(text: string): boolean {
 }
 
 /**
+ * Le refus « Je ne peux pas ouvrir de volet… », que le modèle répétait de réponse en réponse à
+ * chaque nouvelle demande (Yann, 18 décembre) : l'application ouvre le volet elle-même, ce refus est
+ * faux et sa présence dans le fil apprend au modèle à le redire.
+ */
+export function isRefusedNavigation(text: string): boolean {
+  return /^\s*je ne peux pas (?:ouvrir|fermer|afficher)\b[^.]{0,80}\b(?:volet|calendrier|interface|application)\b/i.test(
+    text,
+  );
+}
+
+/**
  * Le message que le serveur écrit quand ni le modèle ni la relance n'ont produit la carte
  * demandée. Rejoué, il apprend au modèle à répondre de même : Yann (17 décembre) l'a vu quatre fois de
  * suite à la même demande. Le serveur n'écrit que ce début de phrase, jamais le modèle.
@@ -47,7 +58,12 @@ export function forgetAgendaRecitals(messages: Message[]): Message[] {
   const dropped = new Set<number>();
   messages.forEach((message, index) => {
     if (message.role !== "assistant") return;
-    if (!isAgendaRecital(message.content) && !isFailedProposal(message.content)) return;
+    if (
+      !isAgendaRecital(message.content) &&
+      !isFailedProposal(message.content) &&
+      !isRefusedNavigation(message.content)
+    )
+      return;
     dropped.add(index);
     // Seulement la question qui précède immédiatement : « donne-moi les tâches » n'a plus d'objet
     // sans sa réponse.

@@ -49,10 +49,55 @@ const FILLER_LEAD =
 /** « svp », « merci », « s'il te plaît » derrière un ordre. */
 const FILLER_TAIL = /[\s,.!?]*(?:(?:merci|svp|stp|s'il (?:te|vous) pla[iî]t|please)[\s,.!?]*)+$/i;
 
+/** Distance d'édition entre deux mots courts (insertion, suppression, substitution). */
+function editDistance(a: string, b: string): number {
+  const row = Array.from({ length: b.length + 1 }, (_, index) => index);
+  for (let i = 1; i <= a.length; i += 1) {
+    let diagonal = row[0] ?? 0;
+    row[0] = i;
+    for (let j = 1; j <= b.length; j += 1) {
+      const above = row[j] ?? 0;
+      row[j] = Math.min(
+        above + 1,
+        (row[j - 1] ?? 0) + 1,
+        diagonal + (a[i - 1] === b[j - 1] ? 0 : 1),
+      );
+      diagonal = above;
+    }
+  }
+  return row[b.length] ?? 0;
+}
+
+/**
+ * Les fautes de frappe sur les mots qui désignent le volet (« calnedrier », « calandrier »,
+ * « volé ») sont rattrapées avant la lecture : Yann (18 décembre) écrit vite, et « ouvre le
+ * calnedrier » passait au modèle, qui répondait qu'il ne peut pas.
+ */
+const TYPO_WORDS = [
+  { word: "calendrier", tolerance: 2 },
+  { word: "volet", tolerance: 1 },
+  { word: "agenda", tolerance: 1 },
+] as const;
+
+function fixTypos(text: string): string {
+  return text.replace(/[\p{L}]{4,}/gu, (token) => {
+    const plain = token
+      .toLowerCase()
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "");
+    for (const { word, tolerance } of TYPO_WORDS) {
+      if (plain !== word && Math.abs(plain.length - word.length) <= tolerance) {
+        if (editDistance(plain, word) <= tolerance) return word;
+      }
+    }
+    return token;
+  });
+}
+
 export function parseNavigation(text: string): Navigation | null {
   // Yann, 18 décembre : « Ok merci ouvre moi le calendrier svp » et « ouvre le volet calendrier merci »
   // n'étaient pas reconnus, et le modèle répondait « je ne peux pas ».
-  const original = text.trim().replace(FILLER_LEAD, "").replace(FILLER_TAIL, "").trim();
+  const original = fixTypos(text.trim()).replace(FILLER_LEAD, "").replace(FILLER_TAIL, "").trim();
   if (original.length === 0 || original.length > 200 || original.includes("\n")) return null;
   if (!MENTIONS_PANE.test(original)) return null;
 
