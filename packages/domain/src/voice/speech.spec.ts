@@ -1,7 +1,10 @@
 import {
   SPEECH_CHUNK_MAX_CHARS,
   speakablePrefixLength,
+  speechPreviewRequestSchema,
   speechRequestSchema,
+  SPEECH_VOICE_CHOICES,
+  DEFAULT_SPEECH_VOICE,
   splitForSpeech,
   voiceGenderRank,
 } from "./speech";
@@ -139,5 +142,20 @@ describe("voiceGenderRank", () => {
   it("ne confond pas un nom d'homme avec un nom de femme qui le contient", () => {
     // « Paulina » est une voix de femme, pas « Paul ».
     expect(voiceGenderRank("Paulina")).toBe(1);
+  });
+});
+
+describe("voix à l'écoute", () => {
+  it("la voix en service figure parmi les voix proposées à l'écoute", () => {
+    expect(SPEECH_VOICE_CHOICES.some((choice) => choice.id === DEFAULT_SPEECH_VOICE)).toBe(true);
+  });
+
+  it("refuse une voix qui n'est pas proposée", () => {
+    expect(
+      speechPreviewRequestSchema.safeParse({ text: "Bonjour", voice: "inconnue" }).success,
+    ).toBe(false);
+    expect(
+      speechPreviewRequestSchema.safeParse({ text: "Bonjour", voice: "fr_marie_neutral" }).success,
+    ).toBe(true);
   });
 });
