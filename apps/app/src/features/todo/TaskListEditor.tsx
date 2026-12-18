@@ -300,9 +300,10 @@ export const TaskListEditor = memo(function TaskListEditor({
     }
     const next = [...rows.slice(0, at), created, ...rows.slice(at)];
     pendingFocus.current = created.key;
-    // Une ligne vide ne change rien à ce qui est enregistré : inutile
-    // d'appeler le serveur avant qu'elle porte du texte.
-    setRows(next);
+    // Une ligne vide posée devant une tâche est un espace à garder : on l'enregistre tout de suite,
+    // sans attendre une frappe (Yann, 18 décembre : « j'actualise la page et il n'est plus là »).
+    // Sous la dernière tâche, il n'y a rien à enregistrer et `flush` ne part pas.
+    apply(next, true);
   };
 
   /**
@@ -367,7 +368,7 @@ export const TaskListEditor = memo(function TaskListEditor({
     const created: Row = { key: makeKey(), title: "", depth: row.depth, done: false };
     const next = [...rows.slice(0, index), created, ...rows.slice(index)];
     pendingFocus.current = row.key;
-    setRows(next);
+    apply(next, true);
   };
 
   /**
