@@ -15,7 +15,7 @@ export type Navigation = {
 
 const POLITE = String.raw`(?:(?:peux-tu|peux tu|pouvez-vous|tu peux|vous pouvez|s'il te pla[iî]t|stp|svp|merci)[ ,]+)*`;
 const PRONOUN = String.raw`(?:[- ]moi|[- ]le|[- ]la|[- ]l')?`;
-const TARGET = String.raw`(?:(?:le |la |l'|mon |ma |les |ce |cette |un )?(?:volet|panneau)?(?: de| du| d')?\s*(?:(?:le |la |l')?(?:calendrier|agenda|todo|to-do|todoliste)\b[ -]*)*)`;
+const TARGET = String.raw`(?:(?:le |la |l'|mon |ma |les |ce |cette |un )?(?:volet|panneau)?(?: de| du| d')?\s*(?:(?:le |la |l')?(?:calendrier|agenda|todo|to-do|todoliste)\b[ -]*)*(?:(?:à|a|de|sur la) droite\b)?)`;
 
 const OPEN = new RegExp(
   String.raw`^${POLITE}(?:ouvre|ouvrir|rouvre|rouvrir|affiche|afficher|montre|montrer)${PRONOUN}\s*${TARGET}\s*(.*)$`,
@@ -28,10 +28,20 @@ const CLOSE = new RegExp(
 
 /** Mots qui disent « le volet » : sans eux, « ouvre la porte » n'est pas un ordre pour l'app. */
 const MENTIONS_PANE =
-  /\b(?:volet|panneau|calendrier|agenda|todo|to-do|todoliste)\b|(?:rouvre|ferme)[- ]le\b/i;
+  /\b(?:volet|panneau|calendrier|agenda|todo|to-do|todoliste)\b|^\s*(?:rouvre|ouvre|ferme)[- ]le\s*[.!]*\s*$/i;
+
+/** « Je veux le volet ouvert à droite », « le volet n'est pas ouvert » : un ordre dit en souhait. */
+const OPEN_WISH =
+  /(?:je veux|je voudrais|il faut|mets|garde|laisse)[^.?!]{0,40}\bvolet\b[^.?!]{0,30}\bouvert|\bvolet\b[^.?!]{0,20}(?:n'est|est)\s+pas\s+ouvert/i;
 
 /** Le début de la suite d'un ordre composé : « et note-moi… », « puis pose… », « , ajoute… ». */
 const CONTINUATION = /^(?:[,;]\s*|\s+)?(?:et|puis|ensuite|et puis)?\s*[,;]?\s*/i;
+
+/**
+ * Réponse à un ordre d'ouvrir le volet, avec un lien de secours : si l'ouverture automatique n'a pas
+ * lieu (page pas rechargée, événement perdu), « Voir le calendrier » ouvre le volet d'un appui.
+ */
+const OPENED = "Voilà. [Voir le calendrier](/calendar?view=todo)";
 
 export function parseNavigation(text: string): Navigation | null {
   const original = text.trim();
@@ -42,12 +52,15 @@ export function parseNavigation(text: string): Navigation | null {
     return { action: "close", message: "C'est fermé.", rest: null };
   }
 
+  if (OPEN_WISH.test(original)) return { action: "open", message: OPENED, rest: null };
+
   const open = OPEN.exec(original);
   if (!open) return null;
 
   const tail = (open[1] ?? "")
+    .replace(/^\s*(?:(?:à|a|de|sur la) )?droite\b/i, "")
     .replace(CONTINUATION, "")
     .replace(/[?.!\s]+$/g, "")
     .trim();
-  return { action: "open", message: "Voilà.", rest: tail.length > 0 ? tail : null };
+  return { action: "open", message: OPENED, rest: tail.length > 0 ? tail : null };
 }

@@ -1843,7 +1843,11 @@ describe("ConversationService", () => {
 
     it("ouvre et ferme le volet sur ordre, sans carte ni appel au modèle", async () => {
       for (const [content, action, answer] of [
-        ["ouvre-moi le volet calendrier todo", "open", "Voilà."],
+        [
+          "ouvre-moi le volet calendrier todo",
+          "open",
+          "Voilà. [Voir le calendrier](/calendar?view=todo)",
+        ],
         ["ferme-le", "close", "C'est fermé."],
       ] as const) {
         const llm = makeLlmTurns([{ chunks: ["Ne doit jamais être lu."] }]);
@@ -1896,6 +1900,29 @@ describe("ConversationService", () => {
         expect.objectContaining({ kind: "create_events" }),
         TOKEN,
       );
+    });
+
+    it("n'affiche pas un appel d'outil recopié en JSON dans la réponse", async () => {
+      const llm = makeLlm([
+        '{"name": "suggest_update_settings", "arguments": "{\\"openRightPanel\\": true}"} Je ne sais pas faire ça.',
+      ]);
+      const repo = makeRepository({
+        findById: jest.fn().mockResolvedValue(makeConversation({ kind: "assistant" })),
+      });
+
+      const events = await drain(makeService(repo, llm), {
+        content: "Salut",
+        inputMode: "text",
+        attachmentIds: [],
+      });
+
+      // Yann, 18 décembre : le JSON s'affichait tel quel dans le fil.
+      const shown = events
+        .filter((event) => event.type === "text")
+        .map((event) => event.text)
+        .join("");
+      expect(shown).not.toContain("openRightPanel");
+      expect(shown).not.toContain('"name"');
     });
 
     it("annonce une proposition dès que le modèle commence à la préparer", async () => {

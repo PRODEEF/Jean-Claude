@@ -11,8 +11,17 @@ describe("parseNavigation", () => {
       "peux-tu ouvrir le volet calendrier todo ?",
       "rouvre-le volet",
       "montre-moi l'agenda",
+      "ouvre le volet de droite",
+      "ouvre-moi le volet à droite",
+      "pas ouvert , je veux le volet ouvert à droite",
+      "le volet n'est pas ouvert",
+      "ouvre-le",
     ]) {
-      expect(parseNavigation(phrase)).toEqual({ action: "open", message: "Voilà.", rest: null });
+      expect(parseNavigation(phrase)).toEqual({
+        action: "open",
+        message: "Voilà. [Voir le calendrier](/calendar?view=todo)",
+        rest: null,
+      });
     }
   });
 
@@ -35,7 +44,7 @@ describe("parseNavigation", () => {
   it("garde la suite d'un ordre composé pour la lire à part", () => {
     expect(parseNavigation("ouvre le calendrier et note-moi un rdv demain à 10h00")).toEqual({
       action: "open",
-      message: "Voilà.",
+      message: "Voilà. [Voir le calendrier](/calendar?view=todo)",
       rest: "note-moi un rdv demain à 10h00",
     });
     expect(
