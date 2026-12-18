@@ -2048,6 +2048,13 @@ function inspectTextLeak(
     if (json !== null) return json;
   }
 
+  // Un appel d'outil recopié en JSON : {"name": "suggest_update_settings", "arguments": {…}} (Yann,
+  // 18 décembre, après « je veux le volet ouvert à droite »).
+  if (buffer[start] === "{") {
+    const call = inspectJsonToolCallLeak(buffer, start, atEnd);
+    if (call !== null) return call;
+  }
+
   if (options.toolPattern) {
     const pseudo = inspectPseudoToolLeak(buffer, start, atEnd, options.toolPattern);
     if (pseudo !== null) return pseudo;
@@ -2117,6 +2124,44 @@ function inspectPseudoToolLeak(
   const title = readLeakedNameConversationTitle(callText);
   const rest = slice.slice(closed).replace(/^\s+/, "");
   return { kind: "stripped", title, rest };
+}
+
+/** Au-delà, un JSON qui n'a toujours pas dit « arguments » n'est pas un appel d'outil : on le laisse passer. */
+const MAX_JSON_CALL_PREFIX = 200;
+
+function inspectJsonToolCallLeak(
+  buffer: string,
+  start: number,
+  atEnd: boolean,
+): TextLeakVerdict | null {
+  const slice = buffer.slice(start);
+  if (!/^\{\s*"name"/.test(slice)) {
+    // « { » ou « {"na » : le début d'un appel peut encore arriver, on attend la suite.
+    const compact = slice.replace(/\s+/g, "");
+    return !atEnd && compact.length < 7 && '{"name"'.startsWith(compact) ? { kind: "hold" } : null;
+  }
+  if (!/"(?:arguments|parameters|input)"\s*:/.test(slice)) {
+    return !atEnd && slice.length < MAX_JSON_CALL_PREFIX ? { kind: "hold" } : null;
+  }
+
+  // Fin de l'objet : accolades équilibrées, chaînes entre guillemets comprises.
+  let depth = 0;
+  let inString = false;
+  for (let index = 0; index < slice.length; index += 1) {
+    const char = slice[index];
+    if (inString) {
+      if (char === "\\") index += 1;
+      else if (char === '"') inString = false;
+    } else if (char === '"') inString = true;
+    else if (char === "{") depth += 1;
+    else if (char === "}") {
+      depth -= 1;
+      if (depth === 0) {
+        return { kind: "stripped", title: null, rest: slice.slice(index + 1).replace(/^\s+/, "") };
+      }
+    }
+  }
+  return atEnd ? { kind: "stripped", title: null, rest: "" } : { kind: "hold" };
 }
 
 /** `name_conversation` → `name_?conversation`, pour matcher aussi `nameconversation`. */
