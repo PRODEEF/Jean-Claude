@@ -618,6 +618,13 @@ export class JeanClaudeClient {
   readonly speech = {
     synthesize: (text: string, signal?: AbortSignal) =>
       this.http.blob("/speech", { method: "POST", body: { text }, ...(signal ? { signal } : {}) }),
+    /** Écoute d'une voix précise (équipe seulement) : le banc d'écoute de l'espace « Voix ». */
+    preview: (text: string, voice: string, signal?: AbortSignal) =>
+      this.http.blob("/speech/preview", {
+        method: "POST",
+        body: { text, voice },
+        ...(signal ? { signal } : {}),
+      }),
   };
 
   /**

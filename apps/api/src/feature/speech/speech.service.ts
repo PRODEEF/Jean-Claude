@@ -1,3 +1,4 @@
+import { DEFAULT_SPEECH_VOICE } from "@jc/domain";
 import { httpError } from "../../core/http.js";
 import { logger } from "../../core/logger.js";
 
@@ -9,7 +10,7 @@ const SCOPE = "speech.service";
  * Changer de voix revient à changer ces deux lignes.
  */
 export const SPEECH_MODEL = "mistral/voxtral-mini-tts-3";
-export const SPEECH_VOICE = "fr_marie_neutral";
+export const SPEECH_VOICE = DEFAULT_SPEECH_VOICE;
 
 /** Ce que le service attend d'un moteur de synthèse : le fournisseur reste hors d'ici (§5.1). */
 export interface SpeechSynthesizer {
@@ -20,9 +21,9 @@ export class SpeechService {
   constructor(private readonly synthesizer: SpeechSynthesizer) {}
 
   /** Le mp3 d'un texte. Le texte est déjà validé par la route (non vide, un seul morceau). */
-  async speak(text: string): Promise<Uint8Array> {
+  async speak(text: string, voice: string = SPEECH_VOICE): Promise<Uint8Array> {
     try {
-      return await this.synthesizer.synthesize({ model: SPEECH_MODEL, voice: SPEECH_VOICE, text });
+      return await this.synthesizer.synthesize({ model: SPEECH_MODEL, voice, text });
     } catch (error) {
       // Le message brut d'un fournisseur peut citer le texte lu, donc une conversation : il ne
       // franchit pas la frontière. L'app retombe sur la voix du système.
