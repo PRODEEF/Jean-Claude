@@ -91,6 +91,15 @@ describe("WorkspaceService", () => {
       expect(repo.delete).toHaveBeenCalledWith(WORKSPACE_ID, TOKEN);
     });
 
+    it("refuse tant que d'autres membres restent dans l'espace", async () => {
+      const repo = asAdmin([ALICE, BRUNO]);
+
+      await expect(
+        new WorkspaceService(repo).remove(WORKSPACE_ID, "alice", TOKEN),
+      ).rejects.toMatchObject({ status: 409 });
+      expect(repo.delete).not.toHaveBeenCalled();
+    });
+
     it("refuse un simple membre", async () => {
       const repo = asMember([ALICE]);
 
