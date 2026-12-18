@@ -199,6 +199,11 @@ export const messageStreamEventSchema = z.discriminatedUnion("type", [
    */
   z.object({ type: z.literal("proposing") }),
   /**
+   * Ordre d'ouvrir ou de fermer le volet « Calendrier – Todo » (« ouvre le volet », « ferme-le »).
+   * Décidé par le serveur ; l'app ne fait que le traduire. Aucune donnée ne change : pas de carte.
+   */
+  z.object({ type: z.literal("navigate"), action: z.enum(["open", "close"]) }),
+  /**
    * La réponse complète, persistée. Clôt le flux.
    *
    * C'est aussi par elle qu'arrive une proposition de bascule (A.10) : le

@@ -1,0 +1,58 @@
+import { parseNavigation } from "./simple-navigation.js";
+
+describe("parseNavigation", () => {
+  it("ouvre le volet calendrier todo", () => {
+    for (const phrase of [
+      "ouvre-moi le volet calendrier todo",
+      "ouvre le volet calendrier todo",
+      "Ouvre le calendrier",
+      "ouvre la todo",
+      "affiche le calendrier",
+      "peux-tu ouvrir le volet calendrier todo ?",
+      "rouvre-le volet",
+      "montre-moi l'agenda",
+    ]) {
+      expect(parseNavigation(phrase)).toEqual({ action: "open", message: "Voilà.", rest: null });
+    }
+  });
+
+  it("ferme le volet", () => {
+    for (const phrase of [
+      "ferme le volet",
+      "ferme-le",
+      "ferme le calendrier",
+      "cache le volet",
+      "Ferme la todo.",
+    ]) {
+      expect(parseNavigation(phrase)).toEqual({
+        action: "close",
+        message: "C'est fermé.",
+        rest: null,
+      });
+    }
+  });
+
+  it("garde la suite d'un ordre composé pour la lire à part", () => {
+    expect(parseNavigation("ouvre le calendrier et note-moi un rdv demain à 10h00")).toEqual({
+      action: "open",
+      message: "Voilà.",
+      rest: "note-moi un rdv demain à 10h00",
+    });
+    expect(
+      parseNavigation("ouvre le volet calendrier todo, puis pose-moi une tâche demain : test")
+        ?.rest,
+    ).toBe("pose-moi une tâche demain : test");
+  });
+
+  it("laisse passer ce qui ne parle pas du volet", () => {
+    for (const phrase of [
+      "ouvre la porte",
+      "ferme la fenêtre",
+      "pose-moi une tâche demain à 10h : ouvrir le calendrier",
+      "Salut",
+      "",
+    ]) {
+      expect(parseNavigation(phrase)).toBeNull();
+    }
+  });
+});

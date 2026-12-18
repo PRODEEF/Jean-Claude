@@ -17,7 +17,9 @@ export type PaneContent =
   // Une proposition de l'assistant, à valider ou ignorer sans quitter le fil.
   | { kind: "suggestion"; conversationId: string; suggestionId: string }
   // Jean-Claude prépare une proposition : la Todo s'ouvre avant que la carte n'arrive.
-  | { kind: "proposing"; conversationId: string };
+  | { kind: "proposing"; conversationId: string }
+  // « Ouvre le volet calendrier todo » : la Todo, sur aujourd'hui, sans rien d'autre à montrer.
+  | { kind: "todo" };
 
 type DetailPaneState = {
   content: PaneContent | null;
