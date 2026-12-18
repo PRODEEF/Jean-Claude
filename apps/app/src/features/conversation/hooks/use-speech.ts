@@ -88,7 +88,8 @@ function synthesizeChunk(chunk: string, signal?: AbortSignal): Promise<string> {
 /** Le son d'un morceau : celui déjà préparé s'il y en a un, sinon une demande au serveur. */
 function chunkAudio(chunk: string, signal: AbortSignal): Promise<string> {
   const ready = prefetched.get(chunk);
-  if (!ready) return synthesizeChunk(chunk, signal);
+  // Une seule reprise : un à-coup du fournisseur ne doit pas changer de voix en cours de phrase.
+  if (!ready) return synthesizeChunk(chunk, signal).catch(() => synthesizeChunk(chunk, signal));
   prefetched.delete(chunk);
   // La préparation a pu échouer à l'écart : on redemande, comme si elle n'avait pas eu lieu.
   return ready.catch(() => synthesizeChunk(chunk, signal));
@@ -388,9 +389,12 @@ export function useSpeech() {
         speakSystem(messageId, text);
         return;
       }
+      // Une seule voix sur le web : si le serveur ne répond pas, la lecture s'arrête au lieu de
+      // basculer sur une voix du système, que l'utilisateur prenait pour « plusieurs voix » (Yann,
+      // 18 décembre).
       const player = createServerPlayer({
         onEnd: () => finish(messageId),
-        onUnavailable: () => speakSystem(messageId, text),
+        onUnavailable: () => finish(messageId),
       });
       player.push(text);
       player.close();
@@ -415,15 +419,10 @@ export function useSpeech() {
 
     let spoken = 0;
     let lastText = "";
-    let ended: string | null = null;
-    let unavailable = false;
+    // Pas de voix du système en repli (voir `toggle`) : si le serveur ne répond pas, la lecture s'arrête.
     const player = createServerPlayer({
       onEnd: () => finish(label),
-      onUnavailable: () => {
-        unavailable = true;
-        // La fin n'est pas encore arrivée : `end` lira tout avec la voix du système.
-        if (ended !== null) speakSystem(label, speechText(ended));
-      },
+      onUnavailable: () => finish(label),
     });
 
     return {
@@ -441,11 +440,6 @@ export function useSpeech() {
           label = messageId;
           speakingIdRef.current = messageId;
           setSpeakingId(messageId);
-        }
-        ended = content;
-        if (unavailable) {
-          speakSystem(label, speechText(content));
-          return;
         }
         // Le texte vu à l'écran fait foi pour ne pas relire ni sauter une phrase ; le texte
         // enregistré ne sert que s'il n'est rien arrivé en flux.
