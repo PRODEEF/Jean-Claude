@@ -398,14 +398,24 @@ export class AssistantService {
 
     for (const item of payload.data.items) {
       if (item.remove === true) {
-        await this.tasks.deleteTask(payload.data.listId, item.taskId, accessToken);
+        await this.tasks.deleteTask(item.listId ?? payload.data.listId, item.taskId, accessToken);
         continue;
       }
 
       const patch: { title?: string; done?: boolean } = {};
       if (item.title !== undefined) patch.title = item.title;
       if (item.done !== undefined) patch.done = item.done;
-      await this.tasks.updateTask(userId, payload.data.listId, item.taskId, patch, accessToken);
+      await this.tasks.updateTask(
+        userId,
+        item.listId ?? payload.data.listId,
+        item.taskId,
+        patch,
+        accessToken,
+      );
+    }
+
+    for (const completion of payload.data.completions) {
+      await this.tasks.updateList(userId, completion.listId, { done: true }, accessToken);
     }
 
     for (const item of payload.data.added) {

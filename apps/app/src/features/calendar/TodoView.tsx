@@ -204,7 +204,8 @@ export const TodoView = forwardRef<
       node.measureLayout(
         inner,
         (_left, top) =>
-          scroll.current?.scrollTo({ y: Math.max(0, top - PROPOSAL_MARGIN), animated: true }),
+          // Sans glissement : une seule pose, sans mouvement de plus (Yann, 17 décembre).
+          scroll.current?.scrollTo({ y: Math.max(0, top - PROPOSAL_MARGIN), animated: false }),
         () => undefined,
       );
     }, PROPOSAL_SCROLL_DELAY_MS);
@@ -258,11 +259,15 @@ export const TodoView = forwardRef<
 
   const onTodoScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
     const y = event.nativeEvent.contentOffset.y;
+    const goingUp = y < scrollY.current;
     scrollY.current = y;
     syncMonthWithScroll(y);
 
-    // Près du haut : un mois de plus vers le passé.
-    if (y < 600 && prependFrom.current === null && pendingFocus.current === null) {
+    // Près du haut, en remontant : un mois de plus vers le passé. Seulement quand on remonte —
+    // à l'ouverture du volet la vue se pose sur son jour, près du haut, et chargeait des mois
+    // au-dessus sans que personne n'ait rien demandé : c'était le « mouvement » inutile
+    // (Yann, 17 décembre).
+    if (goingUp && y < 600 && prependFrom.current === null && pendingFocus.current === null) {
       prependFrom.current = contentHeight.current;
       // Sans rien d'ajouté (jours vides masqués), la hauteur ne bouge pas : on
       // libère le verrou quand même, pour que le mois suivant puisse venir.

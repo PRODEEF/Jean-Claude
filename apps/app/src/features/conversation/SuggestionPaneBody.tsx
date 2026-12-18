@@ -4,6 +4,9 @@ import {
   createEventsPayloadSchema,
   createRecurringEventPayloadSchema,
   createTaskListsPayloadSchema,
+  deleteItemPayloadSchema,
+  updateEventPayloadSchema,
+  updateTaskListDueDatePayloadSchema,
   type Suggestion,
 } from "@jc/domain";
 import { fontSize, MIN_TOUCH_TARGET, radius, spacing } from "@jc/design";
@@ -104,7 +107,7 @@ export function SuggestionPaneBody({
   // (Yann, 12 décembre).
   const startsAt =
     proposedDueAt(suggestion) ??
-    (suggestion.kind === "create_task_list" ? new Date().toISOString() : null);
+    (OPENS_TODAY.has(suggestion.kind) ? new Date().toISOString() : null);
   if (startsAt !== null && placeInTodo) {
     return (
       <>{lists ? placeInTodo(renderCard(true), startsAt, lists) : placeInTodo(card, startsAt)}</>
@@ -137,6 +140,12 @@ function proposedLists(suggestion: Suggestion): ProposedList[] | undefined {
   return lists;
 }
 
+/**
+ * Les propositions qui ouvrent « Calendrier – Todo » à aujourd'hui quand elles n'ont pas de date :
+ * la liste proposée, et les cases à cocher — on les voit se cocher à leur place.
+ */
+const OPENS_TODAY = new Set<Suggestion["kind"]>(["create_task_list", "update_task_list_items"]);
+
 /** Les propositions dont la validation ouvre le volet sur ce qu'elles ont créé. */
 const OPENS_CREATED = new Set<Suggestion["kind"]>([
   "create_task_list",
@@ -160,6 +169,20 @@ function proposedDueAt(suggestion: Suggestion): string | null {
   if (suggestion.kind === "create_events") {
     const proposed = createEventsPayloadSchema.safeParse(suggestion.payload);
     return proposed.success ? (proposed.data.events[0]?.startsAt ?? null) : null;
+  }
+  // Supprimer ou déplacer : le volet s'ouvre sur le jour de la chose visée (ou sa nouvelle date),
+  // où elle est visible à sa place, au lieu d'une carte « Supprimer / Ignorer » seule.
+  if (suggestion.kind === "delete_item") {
+    const proposed = deleteItemPayloadSchema.safeParse(suggestion.payload);
+    return proposed.success ? (proposed.data.at ?? null) : null;
+  }
+  if (suggestion.kind === "update_task_list_due_date") {
+    const proposed = updateTaskListDueDatePayloadSchema.safeParse(suggestion.payload);
+    return proposed.success ? proposed.data.dueAt : null;
+  }
+  if (suggestion.kind === "update_event") {
+    const proposed = updateEventPayloadSchema.safeParse(suggestion.payload);
+    return proposed.success ? (proposed.data.startsAt ?? null) : null;
   }
   return null;
 }

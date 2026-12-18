@@ -424,9 +424,9 @@ function useEditableTaskLists(suggestion: Suggestion) {
             : list,
         ),
       ),
-    // Une liste vidée de ses lignes disparaît avec la dernière : la garder à
-    // l'écran, vide, n'inviterait qu'à se demander pourquoi le bouton refuse
-    // de valider.
+    // Une liste d'achats vidée de ses lignes disparaît avec la dernière : la garder à l'écran,
+    // vide, n'inviterait qu'à se demander pourquoi le bouton refuse de valider. Une tâche, elle,
+    // reste avec son seul titre.
     removeItem: (listKey: string, itemKey: string) =>
       setLists((current) =>
         current
@@ -435,7 +435,7 @@ function useEditableTaskLists(suggestion: Suggestion) {
               ? { ...list, items: list.items.filter((item) => item.key !== itemKey) }
               : list,
           )
-          .filter((list) => list.items.length > 0),
+          .filter((list) => list.kind === "todo" || list.items.length > 0),
       ),
   };
 }
@@ -464,7 +464,8 @@ function editablePayload(lists: EditableList[]): CreateTaskListsPayload {
           }))
           .filter((item) => item.title.length > 0),
       }))
-      .filter((list) => list.title.length > 0 && list.items.length > 0),
+      // Une tâche réduite à son titre se valide : seule une liste d'achats doit être remplie.
+      .filter((list) => list.title.length > 0 && (list.kind === "todo" || list.items.length > 0)),
   };
 }
 
@@ -1036,6 +1037,8 @@ function useSuggestionPreview(suggestion: Suggestion): {
       (taskLists.data ?? []).flatMap((list) => list.tasks).map((task) => [task.id, task.title]),
     );
 
+    const listTitles = new Map((taskLists.data ?? []).map((list) => [list.id, list.title]));
+
     return {
       acceptLabel: "Mettre à jour la liste",
       lines: proposed.success
@@ -1051,6 +1054,11 @@ function useSuggestionPreview(suggestion: Suggestion): {
             ...proposed.data.added.map((item, index) => ({
               key: `ajout-${index}`,
               label: `${item.title} (ajoutée)`,
+              nested: false,
+            })),
+            ...proposed.data.completions.map((completion) => ({
+              key: `coche-${completion.listId}`,
+              label: `${listTitles.get(completion.listId) ?? "Liste"} (cochée)`,
               nested: false,
             })),
           ]

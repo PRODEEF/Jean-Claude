@@ -1114,6 +1114,27 @@ describe("AssistantService", () => {
       ]);
     });
 
+    it("crée une tâche réduite à son titre, sans aucune ligne", async () => {
+      const tasks = makeTaskRepository();
+
+      await makeService(
+        makeSuggestionStore(
+          makeSuggestion({
+            kind: "create_task_list",
+            message: "Je te la pose demain à 10h00.",
+            payload: { lists: [{ title: "test", kind: "todo", dueAt: null, items: [] }] },
+          }),
+        ),
+        makeFolderRepository([]),
+        makeConversationRepository({
+          findById: jest.fn().mockResolvedValue(makeConversation([])),
+        }),
+        tasks,
+      ).resolve(USER, "sug-1", { action: "accept" }, TOKEN);
+
+      expect(createdLists(tasks).map((list) => list.title)).toEqual(["test"]);
+    });
+
     it("ne prend pas un morceau de mot du titre pour le nom d'un dossier", async () => {
       const voyage = uuid(303);
       const art = uuid(304);

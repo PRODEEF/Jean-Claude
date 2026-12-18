@@ -1,6 +1,9 @@
 import {
   assistantScopeSchema,
   calendarDateSchema,
+  createEventsPayloadSchema,
+  createTaskListsPayloadSchema,
+  isPlainConsent,
   DEFAULT_ASSISTANT_NAME,
   DEFAULT_CONVERSATION_TITLE,
   askedQuestionSchema,
@@ -53,7 +56,14 @@ import {
 } from "./conversation-title.js";
 import { claimsCreated, PENDING_REMINDER } from "./conversation-claims.js";
 import { forgetAgendaRecitals } from "./agenda-recital.js";
-import { parseSimpleAdd, type SimpleAdd } from "./simple-add.js";
+import { readSimpleOrder } from "./simple-orders.js";
+import {
+  hhmm,
+  parseCheckOrder,
+  parseTargetOrder,
+  type Target,
+  type TargetOrder,
+} from "./simple-target.js";
 import { sectionTitle } from "./section-title.js";
 import { describeDelay } from "./agenda-time.js";
 import { describePrompt, describeTurn } from "./turn-timing.js";
@@ -289,6 +299,23 @@ const APPLIED_DIRECTLY = new Set([
 const FOLDER_SUGGESTIONS_ENABLED = false;
 
 /** Réponse fixe de /ranger tant que le rangement par l'assistant est mis de côté. */
+/**
+ * Valide la proposition `suggestionId` pour l'utilisateur, comme le bouton « Valider » de la carte.
+ * Rend `false` quand rien n'est branché : le message part alors au modèle, comme avant.
+ */
+export type AgreementHandler = (
+  suggestionId: string,
+  userId: string,
+  accessToken: string,
+) => Promise<boolean>;
+
+const AGREED_MESSAGE = "C'est fait.";
+const AGREEMENT_FAILED_MESSAGE =
+  "Je n'ai pas pu valider cette proposition. Touche « Valider » sur la carte.";
+/** Un retour sur l'appli se relit avant d'être envoyé : un « ok » tapé ne le valide jamais. */
+const AGREEMENT_NEEDS_GESTURE_MESSAGE =
+  "Relis le texte du retour, puis touche « Valider » sur la carte.";
+
 const RANGER_PAUSED_MESSAGE =
   "Je ne range plus les conversations dans des dossiers pour l'instant : elles restent « Sans dossier », " +
   "et tu peux les ranger toi-même depuis la barre latérale. Pour une tâche ou un rendez-vous, " +
@@ -408,6 +435,11 @@ export class ConversationService {
     private readonly proposeFolders: boolean = FOLDER_SUGGESTIONS_ENABLED,
     /** Absent (tests) : le canal ne dit rien des invitations. */
     private readonly invitations?: InvitationAnnouncer,
+    /**
+     * Valide une proposition en attente. Injecté plutôt qu'importé : appliquer une suggestion relève de
+     * `feature/assistant`, et `domain/` ne dépend jamais de `feature/`. Absent (tests), un « ok » va au modèle.
+     */
+    private readonly agree?: AgreementHandler,
   ) {}
 
   list(
@@ -1028,6 +1060,18 @@ export class ConversationService {
     // outils qu'on lui expose — et il se lit à partir du profil.
     const todo = await this.pendingHousekeeping(conversation, context, now, userId, accessToken);
 
+    // « ok », « oui », « valide » — et rien d'autre — valident la carte en attente la plus récente
+    // (décision de Yann, 17 décembre). Décidé ici, par le serveur : le modèle refaisait la
+    // proposition, et l'ancien raccourci de l'écran ne laissait pas de trace dans le fil.
+    // C'est un geste de l'utilisateur, donc conforme au §12.1.
+    if (command === null && this.agree && isPlainConsent(lastUserText)) {
+      const waiting = latestPendingCard(todo.decided);
+      if (waiting) {
+        yield* this.answerAgreement(waiting, conversationId, userId, accessToken);
+        return;
+      }
+    }
+
     const baseSystem = buildSystemPrompt(conversation.kind, todo, context, now);
     // Chaque commande n'a de sens que là où son outil est exposé — jamais
     // dans le canal permanent pour /ranger, jamais dans une
@@ -1086,14 +1130,14 @@ export class ConversationService {
     logger.info(SCOPE, describePrompt(request));
 
     try {
-      // Un ordre d'ajout net (« pose-moi une tâche demain à 10h : test ») ne passe pas par le
-      // modèle : le serveur bâtit lui-même la carte, tout de suite, et la réponse ne dépend plus
-      // de son humeur (Yann, 17 décembre). Toujours une proposition en attente (§12.1).
-      const simpleAdd =
-        command === null && lastUserText.length > 0 && todo.tools.includes(SUGGEST_TASK_LIST)
-          ? parseSimpleAdd(lastUserText, now, context.timezone)
+      // Un ordre simple (tâche, rendez-vous, courses) ne passe pas par le modèle : le serveur bâtit
+      // lui-même la carte, tout de suite, et la réponse ne dépend plus de son humeur (Yann,
+      // 17 décembre). Toujours une proposition en attente (§12.1).
+      const serverTurn =
+        command === null && lastUserText.length > 0 && !context.onboarding
+          ? readServerTurn(lastUserText, now, context, todo)
           : null;
-      const mainStream = simpleAdd ? serverAddStream(simpleAdd) : this.llm.stream(request);
+      const mainStream = serverTurn ? serverStream(serverTurn) : this.llm.stream(request);
       // Le titre se demande à part, en même temps que la réponse : il ne retarde rien. Une
       // conversation encore intitulée par défaut, et seulement la classique (le canal
       // permanent n'a pas de titre à donner).
@@ -1356,6 +1400,30 @@ export class ConversationService {
         "Le modèle n'a produit aucune réponse. Réessayez, ou changez de modèle dans Réglages.",
       );
     }
+  }
+
+  private async *answerAgreement(
+    waiting: Suggestion,
+    conversationId: string,
+    userId: string,
+    accessToken: string,
+  ): AsyncGenerator<MessageStreamEvent> {
+    let reply = AGREED_MESSAGE;
+    if (waiting.kind === "report_bug") {
+      reply = AGREEMENT_NEEDS_GESTURE_MESSAGE;
+    } else {
+      try {
+        const handled = (await this.agree?.(waiting.id, userId, accessToken)) ?? false;
+        if (!handled) reply = AGREEMENT_FAILED_MESSAGE;
+      } catch (error) {
+        logger.warn(
+          SCOPE,
+          `Validation par « ok » impossible : ${error instanceof Error ? error.message : "erreur inconnue"}`,
+        );
+        reply = AGREEMENT_FAILED_MESSAGE;
+      }
+    }
+    yield* this.answerFixedMessage(reply, conversationId, userId, accessToken);
   }
 
   /**
@@ -3619,29 +3687,284 @@ const EVENTS_RULES = [
   "posés.",
 ];
 
+/** Un tour que le serveur écrit lui-même : une phrase courte et l'appel d'un outil de suggestion. */
+type ServerTurn = { tool: LlmTool; message: string; input: Record<string, unknown> };
+
+/**
+ * Reconnaît un ordre simple et bâtit la proposition correspondante, sans le modèle. Les analyseurs
+ * sont disjoints (chacun écarte les mots des autres) ; tout ce qui n'est pas net rend `null` et
+ * c'est le modèle qui répond. Un outil absent du tour — capacité coupée dans les réglages — n'est
+ * jamais produit : le serveur refuse ici comme à la capture (A.10).
+ */
+function readServerTurn(
+  text: string,
+  now: Date,
+  context: AssistantContext,
+  todo: Housekeeping,
+): ServerTurn | null {
+  const timezone = context.timezone;
+  const order = readSimpleOrder(text, now, timezone);
+  if (order === null) return targetTurn(text, now, context, todo);
+
+  if (order.type === "task" && todo.tools.includes(SUGGEST_TASK_LIST)) {
+    return {
+      tool: SUGGEST_TASK_LIST,
+      message: order.message,
+      input: {
+        message: order.message,
+        lists: [
+          {
+            title: order.title,
+            kind: "todo",
+            dueAt: order.dueAt,
+            dueTime: order.dueTime,
+            items: [],
+          },
+        ],
+      },
+    };
+  }
+  if (
+    order.type === "event" &&
+    (todo.tools.includes(SUGGEST_EVENTS) || isPending(todo.decided, "create_events"))
+  ) {
+    return {
+      tool: SUGGEST_EVENTS,
+      message: order.message,
+      input: {
+        message: order.message,
+        events: [
+          {
+            title: order.title,
+            startsAt: order.startsAt,
+            durationMinutes: order.durationMinutes,
+          },
+        ],
+      },
+    };
+  }
+  if (order.type === "shopping") return shoppingTurn(order.items, todo, context.scope);
+  return null;
+}
+
+/**
+ * Supprimer, déplacer, cocher : le serveur trouve lui-même la cible dans l'agenda (et fait le calcul
+ * des dates) ; l'outil de suggestion correspondant produit la carte, toujours à valider (§12.1).
+ */
+function targetTurn(
+  text: string,
+  now: Date,
+  context: AssistantContext,
+  todo: Housekeeping,
+): ServerTurn | null {
+  if (!todo.organization) return null;
+  const timezone = context.timezone;
+  const candidates = targetsOf(todo.organization, todo.lists);
+  const order: TargetOrder | null =
+    parseCheckOrder(text, now, timezone, candidates) ??
+    parseTargetOrder(text, now, timezone, candidates, recentTitle(todo.decided));
+  if (order === null) return null;
+
+  if (order.type === "check" && isAllowedByScope(SUGGEST_UPDATE_TASK_ITEMS.name, context.scope)) {
+    const first = order.lists[0];
+    if (!first) return null;
+    return {
+      tool: SUGGEST_UPDATE_TASK_ITEMS,
+      message: order.message,
+      input: {
+        message: order.message,
+        listId: first.listId,
+        items: order.lists.flatMap((list) =>
+          list.taskIds.map((taskId) => ({ taskId, listId: list.listId, done: true })),
+        ),
+        completions: order.lists
+          .filter((list) => list.wholeList)
+          .map((list) => ({ listId: list.listId })),
+      },
+    };
+  }
+  if (order.type === "delete" && isAllowedByScope(SUGGEST_DELETE_ITEM.name, context.scope)) {
+    return {
+      tool: SUGGEST_DELETE_ITEM,
+      message: order.message,
+      input: {
+        message: order.message,
+        itemType: order.target.type === "event" ? "event" : "list",
+        itemId: order.target.id,
+        title: order.target.title,
+        ...(order.target.startsAt ? { at: order.target.startsAt } : {}),
+      },
+    };
+  }
+  if (order.type === "move" && order.target.type === "event") {
+    if (!isAllowedByScope(SUGGEST_UPDATE_EVENT.name, context.scope)) return null;
+    return {
+      tool: SUGGEST_UPDATE_EVENT,
+      message: order.message,
+      input: {
+        message: order.message,
+        eventId: order.target.id,
+        startsAt: order.startsAt,
+        ...(order.endsAt ? { endsAt: order.endsAt } : {}),
+      },
+    };
+  }
+  if (order.type === "move" && isAllowedByScope(SUGGEST_TASK_LIST_DUE_DATE.name, context.scope)) {
+    return {
+      tool: SUGGEST_TASK_LIST_DUE_DATE,
+      message: order.message,
+      input: {
+        message: order.message,
+        listId: order.target.id,
+        dueAt: order.startsAt,
+        ...(order.hasTime ? { dueTime: hhmm(order.hour, order.minute) } : {}),
+      },
+    };
+  }
+  return null;
+}
+
+/** Ce que le serveur peut viser : les listes (datées ou non) et les rendez-vous de l'agenda proche. */
+function targetsOf(organization: Organization, threadLists: TaskListWithTasks[]): Target[] {
+  const fromList = (
+    list: TaskListWithTasks,
+    startsAt: string | null,
+    endsAt: string | null,
+    done: boolean,
+  ): Target => ({
+    type: "list",
+    id: list.id,
+    title: list.title,
+    startsAt,
+    endsAt,
+    series: list.rrule !== null,
+    done,
+    tasks: list.tasks.map((task) => ({ id: task.id, title: task.title, done: task.done })),
+  });
+  const seen = new Set<string>();
+  const targets: Target[] = [];
+  for (const { list, occurrence } of organization.due) {
+    seen.add(`${list.id}|${occurrence.startsAt}`);
+    targets.push(
+      fromList(list, occurrence.startsAt, occurrence.endsAt, occurrence.doneAt !== null),
+    );
+  }
+  for (const list of [...organization.undated, ...threadLists]) {
+    if (list.dueAt !== null && seen.has(`${list.id}|${list.dueAt}`)) continue;
+    seen.add(`${list.id}|${list.dueAt}`);
+    targets.push(fromList(list, list.dueAt, list.endsAt, list.doneAt !== null));
+  }
+  for (const event of organization.events) {
+    targets.push({
+      type: "event",
+      id: event.id,
+      title: event.title,
+      startsAt: event.startsAt,
+      endsAt: event.endsAt,
+      series: event.rrule !== null,
+      done: false,
+      tasks: [],
+    });
+  }
+  return targets;
+}
+
+/** Le titre de la dernière chose proposée dans ce fil : ce que désigne « supprime-la ». */
+function recentTitle(decided: Suggestion[]): string | null {
+  const latest = [...decided]
+    .filter((suggestion) => suggestion.status !== "dismissed")
+    .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
+  for (const suggestion of latest) {
+    if (suggestion.kind === "create_task_list") {
+      const parsed = createTaskListsPayloadSchema.safeParse(suggestion.payload);
+      if (parsed.success && parsed.data.lists[0]) return parsed.data.lists[0].title;
+    }
+    if (suggestion.kind === "create_events") {
+      const parsed = createEventsPayloadSchema.safeParse(suggestion.payload);
+      if (parsed.success && parsed.data.events[0]) return parsed.data.events[0].title;
+    }
+  }
+  return null;
+}
+
+/**
+ * Les courses : à la liste d'achats qui existe déjà, sinon à celle dont la carte attend encore son
+ * geste (la refaire complète remplace la carte, sans perdre les articles d'avant), sinon une
+ * nouvelle liste, non datée.
+ */
+function shoppingTurn(
+  items: string[],
+  todo: Housekeeping,
+  scope: AssistantScope,
+): ServerTurn | null {
+  const existing = [...todo.lists, ...(todo.organization?.undated ?? [])].find(
+    (list) => list.kind === "shopping",
+  );
+  // L'outil n'est pas exposé dans le canal permanent : la liste y est vue par l'agenda, et seul
+  // le réglage de périmètre décide si l'ajout peut être proposé.
+  if (existing && isAllowedByScope(SUGGEST_TASK_LIST_ITEMS.name, scope)) {
+    const known = new Set(existing.tasks.map((task) => task.title.trim().toLowerCase()));
+    const fresh = items.filter((item) => !known.has(item.toLowerCase()));
+    if (fresh.length === 0) return null;
+    const message = `J'ajoute ${fresh.join(", ").toLowerCase()} à ${existing.title}.`;
+    return {
+      tool: SUGGEST_TASK_LIST_ITEMS,
+      message,
+      input: { message, listId: existing.id, items: fresh.map((title) => ({ title })) },
+    };
+  }
+  if (!todo.tools.includes(SUGGEST_TASK_LIST)) return null;
+
+  const pending = pendingShoppingList(todo.decided);
+  const all = pending
+    ? [...pending.items, ...items.filter((i) => !pending.items.includes(i))]
+    : items;
+  const message = `Je te prépare la liste de courses : ${all.join(", ").toLowerCase()}.`;
+  return {
+    tool: SUGGEST_TASK_LIST,
+    message,
+    input: {
+      message,
+      lists: [
+        {
+          title: pending?.title ?? "Courses",
+          kind: "shopping",
+          items: all.map((title) => ({ title })),
+        },
+      ],
+    },
+  };
+}
+
+/** La liste d'achats d'une carte « créer » encore en attente, avec ses articles. */
+function pendingShoppingList(decided: Suggestion[]): { title: string; items: string[] } | null {
+  for (const suggestion of decided) {
+    if (suggestion.status !== "pending" || suggestion.kind !== "create_task_list") continue;
+    const parsed = createTaskListsPayloadSchema.safeParse(suggestion.payload);
+    const list = parsed.success ? parsed.data.lists.find((l) => l.kind === "shopping") : undefined;
+    if (list) return { title: list.title, items: list.items.map((item) => item.title) };
+  }
+  return null;
+}
+
 /**
  * Le flux d'un tour que le serveur a écrit lui-même : une phrase courte et l'appel de l'outil, dans
  * le même ordre que ceux du modèle, pour que la capture, le volet et la relance soient ceux de
  * tout autre tour.
  */
-async function* serverAddStream(add: SimpleAdd): AsyncIterable<LlmStreamChunk> {
+async function* serverStream(turn: ServerTurn): AsyncIterable<LlmStreamChunk> {
   const toolCall: LlmToolCall = {
-    id: `server-add-${Date.now()}`,
-    name: SUGGEST_TASK_LIST.name,
-    input: {
-      message: add.message,
-      lists: [
-        { title: add.title, kind: "todo", dueAt: add.dueAt, dueTime: add.dueTime, items: [] },
-      ],
-    },
+    id: `server-${turn.tool.name}-${Date.now()}`,
+    name: turn.tool.name,
+    input: turn.input,
   };
-  yield { type: "tool_call_start", name: SUGGEST_TASK_LIST.name };
-  yield { type: "text", text: add.message };
+  yield { type: "tool_call_start", name: turn.tool.name };
+  yield { type: "text", text: turn.message };
   yield { type: "tool_call", toolCall };
   yield {
     type: "done",
     response: {
-      text: add.message,
+      text: turn.message,
       toolCalls: [toolCall],
       provider: "server",
       model: "analyseur",
@@ -4461,6 +4784,22 @@ function allowed(tools: LlmTool[], scope: AssistantScope): LlmTool[] {
 }
 
 /** Une proposition de ce type attend-elle encore une réponse de l'utilisateur ? */
+/**
+ * La carte en attente la plus récente : celle que l'utilisateur a sous les yeux, en pied de fil. Les
+ * créneaux à bloquer (`schedule_task`) ne s'affichent plus (la liste datée est déjà au calendrier) et
+ * ne se valident donc pas à l'aveugle.
+ */
+function latestPendingCard(suggestions: Suggestion[]): Suggestion | null {
+  const pending = suggestions.filter(
+    (suggestion) => suggestion.status === "pending" && suggestion.kind !== "schedule_task",
+  );
+  return pending.reduce<Suggestion | null>(
+    (latest, current) =>
+      latest === null || current.createdAt > latest.createdAt ? current : latest,
+    null,
+  );
+}
+
 function isPending(suggestions: Suggestion[], kind: Suggestion["kind"]): boolean {
   return suggestions.some(
     (suggestion) => suggestion.status === "pending" && suggestion.kind === kind,
@@ -4532,6 +4871,11 @@ const PROPOSING_TOOL_NAMES = new Set([
   SUGGEST_TASK_LIST_ITEMS.name,
   SUGGEST_EVENTS.name,
   SUGGEST_RECURRING_EVENT.name,
+  // Supprimer, déplacer, cocher : le volet « Calendrier – Todo » s'ouvre aussi, sur le jour visé.
+  SUGGEST_DELETE_ITEM.name,
+  SUGGEST_UPDATE_EVENT.name,
+  SUGGEST_TASK_LIST_DUE_DATE.name,
+  SUGGEST_UPDATE_TASK_ITEMS.name,
 ]);
 
 /**

@@ -7,6 +7,7 @@ import { llm } from "../../core/llm/providers/gateway.provider.js";
 import { attachmentRepository } from "../../domain/attachment/attachment.repository.js";
 import { calendarRepository } from "../../domain/calendar/calendar.repository.js";
 import { CalendarService } from "../../domain/calendar/calendar.service.js";
+import { agreementBridge } from "../../domain/conversation/agreement-bridge.js";
 import { conversationRepository } from "../../domain/conversation/conversation.repository.js";
 import { ConversationService } from "../../domain/conversation/conversation.service.js";
 import { feedbackRepository } from "../../domain/feedback/feedback.repository.js";
@@ -56,6 +57,13 @@ const service = new AssistantService(
   feedback,
   memoryService,
 );
+
+// Un « ok » tapé dans le fil valide la carte comme le bouton : l'application d'une proposition
+// vit ici, le domaine n'en reçoit que ce rappel.
+agreementBridge.accept = async (suggestionId, userId, accessToken) => {
+  await service.resolve(userId, suggestionId, { action: "accept" }, accessToken);
+  return true;
+};
 
 export const assistantRoutes = new Hono<AuthEnv>()
   .use(auth)
