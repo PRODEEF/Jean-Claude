@@ -266,7 +266,7 @@ function asksToConfirmInText(text: string): boolean {
   // question, le modèle dit « Je te la pose demain à 10h00. » et n'appelle toujours pas l'outil
   // (Yann, 17 décembre, V0.00.83 : phrase seule, ni carte ni volet).
   if (
-    /^\W*je (?:te )?(?:la|le|les) (?:pose|mets|note|crée|programme)\b[^?!]{0,160}[?.!]?\s*$/i.test(
+    /^\W*je (?:te )?(?:la|le|les) (?:pose|mets|note|crée|programme|ajoute|rajoute|inscris)\b[^?!]{0,160}[?.!]?\s*$/i.test(
       text.trim(),
     )
   ) {

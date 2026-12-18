@@ -283,7 +283,9 @@ function PaneBody({
   if (content.kind === "proposing") {
     return <TodoPaneBody from={new Date()} above={<WritingNote />} />;
   }
-  if (content.kind === "todo") return <TodoPaneBody from={new Date()} />;
+  if (content.kind === "todo") {
+    return <TodoPaneBody from={content.day ? new Date(`${content.day}T12:00:00`) : new Date()} />;
+  }
   if (content.kind === "suggestion") {
     return (
       <SuggestionPaneBody

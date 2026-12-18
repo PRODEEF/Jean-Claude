@@ -19,7 +19,8 @@ export type PaneContent =
   // Jean-Claude prépare une proposition : la Todo s'ouvre avant que la carte n'arrive.
   | { kind: "proposing"; conversationId: string }
   // « Ouvre le volet calendrier todo » : la Todo, sur aujourd'hui, sans rien d'autre à montrer.
-  | { kind: "todo" };
+  // `day` : « AAAA-MM-JJ », le jour sur lequel la Todo s'ouvre (aujourd'hui sans lui).
+  | { kind: "todo"; day?: string };
 
 type DetailPaneState = {
   content: PaneContent | null;

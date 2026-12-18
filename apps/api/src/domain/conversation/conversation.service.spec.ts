@@ -6044,6 +6044,25 @@ describe("ConversationService", () => {
       jest.restoreAllMocks();
     });
 
+    it("relance quand le modèle écrit « Je te les ajoute à la liste de courses… » sans carte", async () => {
+      jest.spyOn(console, "warn").mockImplementation(() => undefined);
+      const suggestions = makeSuggestionRepository();
+      // Texte relevé en production le 18 décembre : une promesse d'ajout, sans aucune carte.
+      const llm = makeLlmTurns([
+        { chunks: ["Je te les ajoute à la liste de courses de demain matin."] },
+        { toolCalls: [EVENT_CALL] },
+      ]);
+
+      await drain(makeService(makeRepository(), llm, suggestions), {
+        content: "laut et pain merci",
+        inputMode: "text",
+        attachmentIds: [],
+      });
+
+      expect(callCount(llm)).toBe(2);
+      jest.restoreAllMocks();
+    });
+
     it("relance quand le modèle écrit « Je te la pose demain à 10h00. » sans carte", async () => {
       jest.spyOn(console, "warn").mockImplementation(() => undefined);
       const suggestions = makeSuggestionRepository();
