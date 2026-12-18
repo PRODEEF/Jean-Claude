@@ -1390,6 +1390,7 @@ describe("ConversationService", () => {
       expect(system).toContain("Réponds court");
       expect(system).toContain("Si deux consignes se contredisent");
       expect(system).toContain("Ne recopie jamais un identifiant technique");
+      expect(system).toContain("ne dis jamais que tu ne");
     });
 
     it("pose lui-même la carte d'un ordre d'ajout net, sans appeler le modèle", async () => {

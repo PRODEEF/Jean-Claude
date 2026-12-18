@@ -16,6 +16,9 @@ describe("parseNavigation", () => {
       "pas ouvert , je veux le volet ouvert à droite",
       "le volet n'est pas ouvert",
       "ouvre-le",
+      "Ok merci ouvre moi le calendrier svp",
+      "ouvre le volet calendrier merci",
+      "super, ouvre le volet calendrier s'il te plaît",
     ]) {
       expect(parseNavigation(phrase)).toEqual({
         action: "open",

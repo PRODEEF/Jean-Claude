@@ -32,6 +32,7 @@ import {
   EVENING_FROM_CHOICES,
   LANGUAGE_NAMES,
   LANGUAGES,
+  SPEECH_PREVIEW_SENTENCE,
   toCatalogueModel,
   type AssistantScope,
   type CalendarViewChoice,
@@ -65,6 +66,7 @@ import { Switch } from "@/shared/ui/switch";
 import { useVoiceGreetingSetting } from "@/shared/lib/voice-greeting-setting";
 import { useVoiceReplySetting } from "@/shared/lib/voice-reply-setting";
 import { Text } from "@/shared/ui/text";
+import { SpeechVoicePicker } from "./SpeechVoicePicker";
 
 /** Heures proposées pour borner la grille horaire du calendrier. */
 const GRID_START_CHOICES = [0, 5, 6, 7, 8, 9] as const;
@@ -817,7 +819,7 @@ export function SettingsScreen() {
             </SettingRow>
             <SettingRow
               label="Lire les réponses à voix haute"
-              hint="Je lui écris, Jean-Claude me répond à voix haute à la fin de chaque réponse, avec la voix de l'appareil. Réglage de cet appareil seulement."
+              hint="Je lui écris, Jean-Claude me répond à voix haute à la fin de chaque réponse, avec la voix choisie ci-dessous. Réglage de cet appareil seulement."
             >
               <Switch
                 value={voiceReply}
@@ -825,6 +827,15 @@ export function SettingsScreen() {
                 accessibilityLabel="Lire les réponses à voix haute"
               />
             </SettingRow>
+            <Separator />
+            <View className="px-4 pt-3">
+              <Text className="text-sm font-semibold">Voix de Jean-Claude</Text>
+              <Text className="text-xs text-muted-foreground">
+                Une seule voix, partout où Jean-Claude parle. Un appui la choisit et la fait
+                entendre : « {SPEECH_PREVIEW_SENTENCE} ». Réglage de cet appareil seulement.
+              </Text>
+            </View>
+            <SpeechVoicePicker />
           </Section>
 
           <Section title="Jean-Claude et moi">
