@@ -125,6 +125,17 @@ export function SuggestionPaneBody({
  * reste alors au-dessus des jours.
  */
 function proposedLists(suggestion: Suggestion): ProposedList[] | undefined {
+  // Un rendez-vous proposé s'écrit lui aussi à son heure, dans son moment, comme une liste sans
+  // ligne : « dentiste, samedi 15h » tombe à 15h00 et non au-dessus de la Todo (Yann, 18 décembre).
+  if (suggestion.kind === "create_events") {
+    const events = createEventsPayloadSchema.safeParse(suggestion.payload);
+    if (!events.success) return undefined;
+    return events.data.events.map((event) => ({
+      title: event.title,
+      dueAt: event.startsAt,
+      items: [],
+    }));
+  }
   if (suggestion.kind !== "create_task_list") return undefined;
   const proposed = createTaskListsPayloadSchema.safeParse(suggestion.payload);
   if (!proposed.success) return undefined;
