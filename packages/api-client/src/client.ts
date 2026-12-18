@@ -302,6 +302,8 @@ export class JeanClaudeClient {
     rename: (id: string, input: UpdateWorkspace) =>
       this.http.request<Workspace>(`/workspaces/${id}`, { method: "PATCH", body: input }),
 
+    remove: (id: string) => this.http.request<void>(`/workspaces/${id}`, { method: "DELETE" }),
+
     members: {
       list: (workspaceId: string) =>
         this.http.request<WorkspaceMember[]>(`/workspaces/${workspaceId}/members`),

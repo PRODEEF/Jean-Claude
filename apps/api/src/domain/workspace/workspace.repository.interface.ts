@@ -14,6 +14,8 @@ export interface IWorkspaceRepository {
   /** Crée l'espace et y inscrit `userId` comme admin. */
   create(userId: string, name: string, accessToken: string): Promise<Workspace>;
   rename(id: string, name: string, accessToken: string): Promise<void>;
+  /** Supprime l'espace et, en cascade, ses conversations, membres et invitations. */
+  delete(id: string, accessToken: string): Promise<void>;
 
   findMembers(workspaceId: string, accessToken: string): Promise<WorkspaceMember[]>;
   updateMemberRole(

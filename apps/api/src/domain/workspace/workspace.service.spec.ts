@@ -48,6 +48,7 @@ function makeRepository(overrides: Partial<IWorkspaceRepository> = {}): IWorkspa
     findById: jest.fn().mockResolvedValue(null),
     create: jest.fn(),
     rename: jest.fn().mockResolvedValue(undefined),
+    delete: jest.fn().mockResolvedValue(undefined),
     findMembers: jest.fn().mockResolvedValue([]),
     updateMemberRole: jest.fn().mockResolvedValue(undefined),
     removeMember: jest.fn().mockResolvedValue(undefined),
@@ -81,6 +82,46 @@ function asMember(members: WorkspaceMember[], overrides: Partial<IWorkspaceRepos
 }
 
 describe("WorkspaceService", () => {
+  describe("remove", () => {
+    it("supprime l'espace quand l'appelant en est admin", async () => {
+      const repo = asAdmin([ALICE]);
+
+      await new WorkspaceService(repo).remove(WORKSPACE_ID, "alice", TOKEN);
+
+      expect(repo.delete).toHaveBeenCalledWith(WORKSPACE_ID, TOKEN);
+    });
+
+    it("refuse tant que d'autres membres restent dans l'espace", async () => {
+      const repo = asAdmin([ALICE, BRUNO]);
+
+      await expect(
+        new WorkspaceService(repo).remove(WORKSPACE_ID, "alice", TOKEN),
+      ).rejects.toMatchObject({ status: 409 });
+      expect(repo.delete).not.toHaveBeenCalled();
+    });
+
+    it("refuse un simple membre", async () => {
+      const repo = asMember([ALICE]);
+
+      await expect(
+        new WorkspaceService(repo).remove(WORKSPACE_ID, "alice", TOKEN),
+      ).rejects.toMatchObject({
+        status: 403,
+      });
+      expect(repo.delete).not.toHaveBeenCalled();
+    });
+
+    it("rend un 404 à qui n'est pas dans l'espace", async () => {
+      const repo = makeRepository();
+
+      await expect(
+        new WorkspaceService(repo).remove(WORKSPACE_ID, "alice", TOKEN),
+      ).rejects.toMatchObject({
+        status: 404,
+      });
+    });
+  });
+
   describe("rename", () => {
     it("renomme l'espace quand l'appelant en est admin", async () => {
       const repo = asAdmin([ALICE]);

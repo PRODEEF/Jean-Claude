@@ -50,6 +50,17 @@ export class WorkspaceService {
     return { ...workspace, name: input.name };
   }
 
+  async remove(id: string, userId: string, accessToken: string): Promise<void> {
+    await this.requireAdmin(id, userId, accessToken);
+    // On ne supprime pas sous les pieds des autres : l'admin retire d'abord les
+    // membres un à un, en connaissance de cause.
+    const members = await this.workspaces.findMembers(id, accessToken);
+    if (members.some((member) => member.userId !== userId)) {
+      throw httpError(409, "Retirez d'abord les autres membres de l'espace.");
+    }
+    await this.workspaces.delete(id, accessToken);
+  }
+
   async listMembers(id: string, userId: string, accessToken: string): Promise<WorkspaceMember[]> {
     await this.requireMember(id, userId, accessToken);
     return this.workspaces.findMembers(id, accessToken);
