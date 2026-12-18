@@ -113,3 +113,24 @@ describe("jour et date qui ne concordent pas", () => {
     expect(parseDateConflict("c'était samedi 18 décembre", NOW, TZ)).toBeNull();
   });
 });
+
+describe("horloge du profil", () => {
+  it("« demain » est le lendemain à Paris, même quand il est encore hier en UTC", () => {
+    // 00h30 à Paris le vendredi 18 décembre (23h30 UTC le 17).
+    const night = new Date("2026-12-17T23:30:00.000Z");
+
+    expect(readWhen("demain à 10h", night, TZ).local).toBe("2026-12-19T10:00");
+    // 00h15 est déjà passée à 00h30 : c'est demain.
+    expect(readWhen("à 0h15", night, TZ).local).toBe("2026-12-19T00:15");
+  });
+
+  it("annonce l'heure du fuseau du profil dans « maintenant »", () => {
+    const add = parseSimpleAdd(
+      "ajoute une tâche : arroser",
+      new Date("2026-12-15T14:13:00.000Z"),
+      TZ,
+    );
+
+    expect(add?.message).toBe("Je te la pose maintenant, à 15h13.");
+  });
+});

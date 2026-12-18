@@ -86,7 +86,7 @@ export function parseSimpleAdd(text: string, now: Date, timezone: string): Simpl
   if (title.length === 0 || title.length > 120) return null;
 
   const announced = when.implicit
-    ? `Je te la pose maintenant, à ${clock(when.hour, when.minute)}. Je la laisse à cette heure-ci ?`
+    ? `Je te la pose maintenant, à ${clock(when.hour, when.minute)}.`
     : `Je te la pose ${when.dayLabel} à ${clock(when.hour, when.minute)}.`;
 
   return {

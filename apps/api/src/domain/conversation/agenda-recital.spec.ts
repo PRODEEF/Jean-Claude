@@ -96,6 +96,9 @@ describe("échec de proposition", () => {
 
   it("reconnaît le message écrit par le serveur quand la carte n'a pas pu naître", () => {
     expect(isFailedProposal(failure)).toBe(true);
+    expect(
+      isFailedProposal("Je n'ai pas pu préparer la carte. Redis-moi le jour et l'heure."),
+    ).toBe(true);
     expect(isFailedProposal("Je te la pose demain à 10h.")).toBe(false);
   });
 

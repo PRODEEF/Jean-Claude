@@ -78,7 +78,7 @@ export function parseSimpleEvent(text: string, now: Date, timezone: string): Sim
   if (!readWhen(title, now, timezone).implicit) return null;
 
   const announced = when.implicit
-    ? `Je te le pose maintenant, à ${clock(when.hour, when.minute)}. Je le laisse à cette heure-ci ?`
+    ? `Je te le pose maintenant, à ${clock(when.hour, when.minute)}.`
     : `Je te le pose ${when.dayLabel} à ${clock(when.hour, when.minute)}.`;
 
   return {

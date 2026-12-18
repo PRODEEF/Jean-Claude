@@ -153,11 +153,27 @@ describe("cerveau — table de scénarios de base (sans le modèle)", () => {
     expect(order.message).not.toMatch(/\?.*\?/);
   });
 
-  it("sans jour ni heure, pose maintenant et demande seulement de confirmer l'heure", () => {
+  it("sans jour ni heure, pose maintenant, en une ligne et sans question : la carte règle l'heure", () => {
     const order = readSimpleOrder("ajoute une tâche : arroser les plantes", NOW, TZ);
 
     expect(order?.type).toBe("task");
-    expect(order && "message" in order ? order.message : "").toContain("maintenant");
+    const message = order && "message" in order ? order.message : "";
+    expect(message).toBe("Je te la pose maintenant, à 16h35.");
+  });
+
+  it.each([
+    "pose-moi le dentiste vendredi 15h et le coiffeur samedi 10h",
+    "ajoute une tâche vendredi à 9h : appeler et une tâche samedi à 11h : ranger",
+    "ajoute un rendez-vous : dentiste",
+    "ajoute une tâche : arroser",
+  ])("la phrase du serveur pour « %s » : une ligne, sans emoji, sans question", (phrase) => {
+    const order = readSimpleOrder(phrase, NOW, TZ);
+
+    const message = order && "message" in order ? order.message : "";
+    expect(message.length).toBeGreaterThan(0);
+    expect(message).not.toContain("\n");
+    expect(message).not.toContain("?");
+    for (const pattern of FORBIDDEN_IN_MESSAGE) expect(message).not.toMatch(pattern);
   });
 
   it.each([
