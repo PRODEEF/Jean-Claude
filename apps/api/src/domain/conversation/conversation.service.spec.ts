@@ -1843,7 +1843,11 @@ describe("ConversationService", () => {
 
     it("ouvre et ferme le volet sur ordre, sans carte ni appel au modèle", async () => {
       for (const [content, action, answer] of [
-        ["ouvre-moi le volet calendrier todo", "open", "Voilà."],
+        [
+          "ouvre-moi le volet calendrier todo",
+          "open",
+          "Voilà. [Voir le calendrier](/calendar?view=todo)",
+        ],
         ["ferme-le", "close", "C'est fermé."],
       ] as const) {
         const llm = makeLlmTurns([{ chunks: ["Ne doit jamais être lu."] }]);
