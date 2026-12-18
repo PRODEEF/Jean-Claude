@@ -2013,12 +2013,51 @@ describe("ConversationService", () => {
 
       it("rend la main au modèle pour un message qui n'est pas un ordre net", async () => {
         const llm = makeLlmTurns([{ chunks: ["Bien sûr."] }]);
-        const content =
-          "pose-moi un rendez-vous jeudi à 15h : dentiste et un autre vendredi à 10h : coiffeur";
+        const content = "ajoute un truc pour la semaine prochaine";
 
         await drain(makeService(channelWith(content), llm), send(content));
 
         expect(callCount(llm)).toBe(1);
+      });
+
+      it("pose UNE carte à DEUX rendez-vous dits dans une phrase, sans le modèle", async () => {
+        const llm = makeLlmTurns([{ chunks: ["Ne doit jamais être lu."] }]);
+        const suggestions = makeSuggestionRepository();
+        const content = "pose-moi le dentiste vendredi à 15h et le coiffeur samedi à 10h";
+
+        await drain(makeService(channelWith(content), llm, suggestions), send(content));
+
+        expect(callCount(llm)).toBe(0);
+        expect(suggestions.create).toHaveBeenCalledTimes(1);
+        expect(suggestions.create).toHaveBeenCalledWith(
+          USER,
+          expect.objectContaining({
+            kind: "create_events",
+            payload: {
+              events: [
+                expect.objectContaining({ title: "Dentiste" }),
+                expect.objectContaining({ title: "Coiffeur" }),
+              ],
+            },
+          }),
+          TOKEN,
+        );
+      });
+
+      it("ne bâtit aucune carte quand le jour et la date se contredisent, et pose la question", async () => {
+        const llm = makeLlmTurns([{ chunks: ["Ne doit jamais être lu."] }]);
+        const suggestions = makeSuggestionRepository();
+        const content = "ajoute une tâche samedi 18 décembre à 10h : test";
+
+        const events = await drain(
+          makeService(channelWith(content), llm, suggestions),
+          send(content),
+        );
+
+        expect(callCount(llm)).toBe(0);
+        expect(suggestions.create).not.toHaveBeenCalled();
+        const text = events.flatMap((e) => (e.type === "text" ? [e.text] : [])).join("");
+        expect(text).toBe("Vendredi 18 ou samedi 19 ?");
       });
     });
 
@@ -2131,6 +2170,45 @@ describe("ConversationService", () => {
       });
 
       expect(events.filter((event) => event.type === "proposing")).toHaveLength(1);
+    });
+
+    describe("horloge donnée au modèle (fuseau du profil)", () => {
+      async function systemAt(instant: string): Promise<string> {
+        jest.setSystemTime(new Date(instant));
+        const llm = makeLlm();
+        const repo = makeRepository({
+          findById: jest.fn().mockResolvedValue(makeConversation({ kind: "assistant" })),
+        });
+        await drain(makeService(repo, llm), {
+          content: "Que dois-je faire ?",
+          inputMode: "text",
+          attachmentIds: [],
+        });
+        return lastRequest(llm).system ?? "";
+      }
+
+      it("cite l'heure murale de Paris, pas celle d'UTC (15h13 à Paris, jamais « 13:13 »)", async () => {
+        const system = await systemAt("2026-12-15T14:13:00.000Z");
+
+        expect(system).toContain("mardi 15 décembre 2026 à 15:13");
+        expect(system).not.toContain("14:13");
+      });
+
+      it("donne le bon jour quand il est déjà demain à Paris mais encore hier en UTC", async () => {
+        const system = await systemAt("2026-12-17T23:30:00.000Z");
+
+        expect(system).toContain("vendredi 18 décembre 2026 à 00:30");
+        expect(system).toContain("Les jours qui viennent : samedi 19 décembre 2026");
+      });
+
+      it("ne saute pas un jour la nuit du passage à l'heure d'été", async () => {
+        // 23h30 à Paris le samedi 27 mars 2027 : demain est le dimanche 28, pas le lundi 29.
+        const system = await systemAt("2027-03-27T22:30:00.000Z");
+
+        expect(system).toContain(
+          "Les jours qui viennent : dimanche 28 mars 2027 ; lundi 29 mars 2027",
+        );
+      });
     });
 
     it("donne l'heure exacte au modèle et lui interdit de dire qu'il ne la connaît pas", async () => {
@@ -3679,8 +3757,7 @@ describe("ConversationService", () => {
         "conv-1",
         USER,
         expect.objectContaining({
-          content:
-            "Qu'est-ce qu'on met dans « Courses samedi matin » et « Courses du dimanche » ? Dis-le-moi, et je te les propose.",
+          content: "Qu'est-ce qu'on met dans « Courses samedi matin » et « Courses du dimanche » ?",
         }),
         TOKEN,
       );
@@ -6199,7 +6276,7 @@ describe("ConversationService", () => {
         2,
         "conv-1",
         USER,
-        expect.objectContaining({ content: expect.stringContaining("pas réussi") }),
+        expect.objectContaining({ content: expect.stringContaining("pas pu préparer la carte") }),
         TOKEN,
       );
       jest.restoreAllMocks();
@@ -6951,7 +7028,7 @@ describe("ConversationService", () => {
         "conv-1",
         USER,
         expect.objectContaining({
-          content: expect.stringContaining("Ces listes existent déjà") as unknown,
+          content: "« Courses » et « Devoirs » existent déjà.",
         }),
         TOKEN,
       );

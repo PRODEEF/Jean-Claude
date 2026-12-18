@@ -5,6 +5,7 @@ import {
   type ShoppingContext,
   type SimpleShopping,
 } from "./simple-shopping.js";
+import { parseSimpleMany, type SimpleMany } from "./simple-many.js";
 
 /**
  * Un ordre simple reconnu par le serveur. Les analyseurs sont disjoints (chacun écarte les mots des
@@ -13,7 +14,8 @@ import {
 export type SimpleOrder =
   | ({ type: "task" } & SimpleAdd)
   | ({ type: "event" } & SimpleEvent)
-  | ({ type: "shopping" } & SimpleShopping);
+  | ({ type: "shopping" } & SimpleShopping)
+  | ({ type: "many" } & SimpleMany);
 
 export function readSimpleOrder(
   text: string,
@@ -27,5 +29,8 @@ export function readSimpleOrder(
   if (event) return { type: "event", ...event };
   const shopping = parseSimpleShopping(text, context);
   if (shopping) return { type: "shopping", ...shopping };
+  // Après les trois autres : « pose-moi un rendez-vous jeudi 15h : dentiste » est un cas net, les deux d'un coup aussi.
+  const many = parseSimpleMany(text, now, timezone);
+  if (many) return { type: "many", ...many };
   return null;
 }

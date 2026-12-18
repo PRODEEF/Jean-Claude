@@ -56,6 +56,8 @@ import {
 } from "./conversation-title.js";
 import { claimsCreated, PENDING_REMINDER } from "./conversation-claims.js";
 import { forgetAgendaRecitals } from "./agenda-recital.js";
+import { parseDateConflict } from "./simple-date-check.js";
+import { MANY_DURATION_MINUTES } from "./simple-many.js";
 import { readSimpleOrder } from "./simple-orders.js";
 import { foldText, type ShoppingContext, type SimpleShopping } from "./simple-shopping.js";
 import { parseNavigation } from "./simple-navigation.js";
@@ -75,6 +77,7 @@ import {
   formatInstant,
   fromWall,
   instantFromModel,
+  shiftDays,
   toWall,
 } from "../../core/timezone.js";
 import type { IAttachmentRepository } from "../attachment/attachment.repository.interface.js";
@@ -230,8 +233,7 @@ const CHANNEL_REMINDER_TOOLS = [SUGGEST_TASK_LIST, SUGGEST_EVENTS, SUGGEST_RECUR
  * tenue : mieux vaut dire qu'il n'y a pas de carte que laisser croire à un
  * rendez-vous noté (§12.1).
  */
-const BROKEN_PROMISE =
-  "Je n'ai pas réussi à préparer la proposition. Redis-moi le rendez-vous ou la liste (jour et heure) et je la prépare.";
+const BROKEN_PROMISE = "Je n'ai pas pu préparer la carte. Redis-moi le jour et l'heure.";
 
 /**
  * Le texte annonce-t-il une carte ou une chose déjà notée ?
@@ -3354,15 +3356,9 @@ function askForListContent(toolCalls: LlmToolCall[]): string | null {
         : [],
     );
 
-  if (titles.length === 0) {
-    return "Qu'est-ce qu'on met dans ces listes ? Dis-le-moi, et je te les propose.";
-  }
+  if (titles.length === 0) return "Qu'est-ce qu'on met dans ces listes ?";
 
-  const last = titles[titles.length - 1];
-  const named = titles.length === 1 ? last : `${titles.slice(0, -1).join(", ")} et ${last}`;
-  return titles.length === 1
-    ? `Qu'est-ce qu'on met dans ${named} ? Dis-le-moi, et je te la propose.`
-    : `Qu'est-ce qu'on met dans ${named} ? Dis-le-moi, et je te les propose.`;
+  return `Qu'est-ce qu'on met dans ${joinNames(titles)} ?`;
 }
 
 /**
@@ -3376,6 +3372,11 @@ function askForListContent(toolCalls: LlmToolCall[]): string | null {
  * « Organisation samedi ») — une validation sans rien à valider. Une liste
  * existante se modifie : la réponse demande quoi y changer.
  */
+function joinNames(names: string[]): string {
+  const last = names[names.length - 1];
+  return names.length <= 1 ? (last ?? "") : `${names.slice(0, -1).join(", ")} et ${last}`;
+}
+
 function answerExistingLists(
   toolCalls: LlmToolCall[],
   existing: TaskListWithTasks[],
@@ -3392,7 +3393,16 @@ function answerExistingLists(
     return null;
   }
 
-  return "Ces listes existent déjà. Dis-moi ce que tu veux y changer — une ligne à ajouter, à retirer ou à remplacer — et je te propose la modification.";
+  // Un constat, sans commentaire ni question : la carte d'une modification se demande en une phrase.
+  const titles = proposed.flatMap((entry) =>
+    typeof entry === "object" &&
+    entry !== null &&
+    "title" in entry &&
+    typeof entry.title === "string"
+      ? [`« ${entry.title.trim()} »`]
+      : [],
+  );
+  return titles.length === 1 ? `${titles[0]} existe déjà.` : `${joinNames(titles)} existent déjà.`;
 }
 
 /**
@@ -3771,6 +3781,17 @@ function readServerTurn(
   todo: Housekeeping,
 ): ServerTurn | null {
   const timezone = context.timezone;
+  // Un jour et une date qui se contredisent : aucune carte, une question à deux réponses d'un appui.
+  const dateQuestion = parseDateConflict(text, now, timezone);
+  if (dateQuestion) {
+    const asks = todo.tools.includes(ASK_QUESTION);
+    return {
+      ...(asks ? { tool: ASK_QUESTION } : {}),
+      message: dateQuestion.question,
+      input: { question: dateQuestion.question, choices: dateQuestion.choices },
+    };
+  }
+
   const order = readSimpleOrder(text, now, timezone, shoppingContextOf(todo));
   if (order === null) return targetTurn(text, now, context, todo);
 
@@ -3808,6 +3829,40 @@ function readServerTurn(
             durationMinutes: order.durationMinutes,
           },
         ],
+      },
+    };
+  }
+  if (
+    order.type === "many" &&
+    order.kind === "events" &&
+    (todo.tools.includes(SUGGEST_EVENTS) || isPending(todo.decided, "create_events"))
+  ) {
+    return {
+      tool: SUGGEST_EVENTS,
+      message: order.message,
+      input: {
+        message: order.message,
+        events: order.entries.map((entry) => ({
+          title: entry.title,
+          startsAt: entry.startsAt,
+          durationMinutes: MANY_DURATION_MINUTES,
+        })),
+      },
+    };
+  }
+  if (order.type === "many" && order.kind === "tasks" && todo.tools.includes(SUGGEST_TASK_LIST)) {
+    return {
+      tool: SUGGEST_TASK_LIST,
+      message: order.message,
+      input: {
+        message: order.message,
+        lists: order.entries.map((entry) => ({
+          title: entry.title,
+          kind: "todo",
+          dueAt: entry.dueAt,
+          dueTime: entry.dueTime,
+          items: [],
+        })),
       },
     };
   }
@@ -4431,7 +4486,7 @@ function describeNow(timezone: string, now: Date): string[] {
   // Les jours qui viennent, écrits : le modèle se trompait d'un jour en calculant
   // « jeudi » de tête (le 20 au lieu du 19). Recopier vaut mieux que calculer.
   const upcoming = Array.from({ length: 7 }, (_, index) =>
-    formatInstant(new Date(now.getTime() + (index + 1) * 86_400_000), timezone, "date"),
+    formatInstant(inDays(now, timezone, index + 1), timezone, "date"),
   );
 
   return [
@@ -4449,6 +4504,17 @@ function describeNow(timezone: string, now: Date): string[] {
     "que le 18 est un vendredi), ne choisis pas : demande lequel il veut, en citant les deux",
     "dates de cette liste (« vendredi 18 ou samedi 19 ? »).",
   ];
+}
+
+/**
+ * Le même moment, `days` jours calendaires plus tard dans le fuseau du profil. Ajouter 24 h par jour
+ * ferait dériver « demain » d'un jour la nuit d'un changement d'heure.
+ */
+function inDays(now: Date, timezone: string, days: number): Date {
+  return fromWall(
+    shiftDays(toWall(now, usableTimezone(timezone)).getTime(), days),
+    usableTimezone(timezone),
+  );
 }
 
 /** Ce que l'assistant sait de l'identité de l'utilisateur, s'il sait quelque chose. */
@@ -4504,7 +4570,7 @@ function describeOrganization(
   const idOfList = (list: TaskListWithTasks): string => (withIds ? ` [liste ${list.id}]` : "");
 
   const today = calendarDateIn(now, zone);
-  const tomorrow = calendarDateIn(new Date(now.getTime() + 86_400_000), zone);
+  const tomorrow = calendarDateIn(inDays(now, zone, 1), zone);
   const nowMs = now.getTime();
 
   /** « passé depuis 2 h » ou « dans 48 min » pour une ligne d'aujourd'hui ; rien pour un autre jour. */
