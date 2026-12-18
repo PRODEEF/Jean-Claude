@@ -43,8 +43,16 @@ const CONTINUATION = /^(?:[,;]\s*|\s+)?(?:et|puis|ensuite|et puis)?\s*[,;]?\s*/i
  */
 const OPENED = "Voilà. [Voir le calendrier](/calendar?view=todo)";
 
+/** « Ok merci », « alors », « super » devant un ordre : de la politesse, pas du contenu. */
+const FILLER_LEAD =
+  /^(?:(?:ok|okay|oui|bon|alors|super|parfait|d'accord|merci|et|maintenant|euh)[\s,.!:;-]+)+/i;
+/** « svp », « merci », « s'il te plaît » derrière un ordre. */
+const FILLER_TAIL = /[\s,.!?]*(?:(?:merci|svp|stp|s'il (?:te|vous) pla[iî]t|please)[\s,.!?]*)+$/i;
+
 export function parseNavigation(text: string): Navigation | null {
-  const original = text.trim();
+  // Yann, 18 décembre : « Ok merci ouvre moi le calendrier svp » et « ouvre le volet calendrier merci »
+  // n'étaient pas reconnus, et le modèle répondait « je ne peux pas ».
+  const original = text.trim().replace(FILLER_LEAD, "").replace(FILLER_TAIL, "").trim();
   if (original.length === 0 || original.length > 200 || original.includes("\n")) return null;
   if (!MENTIONS_PANE.test(original)) return null;
 
