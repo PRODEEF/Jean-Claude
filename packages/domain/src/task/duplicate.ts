@@ -41,6 +41,7 @@ export function duplicateOfList(list: TaskListWithTasks, today: Date): ListDupli
     items: ordered.map((task) => ({
       title: task.title,
       depth: task.parentId === null ? 0 : 1,
+      gapBefore: task.gapBefore,
       ...(task.dueOn && task.dueOn >= todayKey ? { dueOn: task.dueOn } : {}),
     })),
   };

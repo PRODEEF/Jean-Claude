@@ -24,6 +24,9 @@ export type TaskListKind = z.infer<typeof taskListKindSchema>;
  */
 export const MAX_TASK_DEPTH = 1;
 
+/** Lignes vides de suite qu'on peut laisser devant une tâche. */
+export const MAX_TASK_GAP = 10;
+
 export const taskListSchema = z.object({
   id: uuidSchema,
   title: labelSchema,
@@ -106,6 +109,14 @@ export const taskSchema = z.object({
    */
   dueOn: calendarDateSchema.nullable(),
   position: z.number().int().nonnegative(),
+  /**
+   * Lignes vides posées à la main devant cette tâche.
+   *
+   * Un espace n'est pas une tâche : il ne se compte pas, ne se coche pas, et
+   * déplacer ou cocher une voisine ne le touche pas. Il voyage avec la tâche
+   * qui le suit.
+   */
+  gapBefore: z.number().int().min(0).max(MAX_TASK_GAP),
   createdAt: isoDateTimeSchema,
   updatedAt: isoDateTimeSchema,
 });
@@ -154,6 +165,8 @@ export const replaceTasksSchema = z.object({
         title: labelSchema,
         depth: z.number().int().min(0).max(MAX_TASK_DEPTH),
         dueOn: calendarDateSchema.nullable().optional(),
+        /** Absent, la ligne garde les espaces qu'elle avait. */
+        gapBefore: z.number().int().min(0).max(MAX_TASK_GAP).optional(),
       }),
     )
     .max(200),

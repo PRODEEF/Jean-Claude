@@ -443,6 +443,7 @@ export class TaskService {
         done: previous?.done ?? false,
         completedAt: previous?.completedAt ?? null,
         dueOn: previous?.dueOn ?? item.dueOn ?? null,
+        gapBefore: item.gapBefore ?? previous?.gapBefore ?? 0,
       });
       if (!nested) parentId = id;
     });

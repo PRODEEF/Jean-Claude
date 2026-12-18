@@ -306,6 +306,7 @@ function makeTaskRepository(): ITaskRepository {
             parentId: input.parentId ?? null,
             dueOn: input.dueOn ?? null,
             position,
+            gapBefore: 0,
             createdAt: NOW,
             updatedAt: NOW,
           };
