@@ -2,6 +2,9 @@ import {
   SPEECH_CHUNK_MAX_CHARS,
   speakablePrefixLength,
   speechRequestSchema,
+  SPEECH_PREVIEW_SENTENCE,
+  SPEECH_VOICE_CHOICES,
+  DEFAULT_SPEECH_VOICE,
   splitForSpeech,
   voiceGenderRank,
 } from "./speech";
@@ -139,5 +142,27 @@ describe("voiceGenderRank", () => {
   it("ne confond pas un nom d'homme avec un nom de femme qui le contient", () => {
     // « Paulina » est une voix de femme, pas « Paul ».
     expect(voiceGenderRank("Paulina")).toBe(1);
+  });
+});
+
+describe("voix à l'écoute", () => {
+  it("la voix en service figure parmi les voix proposées à l'écoute", () => {
+    expect(SPEECH_VOICE_CHOICES.some((choice) => choice.id === DEFAULT_SPEECH_VOICE)).toBe(true);
+  });
+
+  it("refuse une voix qui n'est pas proposée, accepte les autres et l'absence de voix", () => {
+    expect(speechRequestSchema.safeParse({ text: "Bonjour", voice: "inconnue" }).success).toBe(
+      false,
+    );
+    expect(
+      speechRequestSchema.safeParse({ text: "Bonjour", voice: "fr_marie_neutral" }).success,
+    ).toBe(true);
+    expect(speechRequestSchema.safeParse({ text: "Bonjour" }).success).toBe(true);
+  });
+
+  it("la phrase d'essai est celle de Yann", () => {
+    expect(SPEECH_PREVIEW_SENTENCE).toBe(
+      "Bonjour, Je suis ton assistant, que puis je faire pour toi ?",
+    );
   });
 });

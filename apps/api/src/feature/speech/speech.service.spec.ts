@@ -30,6 +30,18 @@ describe("SpeechService", () => {
     });
   });
 
+  it("lit avec la voix demandée quand l'écoute d'une voix précise est réclamée", async () => {
+    const synthesizer = makeSynthesizer();
+
+    await new SpeechService(synthesizer).speak("Bonjour.", "fr_marie_happy");
+
+    expect(synthesizer.synthesize).toHaveBeenCalledWith({
+      model: SPEECH_MODEL,
+      voice: "fr_marie_happy",
+      text: "Bonjour.",
+    });
+  });
+
   it("rend une erreur lisible quand le fournisseur échoue, sans citer le texte lu", async () => {
     const synthesizer = makeSynthesizer({
       synthesize: jest

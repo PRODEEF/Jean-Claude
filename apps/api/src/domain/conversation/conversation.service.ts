@@ -154,6 +154,9 @@ const FORMAT_RULES = [
   "corrige d'un geste. N'écris jamais « Cela te convient ? » ni « Ça te va ? » : la carte,",
   "avec son bouton, est déjà la question.",
   "Ne recopie jamais un identifiant technique (uuid, `list-…`, nom d'outil) dans ta réponse.",
+  // Yann, 18 décembre : le volet s'ouvrait et la réponse disait « Je ne peux pas ouvrir de volet ».
+  "L'application ouvre et ferme elle-même le volet « Calendrier – Todo » : ne dis jamais que tu ne",
+  "peux pas ouvrir un volet ou le calendrier, réponds « Voilà. ».",
   "Le Markdown est rendu — titres, listes, tableaux — mais réserve-le à ce qui en a",
   "réellement besoin, la même réponse se lit sur un téléphone.",
 ];

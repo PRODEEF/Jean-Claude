@@ -13,7 +13,8 @@ export const speechRoutes = new Hono<AuthEnv>()
   .use(auth)
 
   .post("/", validate("json", speechRequestSchema), async (c) => {
-    const audio = await service.speak(c.req.valid("json").text);
+    const { text, voice } = c.req.valid("json");
+    const audio = await service.speak(text, voice);
     return c.body(new Uint8Array(audio), 200, {
       "Content-Type": "audio/mpeg",
       "Cache-Control": "no-store",
