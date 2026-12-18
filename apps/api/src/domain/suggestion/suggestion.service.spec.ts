@@ -753,7 +753,7 @@ describe("SuggestionService", () => {
         USER,
         CONVERSATION,
         makeToolCall(
-          { message: "Je change de modèle ?", llmModel: "openai/gpt-5.4-mini" },
+          { message: "Je change de modèle ?", llmModel: "openai/gpt-5.5" },
           "suggest_update_settings",
         ),
         TOKEN,

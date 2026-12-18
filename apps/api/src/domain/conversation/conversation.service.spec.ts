@@ -3009,7 +3009,7 @@ describe("ConversationService", () => {
         const llm = makeLlm();
         const users = makeUserRepository(
           {},
-          { preferences: makePreferences({ llmModel: "openai/gpt-5.4-mini" }) },
+          { preferences: makePreferences({ llmModel: "openai/gpt-5.5" }) },
         );
 
         await drain(
@@ -3028,7 +3028,7 @@ describe("ConversationService", () => {
           { content: "Regarde cette photo.", inputMode: "text", attachmentIds: ["att-1"] },
         );
 
-        expect(lastRequest(llm).model).toBe("openai/gpt-5.4-mini");
+        expect(lastRequest(llm).model).toBe("openai/gpt-5.5");
       });
 
       it("refuse une pièce jointe introuvable", async () => {

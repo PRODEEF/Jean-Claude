@@ -2303,7 +2303,7 @@ describe("AssistantService", () => {
             kind: "update_settings",
             message: "Je passe en thème sombre ?",
             // Un champ hors liste glissé dans une proposition stockée : écarté à l'écriture.
-            payload: { theme: "dark", remindByEmail: false, llmModel: "openai/gpt-5.4-mini" },
+            payload: { theme: "dark", remindByEmail: false, llmModel: "openai/gpt-5.5" },
           }),
         ),
         makeFolderRepository(),
@@ -2350,7 +2350,7 @@ describe("AssistantService", () => {
             makeSuggestion({
               kind: "update_settings",
               message: "Je règle ?",
-              payload: { llmModel: "openai/gpt-5.4-mini" },
+              payload: { llmModel: "openai/gpt-5.5" },
             }),
           ),
           makeFolderRepository(),

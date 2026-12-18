@@ -54,20 +54,19 @@ export function isSovereignModel(model: string): boolean {
 const VISION_CAPABLE_MODELS: Record<AssistantModel, boolean> = {
   "mistral/ministral-14b": true,
   "mistral/mistral-small": true,
+  "mistral/mistral-medium-3.5": true,
   "mistral/mistral-large-3": true,
+  "mistral/mistral-large-4": true,
+  "mistral/mistral-5-flash": true,
+  "mistral/mistral-5-nano": true,
+  "mistral/ministral-8b": true,
+  "mistral/ministral-3b": true,
   "anthropic/claude-haiku-5.5": true,
   "anthropic/claude-sonnet-5.5": true,
   "anthropic/claude-opus-5.5": true,
-  "openai/gpt-5.4-mini": true,
   "openai/gpt-5.5": true,
-  "google/gemini-2.5-flash-lite": true,
   "google/gemini-3-flash": true,
-  "perplexity/sonar-reasoning-pro": true,
   "spacexai/grok-4.6": true,
-  // Le catalogue du Gateway ne lui donne pas la lecture d'image (2 décembre).
-  "deepseek/deepseek-v4-flash": false,
-  "alibaba/qwen3.7-plus": true,
-  "moonshotai/kimi-k2.6": true,
 };
 
 /** Vrai si le modèle lit les images jointes à un message. */
@@ -120,21 +119,23 @@ export function modelReadingImages(model: string): string {
  * mémoire — `mistral/mistral-large` par exemple n'existe pas.
  */
 const ASSISTANT_MODEL_IDS = [
+  // Tous les modèles de conversation Mistral du catalogue, en tête (Yann, 18 décembre) : souverains
+  // (§13.4.6). `ministral-14b` reste le premier, c'est « Mistral » tout court.
   "mistral/ministral-14b",
   "mistral/mistral-small",
+  "mistral/mistral-medium-3.5",
   "mistral/mistral-large-3",
+  "mistral/mistral-large-4",
+  "mistral/mistral-5-flash",
+  "mistral/mistral-5-nano",
+  "mistral/ministral-8b",
+  "mistral/ministral-3b",
   "anthropic/claude-haiku-5.5",
   "anthropic/claude-sonnet-5.5",
   "anthropic/claude-opus-5.5",
-  "openai/gpt-5.4-mini",
   "openai/gpt-5.5",
-  "google/gemini-2.5-flash-lite",
   "google/gemini-3-flash",
   "spacexai/grok-4.6",
-  "deepseek/deepseek-v4-flash",
-  "alibaba/qwen3.7-plus",
-  "moonshotai/kimi-k2.6",
-  "perplexity/sonar-reasoning-pro",
 ] as const;
 
 export const assistantModelSchema = z.enum(ASSISTANT_MODEL_IDS);
@@ -160,9 +161,33 @@ const ASSISTANT_MODEL_DETAILS: Record<AssistantModel, { label: string; benefit: 
     label: "Mistral Small",
     benefit: "Rapide et économe, hébergé en Europe.",
   },
+  "mistral/mistral-medium-3.5": {
+    label: "Mistral Medium",
+    benefit: "Plus fin que Mistral Small, tout en restant rapide.",
+  },
   "mistral/mistral-large-3": {
     label: "Mistral Large",
     benefit: "Le plus fin des modèles européens, un peu plus lent.",
+  },
+  "mistral/mistral-large-4": {
+    label: "Mistral Large 4",
+    benefit: "Le plus récent des grands modèles européens, en préversion.",
+  },
+  "mistral/mistral-5-flash": {
+    label: "Mistral 5 Flash",
+    benefit: "Nouvelle génération, rapide et réfléchi, en préversion.",
+  },
+  "mistral/mistral-5-nano": {
+    label: "Mistral 5 Nano",
+    benefit: "Nouvelle génération, très économe, en préversion.",
+  },
+  "mistral/ministral-8b": {
+    label: "Ministral 8B",
+    benefit: "Léger et rapide, pour les échanges courts.",
+  },
+  "mistral/ministral-3b": {
+    label: "Ministral 3B",
+    benefit: "Le plus léger, pour des réponses immédiates.",
   },
   "anthropic/claude-haiku-5.5": {
     label: "Claude Haiku",
@@ -176,37 +201,13 @@ const ASSISTANT_MODEL_DETAILS: Record<AssistantModel, { label: string; benefit: 
     label: "Claude Opus",
     benefit: "Le plus réfléchi, pour les demandes complexes. Plus lent.",
   },
-  "openai/gpt-5.4-mini": {
-    label: "GPT mini",
-    benefit: "Polyvalent : il s'en sort sur à peu près tout.",
-  },
   "openai/gpt-5.5": {
     label: "GPT",
-    benefit: "La version complète de GPT, plus fine que la mini.",
-  },
-  "google/gemini-2.5-flash-lite": {
-    label: "Gemini Flash-Lite",
-    benefit: "Le plus rapide à répondre, pour les échanges courts.",
+    benefit: "Polyvalent : il s'en sort sur à peu près tout.",
   },
   "google/gemini-3-flash": {
     label: "Gemini Flash",
-    benefit: "Rapide, et plus solide que Flash-Lite sur les longues demandes.",
-  },
-  "deepseek/deepseek-v4-flash": {
-    label: "DeepSeek",
-    benefit: "Rapide et économe. Ne lit pas les images.",
-  },
-  "alibaba/qwen3.7-plus": {
-    label: "Qwen",
-    benefit: "Polyvalent, une alternative aux grands modèles américains.",
-  },
-  "moonshotai/kimi-k2.6": {
-    label: "Kimi",
-    benefit: "À l'aise avec les longs textes et les listes détaillées.",
-  },
-  "perplexity/sonar-reasoning-pro": {
-    label: "Perplexity",
-    benefit: "Va chercher sur le web et réfléchit avant de répondre. Plus lent.",
+    benefit: "Rapide, et solide sur les longues demandes.",
   },
   "spacexai/grok-4.6": {
     label: "Grok",

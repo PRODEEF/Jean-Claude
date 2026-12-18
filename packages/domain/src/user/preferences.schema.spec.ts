@@ -42,7 +42,7 @@ describe("catalogue des modèles", () => {
 
   it("marque comme hébergé en Europe le seul éditeur qui l'est", () => {
     expect(isSovereignModel("mistral/mistral-medium-3.5")).toBe(true);
-    expect(isSovereignModel("openai/gpt-5.4-mini")).toBe(false);
+    expect(isSovereignModel("openai/gpt-5.5")).toBe(false);
     expect(isSovereignModel("spacexai/grok-4.6")).toBe(false);
   });
 
@@ -67,10 +67,20 @@ describe("isVisionCapableModel", () => {
     expect(isVisionCapableModel("")).toBe(false);
   });
 
-  it("déclare capables les modèles du catalogue vérifiés, sauf DeepSeek", () => {
+  it("déclare capables les modèles du catalogue", () => {
     for (const model of ASSISTANT_MODELS) {
-      expect(isVisionCapableModel(model.id)).toBe(model.id !== "deepseek/deepseek-v4-flash");
+      expect(isVisionCapableModel(model.id)).toBe(true);
     }
+  });
+});
+
+describe("catalogue des modèles", () => {
+  it("garde quinze modèles, tous les Mistral de conversation en tête", () => {
+    expect(ASSISTANT_MODELS).toHaveLength(15);
+    const firstOthers = ASSISTANT_MODELS.findIndex((model) => !model.sovereign);
+    expect(firstOthers).toBe(9);
+    expect(ASSISTANT_MODELS.slice(firstOthers).every((model) => !model.sovereign)).toBe(true);
+    expect(ASSISTANT_MODELS[0]?.id).toBe("mistral/ministral-14b");
   });
 });
 
@@ -88,11 +98,13 @@ describe("toAssistantModel", () => {
 
 describe("toCatalogueModel", () => {
   it("retient tel quel un modèle servi qui figure au catalogue", () => {
-    expect(toCatalogueModel("openai/gpt-5.4-mini")).toBe("openai/gpt-5.4-mini");
+    expect(toCatalogueModel("openai/gpt-5.5")).toBe("openai/gpt-5.5");
   });
 
   it("rattache un modèle servi hors catalogue à l'entrée de son éditeur", () => {
-    expect(toCatalogueModel("mistral/mistral-medium-3.5")).toBe("mistral/ministral-14b");
+    // Codestral est un modèle de code : hors catalogue, il se rattache au premier Mistral.
+    expect(toCatalogueModel("mistral/codestral")).toBe("mistral/ministral-14b");
+    expect(toCatalogueModel("mistral/mistral-medium-3.5")).toBe("mistral/mistral-medium-3.5");
   });
 
   it("ne rattache rien quand l'éditeur n'est pas au catalogue", () => {
@@ -130,7 +142,7 @@ describe("préférences", () => {
     const ids = ASSISTANT_MODELS.map((model) => model.id);
     expect(new Set(ids).size).toBe(ids.length);
     const creators = new Set(ids.map((id) => id.split("/")[0]));
-    expect(creators.size).toBeGreaterThanOrEqual(6);
+    expect(creators.size).toBeGreaterThanOrEqual(5);
     const labels = ASSISTANT_MODELS.map((model) => model.label);
     expect(new Set(labels).size).toBe(labels.length);
   });
@@ -142,7 +154,7 @@ describe("préférences", () => {
 
 describe("modelReadingImages", () => {
   it("garde le modèle choisi quand il lit les images", () => {
-    expect(modelReadingImages("openai/gpt-5.4-mini")).toBe("openai/gpt-5.4-mini");
+    expect(modelReadingImages("openai/gpt-5.5")).toBe("openai/gpt-5.5");
   });
 
   it("confie l'image à un modèle qui la lit quand le modèle actif en est incapable", () => {
@@ -191,7 +203,7 @@ describe("updateSettingsPayloadSchema", () => {
   it("écarte le modèle, le périmètre et le fuseau : l'assistant ne les règle pas", () => {
     const parsed = updateSettingsPayloadSchema.safeParse({
       theme: "light",
-      llmModel: "openai/gpt-5.4-mini",
+      llmModel: "openai/gpt-5.5",
       scope: { readsAgenda: false },
       timezone: "Asia/Tokyo",
     });
