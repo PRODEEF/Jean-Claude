@@ -1,6 +1,7 @@
 import { createContext, useContext, useMemo } from "react";
 import { Linking, Platform, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useRouter } from "expo-router";
+import { useDetailPane } from "@/shared/providers/detail-pane";
 import { fontSize, fontWeight, radius, spacing } from "@jc/design";
 import { FONT_FAMILY } from "@/shared/lib/fonts";
 import {
@@ -205,6 +206,7 @@ function Table({ header, rows }: { header: InlineNode[][]; rows: InlineNode[][][
 function Inline({ nodes }: { nodes: InlineNode[] }) {
   const { palette } = useTheme();
   const router = useRouter();
+  const pane = useDetailPane();
 
   return (
     <>
@@ -254,6 +256,13 @@ function Inline({ nodes }: { nodes: InlineNode[] }) {
                   // Un chemin de l'application (« Voir le rendez-vous » d'un rappel) s'y ouvre
                   // sans recharger la page ; le reste part vers le système.
                   if (node.href.startsWith("/") && !node.href.startsWith("//")) {
+                    // « Voir la liste » d'un rappel : la Todo s'ouvre dans le volet de droite quand il
+                    // existe, sans quitter la conversation (Yann, 18 décembre).
+                    const todoDay = todoPaneLink(node.href);
+                    if (todoDay !== undefined && pane.available) {
+                      pane.open({ kind: "todo", ...(todoDay ? { day: todoDay } : {}) });
+                      return;
+                    }
                     router.push(node.href as never);
                     return;
                   }
@@ -269,6 +278,19 @@ function Inline({ nodes }: { nodes: InlineNode[] }) {
       })}
     </>
   );
+}
+
+/**
+ * Lien vers la Todo du calendrier (`/calendar?view=todo&day=AAAA-MM-JJ`) : rend le jour (chaîne vide
+ * sans jour), ou `undefined` pour tout autre chemin.
+ */
+function todoPaneLink(href: string): string | undefined {
+  const [path, query = ""] = href.split("?");
+  if (path !== "/calendar") return undefined;
+  const params = new URLSearchParams(query);
+  if (params.get("view") !== "todo") return undefined;
+  const day = params.get("day");
+  return day !== null && /^\d{4}-\d{2}-\d{2}$/.test(day) ? day : "";
 }
 
 const styles = StyleSheet.create({

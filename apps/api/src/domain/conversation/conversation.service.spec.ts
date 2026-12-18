@@ -1841,6 +1841,63 @@ describe("ConversationService", () => {
       });
     });
 
+    it("ouvre et ferme le volet sur ordre, sans carte ni appel au modèle", async () => {
+      for (const [content, action, answer] of [
+        ["ouvre-moi le volet calendrier todo", "open", "Voilà."],
+        ["ferme-le", "close", "C'est fermé."],
+      ] as const) {
+        const llm = makeLlmTurns([{ chunks: ["Ne doit jamais être lu."] }]);
+        const suggestions = makeSuggestionRepository();
+        const repo = makeRepository({
+          findById: jest.fn().mockResolvedValue(makeConversation({ kind: "assistant" })),
+          listMessages: jest.fn().mockResolvedValue({
+            items: [makeMessage({ id: "msg-user", role: "user", content })],
+            nextCursor: null,
+          }),
+        });
+
+        const events = await drain(makeService(repo, llm, suggestions), {
+          content,
+          inputMode: "text",
+          attachmentIds: [],
+        });
+
+        expect(callCount(llm)).toBe(0);
+        expect(suggestions.create).not.toHaveBeenCalled();
+        expect(events).toContainEqual({ type: "navigate", action });
+        expect(events.filter((event) => event.type === "text").map((event) => event.text)).toEqual([
+          answer,
+        ]);
+      }
+    });
+
+    it("ouvre le volet puis pose le rendez-vous d'un ordre composé, sans appeler le modèle", async () => {
+      const content = "ouvre le calendrier et note-moi un rendez-vous jeudi à 15h : dentiste";
+      const llm = makeLlmTurns([{ chunks: ["Ne doit jamais être lu."] }]);
+      const suggestions = makeSuggestionRepository();
+      const repo = makeRepository({
+        findById: jest.fn().mockResolvedValue(makeConversation({ kind: "assistant" })),
+        listMessages: jest.fn().mockResolvedValue({
+          items: [makeMessage({ id: "msg-user", role: "user", content })],
+          nextCursor: null,
+        }),
+      });
+
+      const events = await drain(makeService(repo, llm, suggestions), {
+        content,
+        inputMode: "text",
+        attachmentIds: [],
+      });
+
+      expect(callCount(llm)).toBe(0);
+      expect(events).toContainEqual({ type: "navigate", action: "open" });
+      expect(suggestions.create).toHaveBeenCalledWith(
+        USER,
+        expect.objectContaining({ kind: "create_events" }),
+        TOKEN,
+      );
+    });
+
     it("annonce une proposition dès que le modèle commence à la préparer", async () => {
       const llm = makeLlm(
         ["Je te la pose demain à 10h ?"],
@@ -5979,6 +6036,25 @@ describe("ConversationService", () => {
 
       await drain(makeService(makeRepository(), llm, suggestions), {
         content: "pose-moi une liste de tâches demain à 10h : test",
+        inputMode: "text",
+        attachmentIds: [],
+      });
+
+      expect(callCount(llm)).toBe(2);
+      jest.restoreAllMocks();
+    });
+
+    it("relance quand le modèle écrit « Je te les ajoute à la liste de courses… » sans carte", async () => {
+      jest.spyOn(console, "warn").mockImplementation(() => undefined);
+      const suggestions = makeSuggestionRepository();
+      // Texte relevé en production le 18 décembre : une promesse d'ajout, sans aucune carte.
+      const llm = makeLlmTurns([
+        { chunks: ["Je te les ajoute à la liste de courses de demain matin."] },
+        { toolCalls: [EVENT_CALL] },
+      ]);
+
+      await drain(makeService(makeRepository(), llm, suggestions), {
+        content: "laut et pain merci",
         inputMode: "text",
         attachmentIds: [],
       });

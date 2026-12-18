@@ -57,6 +57,7 @@ import {
 import { claimsCreated, PENDING_REMINDER } from "./conversation-claims.js";
 import { forgetAgendaRecitals } from "./agenda-recital.js";
 import { readSimpleOrder } from "./simple-orders.js";
+import { parseNavigation } from "./simple-navigation.js";
 import {
   hhmm,
   parseCheckOrder,
@@ -265,7 +266,7 @@ function asksToConfirmInText(text: string): boolean {
   // question, le modèle dit « Je te la pose demain à 10h00. » et n'appelle toujours pas l'outil
   // (Yann, 17 décembre, V0.00.83 : phrase seule, ni carte ni volet).
   if (
-    /^\W*je (?:te )?(?:la|le|les) (?:pose|mets|note|crée|programme)\b[^?!]{0,160}[?.!]?\s*$/i.test(
+    /^\W*je (?:te )?(?:la|le|les) (?:pose|mets|note|crée|programme|ajoute|rajoute|inscris)\b[^?!]{0,160}[?.!]?\s*$/i.test(
       text.trim(),
     )
   ) {
@@ -1041,6 +1042,19 @@ export class ConversationService {
       yield* this.answerFixedMessage(AIDE_MESSAGE, conversationId, userId, accessToken);
       return;
     }
+    // Ouvrir ou fermer le volet : un ordre que le serveur lit lui-même (Yann, 17 décembre). Ne change
+    // aucune donnée, donc pas de carte ; la suite d'un ordre composé (« … et note-moi un rdv ») est
+    // lue plus bas comme n'importe quel ordre.
+    const navigation = command === null ? parseNavigation(lastUserText) : null;
+    if (navigation && navigation.rest === null) {
+      yield { type: "navigate", action: navigation.action };
+      yield* this.answerFixedMessage(navigation.message, conversationId, userId, accessToken);
+      return;
+    }
+    if (navigation && navigation.action === "open") {
+      yield { type: "navigate", action: "open" };
+    }
+
     // Sans l'outil de rangement, la commande n'aurait rien à appeler : on le dit.
     if (command?.name === "ranger" && !this.proposeFolders) {
       yield* this.answerFixedMessage(RANGER_PAUSED_MESSAGE, conversationId, userId, accessToken);
@@ -1135,7 +1149,7 @@ export class ConversationService {
       // 17 décembre). Toujours une proposition en attente (§12.1).
       const serverTurn =
         command === null && lastUserText.length > 0 && !context.onboarding
-          ? readServerTurn(lastUserText, now, context, todo)
+          ? readServerTurn(navigation?.rest ?? lastUserText, now, context, todo)
           : null;
       const mainStream = serverTurn ? serverStream(serverTurn) : this.llm.stream(request);
       // Le titre se demande à part, en même temps que la réponse : il ne retarde rien. Une

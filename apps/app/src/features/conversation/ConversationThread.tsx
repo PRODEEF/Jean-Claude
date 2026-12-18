@@ -183,6 +183,7 @@ export function ConversationThread({
   // Rempli plus bas, une fois le volet connu : le flux l'appelle dès que Jean-Claude
   // commence une proposition (Yann, 1er décembre : « rien n'est instantané »).
   const proposing = useRef<() => void>(() => undefined);
+  const navigating = useRef<(action: "open" | "close") => void>(() => undefined);
   const {
     messages,
     loadOlder,
@@ -199,6 +200,7 @@ export function ConversationThread({
     goToDedicatedConversation,
     restoreDraft,
     () => proposing.current(),
+    (action) => navigating.current(action),
     turnSpeech,
   );
   const olderCursor = messages.data?.nextCursor ?? null;
@@ -213,6 +215,12 @@ export function ConversationThread({
   const { available: paneAvailable, open: openPane, close: closePane } = pane;
   proposing.current = () => {
     if (paneAvailable) openPane({ kind: "proposing", conversationId });
+  };
+  // Le serveur décide d'ouvrir ou de fermer le volet ; l'écran ne fait que le traduire.
+  navigating.current = (action) => {
+    if (!paneAvailable) return;
+    if (action === "open") openPane({ kind: "todo" });
+    else closePane();
   };
   // Le tour fini sans carte (proposition écartée), « Jean-Claude écrit… » ne doit pas
   // rester affiché : la carte, quand elle arrive, a remplacé ce volet entre-temps.
