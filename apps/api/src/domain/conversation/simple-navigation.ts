@@ -37,6 +37,12 @@ const OPEN_WISH =
 /** Le début de la suite d'un ordre composé : « et note-moi… », « puis pose… », « , ajoute… ». */
 const CONTINUATION = /^(?:[,;]\s*|\s+)?(?:et|puis|ensuite|et puis)?\s*[,;]?\s*/i;
 
+/**
+ * Réponse à un ordre d'ouvrir le volet, avec un lien de secours : si l'ouverture automatique n'a pas
+ * lieu (page pas rechargée, événement perdu), « Voir le calendrier » ouvre le volet d'un appui.
+ */
+const OPENED = "Voilà. [Voir le calendrier](/calendar?view=todo)";
+
 export function parseNavigation(text: string): Navigation | null {
   const original = text.trim();
   if (original.length === 0 || original.length > 200 || original.includes("\n")) return null;
@@ -46,7 +52,7 @@ export function parseNavigation(text: string): Navigation | null {
     return { action: "close", message: "C'est fermé.", rest: null };
   }
 
-  if (OPEN_WISH.test(original)) return { action: "open", message: "Voilà.", rest: null };
+  if (OPEN_WISH.test(original)) return { action: "open", message: OPENED, rest: null };
 
   const open = OPEN.exec(original);
   if (!open) return null;
@@ -56,5 +62,5 @@ export function parseNavigation(text: string): Navigation | null {
     .replace(CONTINUATION, "")
     .replace(/[?.!\s]+$/g, "")
     .trim();
-  return { action: "open", message: "Voilà.", rest: tail.length > 0 ? tail : null };
+  return { action: "open", message: OPENED, rest: tail.length > 0 ? tail : null };
 }
