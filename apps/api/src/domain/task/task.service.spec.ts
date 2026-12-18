@@ -21,6 +21,7 @@ function makeTask(overrides: Partial<Task> = {}): Task {
     parentId: null,
     dueOn: null,
     position: 0,
+    gapBefore: 0,
     createdAt: "2026-09-01T08:00:00.000Z",
     updatedAt: "2026-09-01T08:00:00.000Z",
     ...overrides,
@@ -760,6 +761,57 @@ describe("TaskService", () => {
     } {
       return (repo.replaceTasks as jest.Mock).mock.calls[0][2];
     }
+
+    it("enregistre les lignes vides laissées devant chaque tâche", async () => {
+      const repo = makeRepository({
+        findById: jest.fn().mockResolvedValue(makeList({ tasks: [makeTask()] })),
+      });
+
+      await makeService(repo).replaceTasks(
+        USER,
+        LIST,
+        {
+          items: [
+            { id: "task-1", title: "PLANCHE", depth: 0, gapBefore: 0 },
+            { title: "LATTES", depth: 0, gapBefore: 2 },
+          ],
+        },
+        TOKEN,
+      );
+
+      const { rows } = written(repo);
+      expect(rows.map((row) => row.gapBefore)).toEqual([0, 2]);
+    });
+
+    it("garde les espaces d'une tâche quand le client ne les renvoie pas", async () => {
+      const repo = makeRepository({
+        findById: jest.fn().mockResolvedValue(makeList({ tasks: [makeTask({ gapBefore: 3 })] })),
+      });
+
+      await makeService(repo).replaceTasks(
+        USER,
+        LIST,
+        { items: [{ id: "task-1", title: "Acheter du terreau", depth: 0 }] },
+        TOKEN,
+      );
+
+      expect(written(repo).rows[0]).toMatchObject({ gapBefore: 3 });
+    });
+
+    it("une ligne neuve sans précision n'a aucun espace devant elle", async () => {
+      const repo = makeRepository({
+        findById: jest.fn().mockResolvedValue(makeList({ tasks: [] })),
+      });
+
+      await makeService(repo).replaceTasks(
+        USER,
+        LIST,
+        { items: [{ title: "Nouvelle", depth: 0 }] },
+        TOKEN,
+      );
+
+      expect(written(repo).rows[0]).toMatchObject({ gapBefore: 0 });
+    });
 
     it("range une ligne indentée sous la dernière ligne de premier niveau", async () => {
       const repo = makeRepository({

@@ -63,6 +63,7 @@ export type TaskRowInput = {
   done: boolean;
   completedAt: string | null;
   dueOn: string | null;
+  gapBefore: number;
 };
 
 /**
