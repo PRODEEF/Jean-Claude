@@ -74,7 +74,7 @@ describe("parseSimpleAdd", () => {
 
     expect(add?.title).toBe("appeler la banque");
     expect(paris(add?.dueAt)).toBe("2026-12-17 16:35");
-    expect(add?.message).toBe("Je te la pose maintenant, à 16h35. Je la laisse à cette heure-ci ?");
+    expect(add?.message).toBe("Je te la pose maintenant, à 16h35.");
   });
 
   it("prend le prochain jour nommé, jamais aujourd'hui", () => {

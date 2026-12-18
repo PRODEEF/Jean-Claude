@@ -83,6 +83,54 @@ export function findDay(text: string, todayWeekday: number): Day | null {
   return null;
 }
 
+const MONTHS = [
+  "janvier",
+  "février",
+  "mars",
+  "avril",
+  "mai",
+  "juin",
+  "juillet",
+  "août",
+  "septembre",
+  "octobre",
+  "novembre",
+  "décembre",
+];
+
+function monthIndex(word: string): number {
+  const plain = word.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
+  return MONTHS.findIndex((month) => month.normalize("NFD").replace(/\p{M}/gu, "") === plain);
+}
+
+/** Une date dite en toutes lettres (« samedi 18 décembre », « le 3 mars »), avec son jour de semaine s'il est cité. */
+export type SpokenDate = { weekday: number | null; day: number; month: number; match: string };
+
+export function findDate(text: string): SpokenDate | null {
+  const found =
+    /(?<![\p{L}\d])(?:(lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)\s+)?(?:le\s+)?(\d{1,2})(?:er)?\s+(janvier|f[ée]vrier|mars|avril|mai|juin|juillet|ao[uû]t|septembre|octobre|novembre|d[ée]cembre)(?![\p{L}])/iu.exec(
+      text,
+    );
+  if (!found?.[2] || !found[3]) return null;
+  const month = monthIndex(found[3]);
+  const day = Number(found[2]);
+  if (month < 0 || day < 1 || day > 31) return null;
+  return {
+    weekday: found[1] ? WEEKDAYS.indexOf(found[1].toLowerCase()) : null,
+    day,
+    month,
+    match: found[0],
+  };
+}
+
+/** « vendredi 18 décembre » : un jour de semaine et sa date, comme on les écrit. */
+export function describeDate(date: Date): string {
+  return `${WEEKDAYS[date.getUTCDay()] ?? ""} ${date.getUTCDate()} ${MONTHS[date.getUTCMonth()] ?? ""}`;
+}
+
+/** Le jour de semaine et le quantième cités ne concordent pas : les deux dates possibles, dans l'ordre du calendrier. */
+export type DateConflict = { spoken: string; choices: [string, string] };
+
 /** Moment de la journée dit sans heure (« demain matin »). */
 export function findMoment(
   text: string,
@@ -119,13 +167,20 @@ export type When = {
   timeExplicit: boolean;
   /** Les morceaux de phrase qui disaient le quand, pour les retirer du titre. */
   matches: string[];
+  /** Non nul quand le jour et la date cités se contredisent : aucune carte ne doit en être bâtie. */
+  conflict: DateConflict | null;
 };
+
+const DAY_MS = 86_400_000;
 
 /** Lit le jour, l'heure et le moment dans `instruction`. Sans rien de dit : maintenant. */
 export function readWhen(instruction: string, now: Date, timezone: string): When {
   const wall = toWall(now, timezone);
   const time = findTime(instruction);
-  const day = findDay(instruction, wall.getUTCDay());
+  const spoken = findDate(instruction);
+  const day: Day | null = spoken
+    ? { offset: offsetOf(spoken, wall), match: spoken.match }
+    : findDay(instruction, wall.getUTCDay());
   const moment = findMoment(instruction);
 
   let offset = day?.offset ?? 0;
@@ -168,5 +223,33 @@ export function readWhen(instruction: string, now: Date, timezone: string): When
       ...(day ? [day.match] : []),
       ...(moment ? [moment.match] : []),
     ],
+    conflict: spoken ? conflictOf(spoken, date) : null,
+  };
+}
+
+/** Jours entre aujourd'hui (heure murale) et la prochaine occurrence de cette date : l'an prochain si elle est passée. */
+function offsetOf(spoken: SpokenDate, wall: Date): number {
+  const today = Date.UTC(wall.getUTCFullYear(), wall.getUTCMonth(), wall.getUTCDate());
+  let target = Date.UTC(wall.getUTCFullYear(), spoken.month, spoken.day);
+  if (target < today) target = Date.UTC(wall.getUTCFullYear() + 1, spoken.month, spoken.day);
+  return Math.round((target - today) / DAY_MS);
+}
+
+/**
+ * « samedi 18 décembre » alors que le 18 est un vendredi : le serveur ne choisit pas, il propose les
+ * deux dates les plus proches de ce qui a été dit (le jour de semaine cité, la date citée).
+ */
+function conflictOf(spoken: SpokenDate, date: Date): DateConflict | null {
+  if (spoken.weekday === null || spoken.weekday === date.getUTCDay()) return null;
+  // Le quantième cité retombe-t-il bien ce mois-là ? « 31 avril » n'existe pas, ce n'est pas un jour à corriger.
+  if (date.getUTCMonth() !== spoken.month || date.getUTCDate() !== spoken.day) return null;
+  const gap = (spoken.weekday - date.getUTCDay() + 7) % 7;
+  const shift = gap <= 3 ? gap : gap - 7;
+  const other = new Date(date.getTime() + shift * DAY_MS);
+  const choices = [describeDate(date), describeDate(other)];
+  if (shift < 0) choices.reverse();
+  return {
+    spoken: spoken.match,
+    choices: [choices[0] ?? "", choices[1] ?? ""],
   };
 }

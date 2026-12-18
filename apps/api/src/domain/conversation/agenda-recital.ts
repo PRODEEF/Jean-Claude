@@ -29,7 +29,8 @@ export function isAgendaRecital(text: string): boolean {
  * suite à la même demande. Le serveur n'écrit que ce début de phrase, jamais le modèle.
  */
 export function isFailedProposal(text: string): boolean {
-  return /^\s*Je n'ai pas réussi à préparer la proposition/i.test(text);
+  // Deux formulations : l'ancienne reste dans les fils déjà écrits.
+  return /^\s*Je n'ai pas (?:réussi à préparer la proposition|pu préparer la carte)/i.test(text);
 }
 
 /**
