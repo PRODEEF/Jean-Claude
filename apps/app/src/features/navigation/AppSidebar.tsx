@@ -803,7 +803,7 @@ export function AppSidebar({
                         className="flex-1 text-sm font-medium text-foreground"
                         numberOfLines={1}
                       >
-                        Nouvelle collaboration
+                        Nouvel espace de collaboration
                       </Text>
                     </Button>
                   ) : (
