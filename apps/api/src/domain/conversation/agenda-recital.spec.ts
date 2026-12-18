@@ -1,5 +1,10 @@
 import type { Message } from "@jc/domain";
-import { forgetAgendaRecitals, isAgendaRecital, isFailedProposal } from "./agenda-recital.js";
+import {
+  forgetAgendaRecitals,
+  isAgendaRecital,
+  isFailedProposal,
+  isRefusedNavigation,
+} from "./agenda-recital.js";
 
 function message(role: Message["role"], content: string): Message {
   return {
@@ -115,6 +120,28 @@ describe("échec de proposition", () => {
     expect(forgetAgendaRecitals(history).map((entry) => entry.content)).toEqual([
       "salut",
       "Bonjour !",
+    ]);
+  });
+});
+
+describe("refus d'ouvrir le volet", () => {
+  it("reconnaît « Je ne peux pas ouvrir de volet… » et le retire du fil rejoué au modèle", () => {
+    const refusal =
+      "Je ne peux pas ouvrir de volet ou d'interface directement. Ouvre-le toi-même dans l'application.";
+    expect(isRefusedNavigation(refusal)).toBe(true);
+    expect(isRefusedNavigation("Je ne peux pas ouvrir ce fichier.")).toBe(false);
+
+    const history = [
+      message("user", "salut"),
+      message("assistant", "Bonjour !"),
+      message("user", "ouvre le volet calendrier merci"),
+      message("assistant", refusal),
+      message("user", "ouvre le calnedrier"),
+    ];
+    expect(forgetAgendaRecitals(history).map((entry) => entry.content)).toEqual([
+      "salut",
+      "Bonjour !",
+      "ouvre le calnedrier",
     ]);
   });
 });

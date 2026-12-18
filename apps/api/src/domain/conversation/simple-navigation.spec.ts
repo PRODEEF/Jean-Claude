@@ -18,6 +18,8 @@ describe("parseNavigation", () => {
       "ouvre-le",
       "Ok merci ouvre moi le calendrier svp",
       "ouvre le volet calendrier merci",
+      "ouvre le calnedrier",
+      "ouvre moi le calandrier svp",
       "super, ouvre le volet calendrier s'il te plaît",
     ]) {
       expect(parseNavigation(phrase)).toEqual({
@@ -59,6 +61,7 @@ describe("parseNavigation", () => {
   it("laisse passer ce qui ne parle pas du volet", () => {
     for (const phrase of [
       "ouvre la porte",
+      "ouvre le dossier calendes",
       "ferme la fenêtre",
       "pose-moi une tâche demain à 10h : ouvrir le calendrier",
       "Salut",
