@@ -33,7 +33,7 @@ const EDGE = spacing.sm;
  * ferait une liste à part.
  */
 const TOUCH_ITEM_HEIGHT = MIN_TOUCH_TARGET;
-const POINTER_ITEM_HEIGHT = 36;
+const POINTER_ITEM_HEIGHT = 32;
 const SEPARATOR_HEIGHT = 1 + spacing.xs * 2;
 
 /**
@@ -54,7 +54,7 @@ export function ContextMenu({ x, y, items, onClose }: ContextMenuProps) {
   // vers l'intérieur plutôt que de sortir de l'écran.
   const height =
     items.length * itemHeight +
-    items.filter((item) => item.destructive).length * SEPARATOR_HEIGHT +
+    items.filter(startsDestructiveGroup).length * SEPARATOR_HEIGHT +
     spacing.xs * 2;
   // Position et fenêtre ramenées à l'espace de la page : la taille de texte du compte agrandit
   // la page par `zoom`, et le menu s'éloignait du bouton qui l'ouvre.
@@ -82,9 +82,9 @@ export function ContextMenu({ x, y, items, onClose }: ContextMenuProps) {
           { left, top, backgroundColor: palette.surfaceElevated, borderColor: palette.border },
         ]}
       >
-        {items.map((item) => (
+        {items.map((item, index) => (
           <View key={item.label}>
-            {item.destructive ? (
+            {startsDestructiveGroup(item, index, items) ? (
               <View style={[styles.separator, { backgroundColor: palette.border }]} />
             ) : null}
             <MenuItem item={item} height={itemHeight} />
@@ -93,6 +93,11 @@ export function ContextMenu({ x, y, items, onClose }: ContextMenuProps) {
       </View>
     </Modal>
   );
+}
+
+/** Une seule barre devant le groupe d'actions destructives, pas une par entrée. */
+function startsDestructiveGroup(item: ContextMenuItem, index: number, items: ContextMenuItem[]) {
+  return Boolean(item.destructive) && !items[index - 1]?.destructive;
 }
 
 function MenuItem({ item, height }: { item: ContextMenuItem; height: number }) {

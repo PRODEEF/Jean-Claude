@@ -35,7 +35,6 @@ import {
 import { WorkspaceFolderDialog, type WorkspaceFolderTarget } from "./WorkspaceFolderDialog";
 import { WorkspaceFolderTree } from "./WorkspaceFolderTree";
 import { WorkspaceLeaveDialog } from "./WorkspaceLeaveDialog";
-import { WorkspaceNameDialog } from "./WorkspaceNameDialog";
 import { useWorkspaces } from "./hooks/use-workspaces";
 import {
   useFileNewGroup,
@@ -88,7 +87,6 @@ export function WorkspaceSidebarBody({
   const [drop, setDrop] = useState<GroupDrop | null>(null);
   const extractList = useExtractGroupList();
   const workspace = useWorkspaces().data?.find((candidate) => candidate.id === workspaceId) ?? null;
-  const [renaming, setRenaming] = useState(false);
   const [leaving, setLeaving] = useState(false);
 
   const renderGroup = (group: Group) => {
@@ -114,7 +112,7 @@ export function WorkspaceSidebarBody({
     setCreatingIn(folderId);
     setCreating(true);
   };
-  const membersHref = `/workspace/${workspaceId}`;
+  const settingsHref = `/workspace/${workspaceId}`;
   const filesHref = `/workspace/${workspaceId}/files`;
   // Sans dossier : visibles ici, pas seulement dans « Récents ». Une
   // conversation rangée, elle, reste dans chacun de ses dossiers (A.1).
@@ -140,8 +138,9 @@ export function WorkspaceSidebarBody({
         open={open}
         unread={unread}
         onToggle={toggle}
-        // Même ordre que le menu d'un dossier (`FolderContextMenu`) : ce qu'on
-        // crée d'abord, puis renommer, puis ce qui est irréversible à part.
+        // Ce qu'on crée d'abord, puis les fichiers et les paramètres ; le
+        // départ et la suppression, irréversibles, restent à part. Renommer vit
+        // dans la page « Paramètres de l'espace ».
         menuItems={[
           { label: "Nouvelle conversation", onPress: () => startConversation(null) },
           {
@@ -149,14 +148,20 @@ export function WorkspaceSidebarBody({
             onPress: () => setListDialog({ kind: "create", workspaceId }),
           },
           { label: "Nouveau dossier", onPress: createFolder },
-          { label: "Membres et invitations", onPress: () => onNavigate(membersHref) },
           { label: "Fichiers", onPress: () => onNavigate(filesHref) },
-          // Seul un admin renomme l'espace ; le serveur le refuse aux autres.
-          ...(workspace?.role === "admin"
-            ? [{ label: "Renommer l'espace", onPress: () => setRenaming(true) }]
-            : []),
+          { label: "Paramètres de l'espace", onPress: () => onNavigate(settingsHref) },
           ...(workspace
             ? [{ label: "Quitter l'espace", destructive: true, onPress: () => setLeaving(true) }]
+            : []),
+          // La confirmation (nom à saisir) est sur la page de l'espace.
+          ...(workspace?.role === "admin"
+            ? [
+                {
+                  label: "Supprimer l'espace",
+                  destructive: true,
+                  onPress: () => onNavigate(settingsHref),
+                },
+              ]
             : []),
         ]}
       />
@@ -222,11 +227,6 @@ export function WorkspaceSidebarBody({
         </View>
       ) : null}
 
-      <WorkspaceNameDialog
-        target={renaming && workspace ? { kind: "rename", workspace } : null}
-        onClose={() => setRenaming(false)}
-        onDone={() => setRenaming(false)}
-      />
       <WorkspaceLeaveDialog
         workspace={leaving ? workspace : null}
         onClose={() => setLeaving(false)}

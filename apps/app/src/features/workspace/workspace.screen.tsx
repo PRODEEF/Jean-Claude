@@ -433,8 +433,6 @@ function ConversationsSection({ workspace }: { workspace: Workspace }) {
 /** Quitter, et pour un admin supprimer : deux gestes rouges, chacun confirmé. */
 function LeaveDeleteSection({ workspace }: { workspace: Workspace }) {
   const { session } = useAuth();
-  const router = useRouter();
-  const { remove } = useWorkspaceActions();
   const [leaving, setLeaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
@@ -456,35 +454,86 @@ function LeaveDeleteSection({ workspace }: { workspace: Workspace }) {
         onClose={() => setLeaving(false)}
       />
 
-      {deleting ? (
-        <Modal
-          open
-          onClose={() => setDeleting(false)}
-          variant="confirm"
-          title={`Supprimer « ${workspace.name} » ?`}
-          description="L'espace, ses conversations et ses invitations sont supprimés pour tout le monde. C'est définitif."
-          error={workspaceErrorMessage(
-            remove.error,
-            "La suppression a échoué. Réessayez dans un instant.",
-          )}
-          actions={[
-            { label: "Annuler", onPress: () => setDeleting(false), disabled: remove.isPending },
-            {
-              label: "Supprimer",
-              variant: "destructive",
-              disabled: remove.isPending,
-              onPress: () =>
-                remove.mutate(workspace.id, {
-                  onSuccess: () => {
-                    setDeleting(false);
-                    router.replace("/chat");
-                  },
-                }),
-            },
-          ]}
-        />
-      ) : null}
+      <WorkspaceDeleteDialog
+        workspace={deleting ? workspace : null}
+        onClose={() => setDeleting(false)}
+      />
     </View>
+  );
+}
+
+/**
+ * Suppression d'un espace : on retape son nom, comme pour un dépôt GitHub.
+ * Le serveur refuse tant que d'autres membres restent ; on le dit d'avance
+ * plutôt que de laisser l'admin cliquer pour rien.
+ */
+function WorkspaceDeleteDialog({
+  workspace,
+  onClose,
+}: {
+  workspace: Workspace | null;
+  onClose: () => void;
+}) {
+  const router = useRouter();
+  const { remove } = useWorkspaceActions();
+  const members = useWorkspaceMembers(workspace?.id ?? "");
+  const [typed, setTyped] = useState("");
+
+  if (!workspace) return null;
+
+  const others = (members.data ?? []).length - 1;
+  const matches = typed.trim() === workspace.name;
+  const ready = matches && others <= 0 && !remove.isPending;
+
+  const close = () => {
+    setTyped("");
+    onClose();
+  };
+
+  return (
+    <Modal
+      open
+      onClose={close}
+      title={`Supprimer « ${workspace.name} » ?`}
+      description="L'espace, ses conversations et ses invitations sont supprimés. C'est définitif."
+      error={workspaceErrorMessage(
+        remove.error,
+        "La suppression a échoué. Réessayez dans un instant.",
+      )}
+      actions={[
+        { label: "Annuler", onPress: close, disabled: remove.isPending },
+        {
+          label: "Supprimer l'espace",
+          variant: "destructive",
+          disabled: !ready,
+          onPress: () =>
+            remove.mutate(workspace.id, {
+              onSuccess: () => {
+                close();
+                router.replace("/chat");
+              },
+            }),
+        },
+      ]}
+    >
+      {others > 0 ? (
+        <Text className="text-sm text-destructive">
+          {others === 1
+            ? "Pour supprimer l'espace, retirez d'abord l'autre membre (menu « … » à droite de son nom)."
+            : `Pour supprimer l'espace, retirez d'abord les ${others} autres membres (menu « … » à droite de leur nom).`}
+        </Text>
+      ) : null}
+      <Text className="text-sm">Pour confirmer, écrivez le nom de l'espace :</Text>
+      <Text className="text-sm font-semibold">{workspace.name}</Text>
+      <Input
+        value={typed}
+        onChangeText={setTyped}
+        placeholder={workspace.name}
+        autoCapitalize="none"
+        autoCorrect={false}
+        accessibilityLabel="Nom de l'espace à retaper pour confirmer"
+      />
+    </Modal>
   );
 }
 

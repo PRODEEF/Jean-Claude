@@ -191,16 +191,16 @@ export function Modal({
 
                 <View
                   className={cn(
-                    "flex-row items-start gap-4 px-5 pb-3 pt-4",
+                    "flex-row items-start gap-3 px-4 pb-2 pt-3",
                     variant === "form" && "border-border border-b",
                   )}
                 >
-                  <View className="flex-1 gap-1.5">
-                    <DialogPrimitive.Title className="text-foreground text-lg font-semibold leading-6">
+                  <View className="flex-1 gap-1">
+                    <DialogPrimitive.Title className="text-foreground text-base font-semibold leading-5">
                       {title}
                     </DialogPrimitive.Title>
                     {description ? (
-                      <DialogPrimitive.Description className="text-muted-foreground text-sm leading-5">
+                      <DialogPrimitive.Description className="text-muted-foreground text-[13px] leading-[18px]">
                         {description}
                       </DialogPrimitive.Description>
                     ) : null}
@@ -255,7 +255,7 @@ export function Modal({
                   // pied hors de `max-h-[85vh]` au lieu de faire défiler ce corps.
                   <ScrollView
                     className="min-h-0 shrink"
-                    contentContainerClassName="gap-3 px-5 py-4"
+                    contentContainerClassName="gap-2.5 px-4 py-3"
                     keyboardShouldPersistTaps="handled"
                   >
                     {children}
@@ -267,13 +267,13 @@ export function Modal({
                     montre plus qu'un filet et du vide. */}
                 {actions.length > 0 || destructiveAction || error ? (
                   <View
-                    className="border-border gap-4 border-t px-6 pt-5"
+                    className="border-border gap-3 border-t px-4 pt-3"
                     // Le dialogue centré n'a pas de zone système à éviter, mais
                     // mérite le même retrait que la feuille mobile pour ne pas
                     // coller ses boutons au bord. En compact, la feuille touche
                     // elle le bord bas de l'écran : sans l'ajout de l'inset, le
                     // bouton principal passerait sous l'indicateur d'accueil.
-                    style={{ paddingBottom: compact ? insets.bottom + spacing.xl : spacing.xl }}
+                    style={{ paddingBottom: compact ? insets.bottom + spacing.lg : spacing.lg }}
                   >
                     {error ? <Text className="text-destructive text-sm">{error}</Text> : null}
 
@@ -282,7 +282,7 @@ export function Modal({
                         c'est elle que le pouce atteint. */}
                     <View
                       className={cn(
-                        "gap-3",
+                        "gap-2",
                         compact
                           ? "flex-col-reverse"
                           : "flex-row flex-wrap items-center justify-end",
