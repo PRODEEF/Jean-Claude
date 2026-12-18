@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Pressable, StyleSheet, Text as NativeText, View } from "react-native";
 import {
+  addTaskListItemsPayloadSchema,
   createEventsPayloadSchema,
   createRecurringEventPayloadSchema,
   createTaskListsPayloadSchema,
@@ -8,12 +9,14 @@ import {
   updateEventPayloadSchema,
   updateTaskListDueDatePayloadSchema,
   type Suggestion,
+  type TaskListWithTasks,
 } from "@jc/domain";
 import { fontSize, MIN_TOUCH_TARGET, radius, spacing } from "@jc/design";
 import { FONT_FAMILY } from "@/shared/lib/fonts";
 import { useTheme } from "@/shared/providers/theme-provider";
 import { Text } from "@/shared/ui/text";
 import { useDetailPane } from "@/shared/providers/detail-pane";
+import { useTaskLists } from "@/shared/hooks/use-task-lists";
 import { useSuggestions } from "./hooks/use-suggestions";
 import { ResolvedSuggestionNote, SuggestionCard } from "./SuggestionCard";
 import type { ProposedList } from "@/features/calendar/ProposedLists";
@@ -47,6 +50,9 @@ export function SuggestionPaneBody({
 }) {
   const { pending, resolved, resolve } = useSuggestions(conversationId);
   const pane = useDetailPane();
+  // Les listes du compte : une complétion (« ajoute du lait aux courses ») se place à la date de la
+  // liste visée, qu'on la voie dans la Todo (Yann, 18 décembre).
+  const taskLists = useTaskLists().data;
   const suggestion = [...pending, ...resolved].find((item) => item.id === suggestionId);
 
   if (!suggestion) {
@@ -56,12 +62,12 @@ export function SuggestionPaneBody({
   if (suggestion.status !== "pending") {
     // Tranchée, la proposition laisse sa note au-dessus de la Todo de son jour : le volet
     // ne se vide pas (Yann, 1er décembre : « quand c'est ignoré on ne voit plus la todo »).
-    const day = proposedDueAt(suggestion);
+    const day = proposedDueAt(suggestion, taskLists);
     const note = <ResolvedSuggestionNote suggestion={suggestion} />;
     return day !== null && placeInTodo ? <>{placeInTodo(note, day)}</> : note;
   }
 
-  const lists = proposedLists(suggestion);
+  const lists = proposedLists(suggestion, taskLists);
   const renderCard = (actionsOnly: boolean) => (
     <View>
       <SuggestionCard
@@ -106,7 +112,7 @@ export function SuggestionPaneBody({
   // aujourd'hui, la carte au-dessus : « Voir la proposition » ramenait sur « Mes listes »
   // (Yann, 12 décembre).
   const startsAt =
-    proposedDueAt(suggestion) ??
+    proposedDueAt(suggestion, taskLists) ??
     (OPENS_TODAY.has(suggestion.kind) ? new Date().toISOString() : null);
   if (startsAt !== null && placeInTodo) {
     return (
@@ -124,7 +130,23 @@ export function SuggestionPaneBody({
  * `undefined` pour les autres propositions, ou si une liste n'a pas de date : la carte
  * reste alors au-dessus des jours.
  */
-function proposedLists(suggestion: Suggestion): ProposedList[] | undefined {
+function proposedLists(
+  suggestion: Suggestion,
+  taskLists: TaskListWithTasks[] | undefined,
+): ProposedList[] | undefined {
+  // Une complétion s'écrit à la date de la liste visée : les nouvelles lignes y apparaissent en
+  // bleu, avec la carte dessous.
+  if (suggestion.kind === "add_task_list_items") {
+    const target = completedList(suggestion, taskLists);
+    if (!target?.list.dueAt) return undefined;
+    return [
+      {
+        title: `${target.list.title} : ajout`,
+        dueAt: target.list.dueAt,
+        items: target.items,
+      },
+    ];
+  }
   // Un rendez-vous proposé s'écrit lui aussi à son heure, dans son moment, comme une liste sans
   // ligne : « dentiste, samedi 15h » tombe à 15h00 et non au-dessus de la Todo (Yann, 18 décembre).
   if (suggestion.kind === "create_events") {
@@ -168,7 +190,13 @@ const OPENS_CREATED = new Set<Suggestion["kind"]>([
  * La date de la proposition : c'est elle qui la place dans le temps. `null` pour
  * une liste sans date, ou une proposition qui n'en porte pas.
  */
-function proposedDueAt(suggestion: Suggestion): string | null {
+function proposedDueAt(
+  suggestion: Suggestion,
+  taskLists: TaskListWithTasks[] | undefined,
+): string | null {
+  if (suggestion.kind === "add_task_list_items") {
+    return completedList(suggestion, taskLists)?.list.dueAt ?? null;
+  }
   if (suggestion.kind === "create_task_list") {
     const proposed = createTaskListsPayloadSchema.safeParse(suggestion.payload);
     return proposed.success ? (proposed.data.lists[0]?.dueAt ?? null) : null;
@@ -196,6 +224,17 @@ function proposedDueAt(suggestion: Suggestion): string | null {
     return proposed.success ? (proposed.data.startsAt ?? null) : null;
   }
   return null;
+}
+
+/** La liste que complète une proposition `add_task_list_items`, et les lignes qu'elle y ajoute. */
+function completedList(
+  suggestion: Suggestion,
+  taskLists: TaskListWithTasks[] | undefined,
+): { list: TaskListWithTasks; items: string[] } | null {
+  const payload = addTaskListItemsPayloadSchema.safeParse(suggestion.payload);
+  if (!payload.success) return null;
+  const list = taskLists?.find((candidate) => candidate.id === payload.data.listId);
+  return list ? { list, items: payload.data.items.map((item) => item.title) } : null;
 }
 
 /**
