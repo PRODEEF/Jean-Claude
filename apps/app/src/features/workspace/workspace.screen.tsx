@@ -476,7 +476,7 @@ function WorkspaceDeleteDialog({
 }) {
   const router = useRouter();
   const { remove } = useWorkspaceActions();
-  const members = useWorkspaceMembers(workspace?.id ?? "");
+  const members = useWorkspaceMembers(workspace?.id ?? "", workspace !== null);
   const [typed, setTyped] = useState("");
 
   if (!workspace) return null;
