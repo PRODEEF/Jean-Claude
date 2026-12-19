@@ -52,6 +52,7 @@ function makeRepository(overrides: Partial<IWorkspaceRepository> = {}): IWorkspa
     findMembers: jest.fn().mockResolvedValue([]),
     updateMemberRole: jest.fn().mockResolvedValue(undefined),
     removeMember: jest.fn().mockResolvedValue(undefined),
+    recordRemoval: jest.fn().mockResolvedValue(undefined),
     findPendingInvitations: jest.fn().mockResolvedValue([]),
     createInvitation: jest.fn().mockResolvedValue(null),
     deleteInvitation: jest.fn().mockResolvedValue(false),
@@ -239,6 +240,39 @@ describe("WorkspaceService", () => {
       await new WorkspaceService(repo).removeMember(WORKSPACE_ID, "alice", "bruno", TOKEN);
 
       expect(repo.removeMember).toHaveBeenCalledWith(WORKSPACE_ID, "bruno", TOKEN);
+    });
+
+    it("consigne le retrait pour prévenir la personne retirée", async () => {
+      const repo = asAdmin([ALICE, BRUNO]);
+
+      await new WorkspaceService(repo).removeMember(WORKSPACE_ID, "alice", "bruno", TOKEN);
+
+      expect(repo.recordRemoval).toHaveBeenCalledWith(
+        WORKSPACE_ID,
+        "Association X",
+        "bruno",
+        "alice",
+        TOKEN,
+      );
+    });
+
+    it("ne consigne rien quand on quitte l'espace soi-même", async () => {
+      const repo = asMember([ALICE, BRUNO]);
+
+      await new WorkspaceService(repo).removeMember(WORKSPACE_ID, "bruno", "bruno", TOKEN);
+
+      expect(repo.recordRemoval).not.toHaveBeenCalled();
+    });
+
+    it("retire quand même le membre si la consignation échoue", async () => {
+      const repo = asAdmin([ALICE, BRUNO], {
+        recordRemoval: jest.fn().mockRejectedValue(new Error("panne")),
+      });
+
+      await expect(
+        new WorkspaceService(repo).removeMember(WORKSPACE_ID, "alice", "bruno", TOKEN),
+      ).resolves.toBeUndefined();
+      expect(repo.removeMember).toHaveBeenCalled();
     });
 
     it("laisse un membre quitter l'espace de lui-même", async () => {

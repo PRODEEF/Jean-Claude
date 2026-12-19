@@ -476,7 +476,7 @@ function WorkspaceDeleteDialog({
 }) {
   const router = useRouter();
   const { remove } = useWorkspaceActions();
-  const members = useWorkspaceMembers(workspace?.id ?? "");
+  const members = useWorkspaceMembers(workspace?.id ?? "", workspace !== null);
   const [typed, setTyped] = useState("");
 
   if (!workspace) return null;
@@ -519,8 +519,8 @@ function WorkspaceDeleteDialog({
       {others > 0 ? (
         <Text className="text-sm text-destructive">
           {others === 1
-            ? "Pour supprimer l'espace, retirez d'abord l'autre membre (menu « … » à droite de son nom)."
-            : `Pour supprimer l'espace, retirez d'abord les ${others} autres membres (menu « … » à droite de leur nom).`}
+            ? "Pour supprimer l'espace, retirez d'abord l'autre membre (menu « … » à droite de son nom). Il en sera prévenu."
+            : `Pour supprimer l'espace, retirez d'abord les ${others} autres membres (menu « … » à droite de leur nom). Ils en seront prévenus.`}
         </Text>
       ) : null}
       <Text className="text-sm">Pour confirmer, écrivez le nom de l'espace :</Text>

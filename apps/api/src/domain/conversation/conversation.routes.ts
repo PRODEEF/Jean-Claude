@@ -32,7 +32,9 @@ import { userRepository } from "../user/user.repository.js";
 import { conversationRepository } from "./conversation.repository.js";
 import { agreementBridge } from "./agreement-bridge.js";
 import { ConversationService } from "./conversation.service.js";
-import { InvitationAnnouncer } from "./invitation-announcement.js";
+import { combineAnnouncers, InvitationAnnouncer } from "./invitation-announcement.js";
+import { RemovalAnnouncer } from "./removal-announcement.js";
+import { removalAnnouncementRepository } from "./removal-announcement.repository.js";
 import { invitationAnnouncementRepository } from "./invitation-announcement.repository.js";
 import { workspaceRepository } from "../workspace/workspace.repository.js";
 import { workspaceEventRepository } from "../workspace-event/workspace-event.repository.js";
@@ -54,10 +56,13 @@ const service = new ConversationService(
   attachmentRepository,
   memoryRepository,
   undefined,
-  new InvitationAnnouncer(
-    workspaceRepository,
-    invitationAnnouncementRepository,
-    conversationRepository,
+  combineAnnouncers(
+    new InvitationAnnouncer(
+      workspaceRepository,
+      invitationAnnouncementRepository,
+      conversationRepository,
+    ),
+    new RemovalAnnouncer(removalAnnouncementRepository, conversationRepository),
   ),
   (suggestionId, userId, accessToken) =>
     agreementBridge.accept?.(suggestionId, userId, accessToken) ?? Promise.resolve(false),

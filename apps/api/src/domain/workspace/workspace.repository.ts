@@ -159,6 +159,16 @@ export const workspaceRepository: IWorkspaceRepository = {
     if (!data || data.length === 0) throw new Error("Suppression de l'espace sans effet");
   },
 
+  async recordRemoval(workspaceId, workspaceName, userId, removedBy, accessToken) {
+    const { error } = await forUser(accessToken).from("workspace_removals").insert({
+      user_id: userId,
+      workspace_id: workspaceId,
+      workspace_name: workspaceName,
+      removed_by: removedBy,
+    });
+    if (error) throw new Error(error.message);
+  },
+
   async findMembers(workspaceId, accessToken) {
     const { data, error } = await forUser(accessToken)
       .rpc("workspace_member_profiles", { p_workspace: workspaceId })

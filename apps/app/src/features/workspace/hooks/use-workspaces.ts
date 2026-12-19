@@ -16,10 +16,12 @@ export function useReceivedInvitations() {
   });
 }
 
-export function useWorkspaceMembers(workspaceId: string) {
+/** `enabled` faux : pas de requête (fenêtre fermée, espace pas encore connu). */
+export function useWorkspaceMembers(workspaceId: string, enabled = true) {
   return useQuery({
     queryKey: ["workspace", workspaceId, "members"],
     queryFn: () => api.workspaces.members.list(workspaceId),
+    enabled: enabled && workspaceId !== "",
   });
 }
 

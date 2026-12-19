@@ -113,6 +113,20 @@ export class WorkspaceService {
     }
 
     await this.workspaces.removeMember(id, targetId, accessToken);
+
+    // Quitter soi-même ne se notifie pas : la personne le sait. Retirée par un admin, elle le
+    // saura à sa prochaine ouverture du canal. Le retrait est fait : une panne ici ne l'annule pas.
+    if (!leaving) {
+      try {
+        await this.workspaces.recordRemoval(id, workspace.name, targetId, actorId, accessToken);
+      } catch (error) {
+        logger.warn(
+          "workspace",
+          "Retrait non consigné pour l'annonce.",
+          error instanceof Error ? error.message : error,
+        );
+      }
+    }
   }
 
   async listInvitations(

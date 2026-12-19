@@ -30,12 +30,23 @@ export function invitationAnnouncement(
   return `${greeting}, vous avez ${invitations.length} invitations dans de nouveaux espaces collaboratifs : ${names.join(", ")}.\n\n[Voir les invitations](/collaboration)`;
 }
 
+/** Ce que le service du canal attend d'un annonceur : un message posé, ou non. */
+export interface ChannelAnnouncer {
+  announce(input: {
+    userId: string;
+    email: string;
+    displayName: string | null;
+    channelId: string;
+    accessToken: string;
+  }): Promise<boolean>;
+}
+
 /**
  * Dit à l'utilisateur, dans son canal permanent, qu'une invitation l'attend.
  *
  * L'assistant n'exécute rien ici : il écrit un message, l'utilisateur répond ou non (§12.1).
  */
-export class InvitationAnnouncer {
+export class InvitationAnnouncer implements ChannelAnnouncer {
   constructor(
     private readonly invitations: IReceivedInvitations,
     private readonly announcements: IInvitationAnnouncementRepository,
@@ -90,4 +101,20 @@ export class InvitationAnnouncer {
       return false;
     }
   }
+}
+
+/**
+ * Plusieurs annonceurs, un seul appel : tous passent, même si l'un a déjà posé son message.
+ * Vrai dès que l'un d'eux a écrit, pour que le canal relise son compteur de non lus.
+ */
+export function combineAnnouncers(...announcers: ChannelAnnouncer[]): ChannelAnnouncer {
+  return {
+    async announce(input) {
+      let posted = false;
+      for (const announcer of announcers) {
+        if (await announcer.announce(input)) posted = true;
+      }
+      return posted;
+    },
+  };
 }
