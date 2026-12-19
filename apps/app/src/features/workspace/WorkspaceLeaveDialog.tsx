@@ -2,7 +2,11 @@ import { useRouter } from "expo-router";
 import type { Workspace } from "@jc/domain";
 import { useAuth } from "@/shared/providers/auth-provider";
 import { Modal } from "@/shared/ui/modal";
-import { useWorkspaceActions, workspaceErrorMessage } from "./hooks/use-workspaces";
+import {
+  useWorkspaceActions,
+  useWorkspaceMembers,
+  workspaceErrorMessage,
+} from "./hooks/use-workspaces";
 
 export type WorkspaceLeaveDialogProps = {
   /** `null` = fenêtre fermée. */
@@ -21,8 +25,13 @@ export function WorkspaceLeaveDialog({ workspace, onClose }: WorkspaceLeaveDialo
   const { session } = useAuth();
   const { removeMember } = useWorkspaceActions();
   const selfId = session?.user.id;
+  const members = useWorkspaceMembers(workspace?.id ?? "", workspace !== null);
 
   if (!workspace || !selfId) return null;
+
+  // Le serveur le refuse aussi (409) : on le dit d'avance plutôt que de laisser cliquer pour rien.
+  const admins = (members.data ?? []).filter((member) => member.role === "admin");
+  const soleAdmin = admins.length === 1 && admins[0]?.userId === selfId;
 
   return (
     <Modal
@@ -30,7 +39,11 @@ export function WorkspaceLeaveDialog({ workspace, onClose }: WorkspaceLeaveDialo
       onClose={onClose}
       variant="confirm"
       title={`Quitter « ${workspace.name} » ?`}
-      description="Vous perdez l'accès à l'espace et à ses conversations. Seul un admin pourra vous réinviter."
+      description={
+        soleAdmin
+          ? "Vous êtes le seul admin : nommez d'abord un autre admin (menu « … » à droite de son nom, sur la page de l'espace). Un espace ne peut pas rester sans admin."
+          : "Vous perdez l'accès à l'espace et à ses conversations. Seul un admin pourra vous réinviter."
+      }
       error={workspaceErrorMessage(
         removeMember.error,
         "Le départ a échoué. Réessayez dans un instant.",
@@ -40,7 +53,7 @@ export function WorkspaceLeaveDialog({ workspace, onClose }: WorkspaceLeaveDialo
         {
           label: "Quitter",
           variant: "destructive",
-          disabled: removeMember.isPending,
+          disabled: removeMember.isPending || soleAdmin,
           onPress: () =>
             removeMember.mutate(
               { workspaceId: workspace.id, userId: selfId },

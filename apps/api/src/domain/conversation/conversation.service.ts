@@ -110,7 +110,7 @@ import type { DueOccurrence, TaskService } from "../task/task.service.js";
 import type { IMemoryRepository } from "../memory/memory.repository.interface.js";
 import type { IUserRepository } from "../user/user.repository.interface.js";
 import type { IConversationRepository } from "./conversation.repository.interface.js";
-import type { InvitationAnnouncer } from "./invitation-announcement.js";
+import type { ChannelAnnouncer } from "./invitation-announcement.js";
 
 /** Dossiers où se rangent d'office les réunions et les visios. */
 const SECTION_FOLDER_NAMES = { meeting: "Réunion", visio: "Visio" } as const;
@@ -441,7 +441,7 @@ export class ConversationService {
     /** Les tests du rangement le rétablissent ; en production, c'est `FOLDER_SUGGESTIONS_ENABLED`. */
     private readonly proposeFolders: boolean = FOLDER_SUGGESTIONS_ENABLED,
     /** Absent (tests) : le canal ne dit rien des invitations. */
-    private readonly invitations?: InvitationAnnouncer,
+    private readonly invitations?: ChannelAnnouncer,
     /**
      * Valide une proposition en attente. Injecté plutôt qu'importé : appliquer une suggestion relève de
      * `feature/assistant`, et `domain/` ne dépend jamais de `feature/`. Absent (tests), un « ok » va au modèle.

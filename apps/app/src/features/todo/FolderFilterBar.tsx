@@ -1,6 +1,10 @@
+import { useState } from "react";
 import { ScrollView, View } from "react-native";
+import { Check, ChevronDown } from "lucide-react-native";
 import type { ListPeriod } from "@jc/domain";
 import { Button } from "@/shared/ui/button";
+import { ContextMenu, type ContextMenuItem } from "@/shared/ui/context-menu";
+import { Icon } from "@/shared/ui/icon";
 import { Text } from "@/shared/ui/text";
 import type { FolderChoice } from "@/shared/hooks/use-folder-choices";
 
@@ -25,10 +29,9 @@ const PERIODS: { value: ListPeriod; label: string }[] = [
 /**
  * Filtre par dossier de l'onglet Mes listes.
  *
- * Des boutons alignés plutôt qu'un menu déroulant : le choix se lit sans
- * l'ouvrir, et il y a rarement plus de quelques dossiers porteurs de listes.
- * C'est déjà la forme du rangement dans la fenêtre d'une liste — un seul
- * vocabulaire visuel pour la même notion.
+ * Les dossiers tiennent dans un menu déroulant : des boutons alignés, un par
+ * dossier, prenaient la place des tâches dès que les dossiers se multipliaient.
+ * Passé et Sans date restent des boutons, ce sont des périodes.
  *
  * Rien à filtrer, rien à afficher : la barre disparaît tant que les listes
  * tiennent toutes au même endroit.
@@ -41,6 +44,33 @@ export function FolderFilterBar({
   period,
   onPeriodChange,
 }: FolderFilterBarProps) {
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
+
+  const choose = (next: string | null | undefined) => {
+    setMenu(null);
+    onChange(next);
+  };
+  const entry = (
+    label: string,
+    chosen: boolean,
+    next: string | null | undefined,
+  ): ContextMenuItem => ({
+    label,
+    onPress: () => choose(next),
+    ...(chosen ? { icon: Check } : {}),
+  });
+  const items: ContextMenuItem[] = [
+    entry("Tous les dossiers", value === undefined, undefined),
+    ...folders.map((folder) => entry(folder.name, value === folder.id, folder.id)),
+    ...(hasUnfiled ? [entry("Sans dossier", value === null, null)] : []),
+  ];
+  const currentLabel =
+    value === undefined
+      ? "Tous les dossiers"
+      : value === null
+        ? "Sans dossier"
+        : (folders.find((folder) => folder.id === value)?.name ?? "Dossier");
+
   return (
     <ScrollView
       horizontal
@@ -64,42 +94,24 @@ export function FolderFilterBar({
 
       {folders.length > 0 ? <View className="bg-border mx-1 h-5 w-px" /> : null}
 
+      {/* Un seul bouton, quel que soit le nombre de dossiers : une rangée de boutons mangeait
+          la place des tâches (Yann, 19 décembre : « je n'arrive plus à lire les tâches »). */}
       {folders.length > 0 ? (
         <Button
           size="sm"
-          variant={value === undefined ? "secondary" : "outline"}
-          onPress={() => onChange(undefined)}
+          variant={value === undefined ? "outline" : "secondary"}
+          onPress={(event) => setMenu({ x: event.nativeEvent.pageX, y: event.nativeEvent.pageY })}
           accessibilityRole="button"
-          accessibilityState={{ selected: value === undefined }}
+          accessibilityLabel={`Dossier : ${currentLabel}`}
+          className="gap-1.5"
         >
-          <Text>Tous</Text>
+          <Text>{currentLabel}</Text>
+          <Icon as={ChevronDown} size={14} className="text-muted-foreground" />
         </Button>
       ) : null}
 
-      {folders.map((folder) => (
-        <Button
-          key={folder.id}
-          size="sm"
-          variant={value === folder.id ? "secondary" : "outline"}
-          onPress={() => onChange(folder.id)}
-          accessibilityRole="button"
-          accessibilityState={{ selected: value === folder.id }}
-        >
-          <Text>{folder.name}</Text>
-        </Button>
-      ))}
-
-      {/* En dernier : ce qui n'est rangé nulle part n'est pas un dossier. */}
-      {hasUnfiled && folders.length > 0 ? (
-        <Button
-          size="sm"
-          variant={value === null ? "secondary" : "outline"}
-          onPress={() => onChange(null)}
-          accessibilityRole="button"
-          accessibilityState={{ selected: value === null }}
-        >
-          <Text>Sans dossier</Text>
-        </Button>
+      {menu ? (
+        <ContextMenu x={menu.x} y={menu.y} items={items} onClose={() => setMenu(null)} />
       ) : null}
     </ScrollView>
   );

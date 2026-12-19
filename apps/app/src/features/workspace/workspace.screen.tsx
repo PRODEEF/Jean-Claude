@@ -227,19 +227,18 @@ function MemberRow({
     .join(" · ");
 
   return (
-    <View className="min-h-14 flex-row items-center gap-3 px-4 py-3">
+    <View className="min-h-11 flex-row items-center gap-3 px-4 py-1.5">
+      {/* Nom, adresse et statut sur une seule ligne : plus compact (Yann, 19 décembre). */}
       <View className="min-w-0 flex-1">
         <Text className="text-sm font-medium" numberOfLines={1}>
           {memberName(member)}
           {isSelf ? (
             <Text className="text-sm font-normal text-muted-foreground"> (vous)</Text>
           ) : null}
+          {details ? (
+            <Text className="text-xs font-normal text-muted-foreground">{` · ${details}`}</Text>
+          ) : null}
         </Text>
-        {details ? (
-          <Text className="text-xs text-muted-foreground" numberOfLines={1}>
-            {details}
-          </Text>
-        ) : null}
       </View>
 
       {onMenu ? (
@@ -403,16 +402,22 @@ function ConversationsSection({ workspace }: { workspace: Workspace }) {
 
   return (
     <View className="gap-3">
-      <SectionTitle>CONVERSATIONS</SectionTitle>
-      <Input
-        value={title}
-        onChangeText={setTitle}
-        onSubmitEditing={submit}
-        placeholder="Nom de la conversation"
-        maxLength={120}
-        returnKeyType="done"
-        accessibilityLabel="Nom de la conversation"
-      />
+      <SectionTitle>Conversations</SectionTitle>
+      <View className="flex-row items-center gap-2">
+        <Input
+          className="flex-1"
+          value={title}
+          onChangeText={setTitle}
+          onSubmitEditing={submit}
+          placeholder="Nom de la conversation"
+          maxLength={120}
+          returnKeyType="done"
+          accessibilityLabel="Nom de la conversation"
+        />
+        <Button onPress={submit} disabled={!trimmed || create.isPending}>
+          <Text>Démarrer la conversation</Text>
+        </Button>
+      </View>
       {create.error ? (
         <Text className="text-sm text-destructive">
           {workspaceErrorMessage(
@@ -421,11 +426,6 @@ function ConversationsSection({ workspace }: { workspace: Workspace }) {
           )}
         </Text>
       ) : null}
-      <View className="items-start">
-        <Button onPress={submit} disabled={!trimmed || create.isPending}>
-          <Text>Démarrer la conversation</Text>
-        </Button>
-      </View>
     </View>
   );
 }
@@ -433,19 +433,23 @@ function ConversationsSection({ workspace }: { workspace: Workspace }) {
 /** Quitter, et pour un admin supprimer : deux gestes rouges, chacun confirmé. */
 function LeaveDeleteSection({ workspace }: { workspace: Workspace }) {
   const { session } = useAuth();
+  const { palette } = useTheme();
   const [leaving, setLeaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
   if (!session?.user.id) return null;
 
+  // Contour rouge, fond blanc : un rouge moins agressif qu'un bouton plein (Yann, 19 décembre).
+  const redOutline = { borderColor: palette.danger } as const;
+
   return (
     <View className="items-stretch gap-3">
-      <Button variant="destructive" onPress={() => setLeaving(true)}>
-        <Text>QUITTER L'ESPACE</Text>
+      <Button variant="outline" style={redOutline} onPress={() => setLeaving(true)}>
+        <Text style={{ color: palette.danger }}>QUITTER L'ESPACE</Text>
       </Button>
       {workspace.role === "admin" ? (
-        <Button variant="destructive" onPress={() => setDeleting(true)}>
-          <Text>SUPPRIMER L'ESPACE</Text>
+        <Button variant="outline" style={redOutline} onPress={() => setDeleting(true)}>
+          <Text style={{ color: palette.danger }}>SUPPRIMER L'ESPACE</Text>
         </Button>
       ) : null}
 
@@ -476,7 +480,7 @@ function WorkspaceDeleteDialog({
 }) {
   const router = useRouter();
   const { remove } = useWorkspaceActions();
-  const members = useWorkspaceMembers(workspace?.id ?? "");
+  const members = useWorkspaceMembers(workspace?.id ?? "", workspace !== null);
   const [typed, setTyped] = useState("");
 
   if (!workspace) return null;
@@ -519,8 +523,8 @@ function WorkspaceDeleteDialog({
       {others > 0 ? (
         <Text className="text-sm text-destructive">
           {others === 1
-            ? "Pour supprimer l'espace, retirez d'abord l'autre membre (menu « … » à droite de son nom)."
-            : `Pour supprimer l'espace, retirez d'abord les ${others} autres membres (menu « … » à droite de leur nom).`}
+            ? "Pour supprimer l'espace, retirez d'abord l'autre membre (menu « … » à droite de son nom). Il en sera prévenu."
+            : `Pour supprimer l'espace, retirez d'abord les ${others} autres membres (menu « … » à droite de leur nom). Ils en seront prévenus.`}
         </Text>
       ) : null}
       <Text className="text-sm">Pour confirmer, écrivez le nom de l'espace :</Text>
