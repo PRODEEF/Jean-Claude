@@ -25,6 +25,17 @@ export interface IWorkspaceRepository {
     accessToken: string,
   ): Promise<void>;
   removeMember(workspaceId: string, userId: string, accessToken: string): Promise<void>;
+  /**
+   * Retient qu'un admin a retiré `userId` de l'espace, pour le lui dire dans son canal.
+   * `workspaceName` est copié : l'espace peut disparaître avant que la personne se reconnecte.
+   */
+  recordRemoval(
+    workspaceId: string,
+    workspaceName: string,
+    userId: string,
+    removedBy: string,
+    accessToken: string,
+  ): Promise<void>;
 
   findPendingInvitations(workspaceId: string, accessToken: string): Promise<WorkspaceInvitation[]>;
   /** `null` si une invitation attend déjà cette adresse dans cet espace. */
