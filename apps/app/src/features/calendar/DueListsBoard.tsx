@@ -126,7 +126,7 @@ export function DueListsBoard({
   const today = new Date();
   const [listTarget, setListTarget] = useState<TaskListTarget | null>(null);
   const [eventTarget, setEventTarget] = useState<EventDialogTarget | null>(null);
-  const [deletingList, setDeletingList] = useState<TaskList | null>(null);
+  const [deleting, setDeleting] = useState<{ list: TaskList; occurrenceAt?: string } | null>(null);
   const [openedTask, setOpenedTask] = useState<Task | null>(null);
   // Resserré sur grand écran seulement : un mois entier de listes tient mal
   // sur téléphone où l'espace généreux protège du doigt, mais gagne à se
@@ -514,7 +514,9 @@ export function DueListsBoard({
                         folders={folders}
                         onOpenTask={setOpenedTask}
                         onEditList={(target) => setListTarget({ mode: "edit", list: target })}
-                        onDeleteList={setDeletingList}
+                        onDeleteList={(target, occurrenceAt) =>
+                          setDeleting({ list: target, ...(occurrenceAt ? { occurrenceAt } : {}) })
+                        }
                         onTitleEnter={(side) => setDraftMain({ listId: list.id, side })}
                       />
                       {draftMain?.listId === list.id && draftMain.side === "after" ? (
@@ -561,7 +563,11 @@ export function DueListsBoard({
 
       <EventFormDialog target={eventTarget} onClose={() => setEventTarget(null)} />
       <TaskListDialog target={listTarget} onClose={() => setListTarget(null)} />
-      <TaskListDeleteDialog list={deletingList} onClose={() => setDeletingList(null)} />
+      <TaskListDeleteDialog
+        list={deleting?.list ?? null}
+        occurrenceAt={deleting?.occurrenceAt}
+        onClose={() => setDeleting(null)}
+      />
       <TaskDialog task={editedTask} onClose={() => setOpenedTask(null)} />
     </View>
   );
@@ -789,7 +795,8 @@ function DueList({
   folders: FolderChoice[];
   onOpenTask: (task: Task) => void;
   onEditList: (list: TaskList) => void;
-  onDeleteList: (list: TaskList) => void;
+  /** `occurrenceAt` : la date de la série sur laquelle on a cliqué, pour ne supprimer que celle-là. */
+  onDeleteList: (list: TaskList, occurrenceAt?: string) => void;
   onTitleEnter: (side: "before" | "after") => void;
 }) {
   // Le glisser-déposer n'existe que sur le web : sans lui, la poignée serait
@@ -814,7 +821,7 @@ function DueList({
         query=""
         onOpenTask={onOpenTask}
         onEdit={() => onEditList(card)}
-        onDelete={() => onDeleteList(saved)}
+        onDelete={() => onDeleteList(saved, list.occurrenceAt)}
         onTitleEnter={onTitleEnter}
         {...(subset ? { visibleTaskIds: list.tasks.map((task) => task.id) } : {})}
         {...(dueOn ? { dueOnForNew: dueOn } : {})}

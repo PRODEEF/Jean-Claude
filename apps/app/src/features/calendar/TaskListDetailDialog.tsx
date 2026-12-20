@@ -4,11 +4,10 @@ import { useRouter } from "expo-router";
 import { Pencil, Trash2 } from "lucide-react-native";
 import type { TaskList, TaskListWithTasks } from "@jc/domain";
 import { openTaskCount } from "@jc/domain";
-import { ApiError } from "@jc/api-client";
 import { Modal } from "@/shared/ui/modal";
 import { Text } from "@/shared/ui/text";
 import { TaskRow } from "@/features/todo/TaskRow";
-import { useTaskActions } from "@/shared/hooks/use-task-lists";
+import { TaskListDeleteDialog } from "@/features/todo/TaskListDeleteDialog";
 import { remainingLabel } from "./DayAgenda";
 
 export type TaskListDetailDialogProps = {
@@ -39,38 +38,12 @@ function Detail({
   onEdit: (list: TaskList) => void;
 }) {
   const router = useRouter();
-  const { removeList } = useTaskActions();
   const [confirmingDelete, setConfirmingDelete] = useState(false);
-  const [error, setError] = useState<string | null>(null);
 
+  // Une liste qui se répète demande « cette date seulement » ou « toute la série » :
+  // `occurrenceAt` est la date cliquée dans l'agenda.
   if (confirmingDelete) {
-    return (
-      <Modal
-        open
-        onClose={onClose}
-        variant="confirm"
-        title={`Supprimer « ${list.title} » ?`}
-        description="Les tâches de cette liste seront supprimées avec elle."
-        error={error}
-        actions={[
-          {
-            label: "Annuler",
-            onPress: () => setConfirmingDelete(false),
-            disabled: removeList.isPending,
-          },
-          {
-            label: "Supprimer",
-            variant: "destructive",
-            disabled: removeList.isPending,
-            onPress: () =>
-              removeList.mutate(list.id, {
-                onSuccess: onClose,
-                onError: (cause) => setError(toMessage(cause)),
-              }),
-          },
-        ]}
-      />
-    );
+    return <TaskListDeleteDialog list={list} occurrenceAt={list.occurrenceAt} onClose={onClose} />;
   }
 
   return (
@@ -115,14 +88,4 @@ function Detail({
       )}
     </Modal>
   );
-}
-
-/**
- * Un 400 vient de nos propres règles et porte un message écrit pour
- * l'utilisateur. Tout le reste est remplacé : une panne technique peut
- * transporter des fragments de requête.
- */
-function toMessage(cause: Error): string {
-  if (cause instanceof ApiError && cause.status === 400) return cause.message;
-  return "La suppression a échoué. Réessayez dans un instant.";
 }
