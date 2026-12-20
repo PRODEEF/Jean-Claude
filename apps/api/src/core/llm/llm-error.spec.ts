@@ -1,4 +1,4 @@
-import { isUnknownModel, toHttpException } from "./llm-error.js";
+import { canFallBackToDefault, isUnknownModel, toHttpException } from "./llm-error.js";
 
 /**
  * Forme d'une erreur du SDK `ai` : un objet portant `statusCode` et un message
@@ -91,5 +91,31 @@ describe("isUnknownModel", () => {
   it("ne confond pas une autre panne avec un modèle inconnu", () => {
     expect(isUnknownModel(Object.assign(new Error("quota"), { statusCode: 429 }))).toBe(false);
     expect(isUnknownModel(null)).toBe(false);
+  });
+});
+
+describe("canFallBackToDefault", () => {
+  it("accepte une panne générique du modèle choisi", () => {
+    expect(canFallBackToDefault(new Error("le modèle a refusé la requête"))).toBe(true);
+  });
+
+  it("accepte un modèle inconnu du Gateway", () => {
+    const notFound = Object.assign(new Error("inconnu"), { name: "GatewayModelNotFoundError" });
+    expect(canFallBackToDefault(notFound)).toBe(true);
+  });
+
+  it("refuse un quota, que le modèle par défaut subirait aussi", () => {
+    expect(canFallBackToDefault(Object.assign(new Error("quota"), { statusCode: 429 }))).toBe(
+      false,
+    );
+    expect(canFallBackToDefault(Object.assign(new Error("crédit"), { statusCode: 402 }))).toBe(
+      false,
+    );
+  });
+
+  it("refuse un délai dépassé : l'utilisateur a déjà attendu", () => {
+    expect(
+      canFallBackToDefault(Object.assign(new Error("trop long"), { name: "TimeoutError" })),
+    ).toBe(false);
   });
 });

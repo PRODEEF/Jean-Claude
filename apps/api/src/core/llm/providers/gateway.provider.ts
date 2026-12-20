@@ -3,7 +3,7 @@ import { createGateway, jsonSchema, streamText, tool, type ToolSet } from "ai";
 import type { HTTPException } from "hono/http-exception";
 import { config } from "../../config.js";
 import { logger } from "../../logger.js";
-import { isUnknownModel, toHttpException } from "../llm-error.js";
+import { canFallBackToDefault, toHttpException } from "../llm-error.js";
 
 const SCOPE = "gateway.provider";
 import type {
@@ -92,10 +92,15 @@ class GatewayProvider implements LlmProvider {
       }
     } catch (error) {
       const raw = error instanceof AttemptFailure ? error.raw : error;
-      // Un modèle choisi que le Gateway ne connaît pas : réponse du modèle par
-      // défaut plutôt qu'une erreur, tant que rien n'est encore parti.
-      if (!started && model !== this.model && isUnknownModel(raw)) {
-        logger.warn(SCOPE, `Modèle inconnu du Gateway, repli sur ${this.model} : ${model}`);
+      // Un modèle choisi qui ne répond pas (inconnu du Gateway, préversion qui refuse la
+      // requête) : réponse du modèle par défaut plutôt qu'une erreur, tant que rien n'est
+      // encore parti.
+      if (!started && model !== this.model && canFallBackToDefault(raw)) {
+        logger.warn(
+          SCOPE,
+          `Modèle choisi en échec, repli sur ${this.model} : ${model}`,
+          raw instanceof Error ? raw.message : raw,
+        );
         try {
           yield* this.attempt(request, this.model);
           return;
