@@ -18,6 +18,10 @@ export type TurnPhases = {
   endedAt: number;
   /** Outils appelés par le modèle au premier appel. */
   tools: string[];
+  /** Modèle demandé par l'utilisateur, `null` s'il n'en a pas choisi. */
+  requestedModel?: string | null;
+  /** Modèle qui a réellement répondu : différent du demandé quand le repli a joué. */
+  usedModel?: string | null;
 };
 
 const seconds = (ms: number) => `${(Math.max(0, ms) / 1000).toFixed(1)} s`;
@@ -34,7 +38,8 @@ export function describeTurn(phases: TurnPhases): string {
   return (
     `Tour complet : avant le modèle ${seconds(before)}, premier appel ${seconds(first)}, ` +
     `second appel ${phases.secondCallMs > 0 ? seconds(phases.secondCallMs) : "—"}, ` +
-    `après ${seconds(after)}, total ${seconds(total)}, outils : ${tools}.`
+    `après ${seconds(after)}, total ${seconds(total)}, outils : ${tools}, ` +
+    `modèle demandé ${phases.requestedModel ?? "par défaut"}, répondu ${phases.usedModel ?? "—"}.`
   );
 }
 
