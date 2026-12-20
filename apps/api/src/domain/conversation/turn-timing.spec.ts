@@ -12,7 +12,7 @@ describe("describeTurn", () => {
 
   it("découpe le tour : avant le modèle, premier appel, après, total", () => {
     expect(describeTurn(base)).toBe(
-      "Tour complet : avant le modèle 3.0 s, premier appel 0.8 s, second appel —, après 1.2 s, total 5.0 s, outils : aucun.",
+      "Tour complet : avant le modèle 3.0 s, premier appel 0.8 s, second appel —, après 1.2 s, total 5.0 s, outils : aucun, modèle demandé par défaut, répondu —.",
     );
   });
 
@@ -25,7 +25,19 @@ describe("describeTurn", () => {
   });
 
   it("nomme tous les outils appelés", () => {
-    expect(describeTurn({ ...base, tools: ["a", "b"] })).toContain("outils : a, b.");
+    expect(describeTurn({ ...base, tools: ["a", "b"] })).toContain("outils : a, b,");
+  });
+
+  it("dit le modèle demandé et celui qui a répondu, pour repérer un repli", () => {
+    const line = describeTurn({
+      ...base,
+      requestedModel: "mistral/mistral-5-flash",
+      usedModel: "mistral/ministral-14b",
+    });
+
+    expect(line).toContain(
+      "modèle demandé mistral/mistral-5-flash, répondu mistral/ministral-14b.",
+    );
   });
 
   it("ne rend jamais une durée négative", () => {
