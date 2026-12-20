@@ -152,66 +152,84 @@ export type AssistantModel = z.infer<typeof assistantModelSchema>;
  * Un `Record` et non un tableau : le compilateur refuse alors qu'un modèle
  * entre dans la liste sans qu'on ait écrit ce qu'il apporte.
  */
-const ASSISTANT_MODEL_DETAILS: Record<AssistantModel, { label: string; benefit: string }> = {
+const ASSISTANT_MODEL_DETAILS: Record<
+  AssistantModel,
+  { label: string; benefit: string; free: boolean }
+> = {
   "mistral/ministral-14b": {
     label: "Mistral",
     benefit: "Bon équilibre entre vitesse et finesse, au quotidien.",
+    free: true,
   },
   "mistral/mistral-small": {
     label: "Mistral Small",
     benefit: "Rapide et économe, hébergé en Europe.",
+    free: true,
   },
   "mistral/mistral-medium-3.5": {
     label: "Mistral Medium",
     benefit: "Plus fin que Mistral Small, tout en restant rapide.",
+    free: true,
   },
   "mistral/mistral-large-3": {
     label: "Mistral Large",
     benefit: "Le plus fin des modèles européens, un peu plus lent.",
+    free: true,
   },
   "mistral/mistral-large-4": {
     label: "Mistral Large 4",
     benefit: "Le plus récent des grands modèles européens, en préversion.",
+    free: false,
   },
   "mistral/mistral-5-flash": {
     label: "Mistral 5 Flash",
     benefit: "Nouvelle génération, rapide et réfléchi, en préversion.",
+    free: false,
   },
   "mistral/mistral-5-nano": {
     label: "Mistral 5 Nano",
     benefit: "Nouvelle génération, très économe, en préversion.",
+    free: true,
   },
   "mistral/ministral-8b": {
     label: "Ministral 8B",
     benefit: "Léger et rapide, pour les échanges courts.",
+    free: true,
   },
   "mistral/ministral-3b": {
     label: "Ministral 3B",
     benefit: "Le plus léger, pour des réponses immédiates.",
+    free: true,
   },
   "anthropic/claude-haiku-5.5": {
     label: "Claude Haiku",
     benefit: "Rapide et précis, pour le quotidien.",
+    free: false,
   },
   "anthropic/claude-sonnet-5.5": {
     label: "Claude Sonnet",
     benefit: "Très bon pour organiser, rédiger et suivre des consignes.",
+    free: false,
   },
   "anthropic/claude-opus-5.5": {
     label: "Claude Opus",
     benefit: "Le plus réfléchi, pour les demandes complexes. Plus lent.",
+    free: false,
   },
   "openai/gpt-5.5": {
     label: "GPT",
     benefit: "Polyvalent : il s'en sort sur à peu près tout.",
+    free: false,
   },
   "google/gemini-3-flash": {
     label: "Gemini Flash",
     benefit: "Rapide, et solide sur les longues demandes.",
+    free: false,
   },
   "spacexai/grok-4.6": {
     label: "Grok",
     benefit: "Un ton plus direct, moins policé que les autres.",
+    free: false,
   },
 };
 
@@ -219,6 +237,12 @@ export type AssistantModelChoice = {
   id: AssistantModel;
   label: string;
   benefit: string;
+  /**
+   * Accessible sans crédit AI Gateway (palier gratuit du Gateway). Relevé le 20 décembre sur le
+   * catalogue du Gateway (`availableToFreeTier`) : à revoir quand Vercel le change ou quand le
+   * compte achète du crédit.
+   */
+  free: boolean;
   /** Hébergement et opérateur en France/UE — affiché tel quel (§13.4.6). */
   sovereign: boolean;
 };
