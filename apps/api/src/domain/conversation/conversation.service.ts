@@ -1404,6 +1404,8 @@ export class ConversationService {
           secondCallMs,
           endedAt: Date.now(),
           tools: toolCalls.map((toolCall) => toolCall.name),
+          requestedModel: turnModel ?? null,
+          usedModel: model,
         }),
       );
 
