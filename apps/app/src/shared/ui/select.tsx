@@ -11,6 +11,8 @@ export type SelectOption<T extends string> = {
   label: string;
   /** Seconde ligne, sous le libellé — le bénéfice d'un modèle, par exemple. */
   description?: string;
+  /** Mot en gras à côté du libellé : vert pour `good`, rouge pour `bad` (gratuit / payant). */
+  badge?: { text: string; tone: "good" | "bad" };
 };
 
 export type SelectProps<T extends string> = {
@@ -27,6 +29,11 @@ export type SelectProps<T extends string> = {
   disabled?: boolean;
   accessibilityLabel: string;
 };
+
+/** Vert pour le bon côté, rouge pour l'autre : toujours les couleurs du thème, jamais une valeur en dur. */
+function badgeColor(tone: "good" | "bad", palette: { success: string; danger: string }): string {
+  return tone === "good" ? palette.success : palette.danger;
+}
 
 /** Espace entre le déclencheur et la liste, et marge minimale au bord de l'écran. */
 const GAP = spacing.xs;
@@ -119,6 +126,11 @@ export function Select<T extends string>({
           style={[styles.triggerText, { color: selected ? palette.text : palette.textMuted }]}
         >
           {selected?.label ?? placeholder}
+          {selected?.badge ? (
+            <Text style={{ color: badgeColor(selected.badge.tone, palette), fontWeight: "700" }}>
+              {` ${selected.badge.text}`}
+            </Text>
+          ) : null}
         </Text>
         <ChevronDown size={16} color={palette.textMuted} />
       </Pressable>
@@ -169,6 +181,16 @@ export function Select<T extends string>({
                   <View style={styles.itemText}>
                     <Text numberOfLines={1} style={[styles.label, { color: palette.text }]}>
                       {option.label}
+                      {option.badge ? (
+                        <Text
+                          style={{
+                            color: badgeColor(option.badge.tone, palette),
+                            fontWeight: "700",
+                          }}
+                        >
+                          {` ${option.badge.text}`}
+                        </Text>
+                      ) : null}
                     </Text>
                     {option.description ? (
                       <Text
