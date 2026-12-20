@@ -345,6 +345,9 @@ export function SettingsScreen() {
                 options={ASSISTANT_MODELS.map((model) => ({
                   value: model.id,
                   label: model.label,
+                  badge: model.free
+                    ? { text: "Gratuit", tone: "good" as const }
+                    : { text: "Payant", tone: "bad" as const },
                   description: model.sovereign
                     ? `${model.benefit} Hébergé en Europe.`
                     : model.benefit,
