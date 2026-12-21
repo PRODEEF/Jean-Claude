@@ -183,7 +183,7 @@ export function ConversationThread({
   // Rempli plus bas, une fois le volet connu : le flux l'appelle dès que Jean-Claude
   // commence une proposition (Yann, 1er décembre : « rien n'est instantané »).
   const proposing = useRef<() => void>(() => undefined);
-  const navigating = useRef<(action: "open" | "close") => void>(() => undefined);
+  const navigating = useRef<(action: "open" | "close", page?: boolean) => void>(() => undefined);
   const {
     messages,
     loadOlder,
@@ -200,7 +200,7 @@ export function ConversationThread({
     goToDedicatedConversation,
     restoreDraft,
     () => proposing.current(),
-    (action) => navigating.current(action),
+    (action, page) => navigating.current(action, page),
     turnSpeech,
   );
   const olderCursor = messages.data?.nextCursor ?? null;
@@ -217,7 +217,13 @@ export function ConversationThread({
     if (paneAvailable) openPane({ kind: "proposing", conversationId });
   };
   // Le serveur décide d'ouvrir ou de fermer le volet ; l'écran ne fait que le traduire.
-  navigating.current = (action) => {
+  navigating.current = (action, page) => {
+    // « Ouvre le calendrier » ouvre l'onglet Calendrier lui-même, en Todo : la même page que
+    // celle du menu, et non un volet qui en dériverait (Yann, 21 décembre).
+    if (action === "open" && page) {
+      router.push("/calendar?view=todo" as never);
+      return;
+    }
     if (!paneAvailable) return;
     if (action === "open") openPane({ kind: "todo" });
     else closePane();

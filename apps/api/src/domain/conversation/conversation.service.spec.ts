@@ -2089,11 +2089,62 @@ describe("ConversationService", () => {
 
         expect(callCount(llm)).toBe(0);
         expect(suggestions.create).not.toHaveBeenCalled();
-        expect(events).toContainEqual({ type: "navigate", action });
+        expect(events).toContainEqual(
+          action === "open"
+            ? { type: "navigate", action, page: true }
+            : { type: "navigate", action },
+        );
         expect(events.filter((event) => event.type === "text").map((event) => event.text)).toEqual([
           answer,
         ]);
       }
+    });
+
+    it("accuse « test » et « merci » en une ligne dans le canal, sans appeler le modèle", async () => {
+      for (const [content, answer] of [
+        ["Test", "Je suis là."],
+        ["Merci", "Avec plaisir."],
+      ] as const) {
+        const llm = makeLlmTurns([{ chunks: ["Ne doit jamais être lu."] }]);
+        const repo = makeRepository({
+          findById: jest.fn().mockResolvedValue(makeConversation({ kind: "assistant" })),
+          listMessages: jest.fn().mockResolvedValue({
+            items: [makeMessage({ id: "msg-user", role: "user", content })],
+            nextCursor: null,
+          }),
+        });
+
+        const events = await drain(makeService(repo, llm, makeSuggestionRepository()), {
+          content,
+          inputMode: "text",
+          attachmentIds: [],
+        });
+
+        expect(callCount(llm)).toBe(0);
+        expect(events.filter((event) => event.type === "text").map((event) => event.text)).toEqual([
+          answer,
+        ]);
+      }
+    });
+
+    it("laisse le modèle répondre à « test » dans une conversation classique", async () => {
+      const content = "Test";
+      const llm = makeLlmTurns([{ chunks: ["Bien reçu."] }]);
+      const repo = makeRepository({
+        findById: jest.fn().mockResolvedValue(makeConversation({ kind: "chat" })),
+        listMessages: jest.fn().mockResolvedValue({
+          items: [makeMessage({ id: "msg-user", role: "user", content })],
+          nextCursor: null,
+        }),
+      });
+
+      await drain(makeService(repo, llm, makeSuggestionRepository()), {
+        content,
+        inputMode: "text",
+        attachmentIds: [],
+      });
+
+      expect(callCount(llm)).toBe(1);
     });
 
     it("ouvre le volet puis pose le rendez-vous d'un ordre composé, sans appeler le modèle", async () => {

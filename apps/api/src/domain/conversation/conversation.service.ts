@@ -60,6 +60,7 @@ import { parseDateConflict } from "./simple-date-check.js";
 import { MANY_DURATION_MINUTES } from "./simple-many.js";
 import { readSimpleOrder } from "./simple-orders.js";
 import { foldText, type ShoppingContext, type SimpleShopping } from "./simple-shopping.js";
+import { parseSmallTalk } from "./simple-smalltalk.js";
 import { parseNavigation } from "./simple-navigation.js";
 import {
   hhmm,
@@ -1053,12 +1054,28 @@ export class ConversationService {
     // lue plus bas comme n'importe quel ordre.
     const navigation = command === null ? parseNavigation(lastUserText) : null;
     if (navigation && navigation.rest === null) {
-      yield { type: "navigate", action: navigation.action };
+      yield {
+        type: "navigate",
+        action: navigation.action,
+        ...(navigation.action === "open" ? { page: true } : {}),
+      };
       yield* this.answerFixedMessage(navigation.message, conversationId, userId, accessToken);
       return;
     }
     if (navigation && navigation.action === "open") {
       yield { type: "navigate", action: "open" };
+    }
+
+    // Un « test » ou un « merci » seul, dans le canal permanent : un accusé d'une
+    // ligne, sans modèle (Yann, 13 décembre : « beaucoup plus concis et réactif »). Dans une
+    // conversation classique, un merci reste une réplique que le modèle peut prolonger.
+    const smallTalk =
+      conversation.kind === "assistant" && command === null && navigation === null
+        ? parseSmallTalk(lastUserText)
+        : null;
+    if (smallTalk !== null) {
+      yield* this.answerFixedMessage(smallTalk, conversationId, userId, accessToken);
+      return;
     }
 
     // Sans l'outil de rangement, la commande n'aurait rien à appeler : on le dit.
