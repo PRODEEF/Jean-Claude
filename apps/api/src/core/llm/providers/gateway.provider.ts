@@ -95,7 +95,7 @@ class GatewayProvider implements LlmProvider {
       // Un modèle choisi qui ne répond pas (inconnu du Gateway, préversion qui refuse la
       // requête) : réponse du modèle par défaut plutôt qu'une erreur, tant que rien n'est
       // encore parti.
-      if (!started && model !== this.model && canFallBackToDefault(raw)) {
+      if (!started && model !== this.model && canFallBackToDefault(raw, model, this.model)) {
         logger.warn(
           SCOPE,
           `Modèle choisi en échec, repli sur ${this.model} : ${model}`,
