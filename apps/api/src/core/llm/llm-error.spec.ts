@@ -95,27 +95,33 @@ describe("isUnknownModel", () => {
 });
 
 describe("canFallBackToDefault", () => {
+  const CHOSEN = "mistral/mistral-5-flash";
+  const DEFAULT = "mistral/ministral-14b";
+  const status = (code: number) => Object.assign(new Error("amont"), { statusCode: code });
+
   it("accepte une panne générique du modèle choisi", () => {
-    expect(canFallBackToDefault(new Error("le modèle a refusé la requête"))).toBe(true);
+    expect(canFallBackToDefault(new Error("refus"), CHOSEN, DEFAULT)).toBe(true);
   });
 
   it("accepte un modèle inconnu du Gateway", () => {
     const notFound = Object.assign(new Error("inconnu"), { name: "GatewayModelNotFoundError" });
-    expect(canFallBackToDefault(notFound)).toBe(true);
+    expect(canFallBackToDefault(notFound, CHOSEN, DEFAULT)).toBe(true);
   });
 
-  it("refuse un quota, que le modèle par défaut subirait aussi", () => {
-    expect(canFallBackToDefault(Object.assign(new Error("quota"), { statusCode: 429 }))).toBe(
-      false,
-    );
-    expect(canFallBackToDefault(Object.assign(new Error("crédit"), { statusCode: 402 }))).toBe(
-      false,
-    );
+  it("accepte un crédit épuisé : le modèle par défaut est du palier gratuit", () => {
+    expect(canFallBackToDefault(status(402), "anthropic/claude-opus-5.5", DEFAULT)).toBe(true);
+  });
+
+  it("accepte une limite de débit quand le modèle par défaut est chez un autre éditeur", () => {
+    expect(canFallBackToDefault(status(429), "openai/gpt-5.5", DEFAULT)).toBe(true);
+  });
+
+  it("refuse une limite de débit du même éditeur : la même limite attend le modèle par défaut", () => {
+    expect(canFallBackToDefault(status(429), CHOSEN, DEFAULT)).toBe(false);
   });
 
   it("refuse un délai dépassé : l'utilisateur a déjà attendu", () => {
-    expect(
-      canFallBackToDefault(Object.assign(new Error("trop long"), { name: "TimeoutError" })),
-    ).toBe(false);
+    const timeout = Object.assign(new Error("trop long"), { name: "TimeoutError" });
+    expect(canFallBackToDefault(timeout, CHOSEN, DEFAULT)).toBe(false);
   });
 });
