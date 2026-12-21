@@ -399,14 +399,32 @@ export function projectOccurrences(
  * n'ouvre pas une seconde entrée, qui montrerait la liste deux fois ce jour-là.
  */
 export function datedLists(lists: TaskListWithTasks[]): TaskListWithTasks[] {
+  // Une série arrive ici en autant de copies que de dates (`withOccurrences`), toutes avec les
+  // mêmes tâches. Sans ce relevé, une tâche datée d'une série ouvrait une entrée « à son jour »
+  // pour chaque copie : neuf « Kiné » le même mardi (Yann, 21 décembre, « Carte Vital »).
+  // Un jour où la liste a déjà sa propre entrée n'en ouvre pas une seconde, et un même jour
+  // de tâches n'est posé qu'une fois par liste.
+  const ownDays = new Map<string, Set<string>>();
+  for (const list of lists) {
+    if (list.dueAt === null) continue;
+    const days = ownDays.get(list.id) ?? new Set<string>();
+    days.add(calendarDayOf(new Date(list.dueAt)));
+    ownDays.set(list.id, days);
+  }
+  const placed = new Set<string>();
+
   return lists.flatMap((list) => {
     const listDay = list.dueAt === null ? null : calendarDayOf(new Date(list.dueAt));
 
     const tasksByDay = new Map<string, Task[]>();
     for (const task of list.tasks) {
       if (task.dueOn === null || task.dueOn === listDay) continue;
+      if (ownDays.get(list.id)?.has(task.dueOn)) continue;
+      const key = `${list.id}|${task.dueOn}`;
+      if (placed.has(key) && !tasksByDay.has(task.dueOn)) continue;
       tasksByDay.set(task.dueOn, [...(tasksByDay.get(task.dueOn) ?? []), task]);
     }
+    for (const day of tasksByDay.keys()) placed.add(`${list.id}|${day}`);
 
     const byTaskDay = [...tasksByDay].map(([day, tasks]) => ({
       ...list,
