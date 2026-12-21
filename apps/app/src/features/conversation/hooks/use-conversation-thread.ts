@@ -72,7 +72,7 @@ export function useConversationThread(
   /** Jean-Claude commence à préparer une proposition : l'écran peut ouvrir la Todo. */
   onProposing?: () => void,
   /** Le serveur ordonne d'ouvrir ou de fermer le volet (« ouvre le volet », « ferme-le »). */
-  onNavigate?: (action: "open" | "close") => void,
+  onNavigate?: (action: "open" | "close", page?: boolean) => void,
   /**
    * Suit le tour pour le dire à voix haute. Appelé depuis la boucle de réception, pas depuis un
    * effet de l'écran : la voix doit continuer jusqu'au bout quand on quitte le fil pour les mails.
@@ -233,7 +233,7 @@ export function useConversationThread(
           } else if (event.type === "proposing") {
             onProposing?.();
           } else if (event.type === "navigate") {
-            onNavigate?.(event.action);
+            onNavigate?.(event.action, event.page);
           } else if (event.type === "text") {
             streamed = true;
             accumulated += event.text;

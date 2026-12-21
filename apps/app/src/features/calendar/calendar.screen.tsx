@@ -309,6 +309,13 @@ export function CalendarScreen() {
     setEventDetail(event);
   };
 
+  // La vue demandée par l'adresse (« ouvre le calendrier » depuis une conversation, bandeau du
+  // volet) : elle l'emporte sur la vue d'ouverture du compte, et se rejoue si l'adresse change.
+  useEffect(() => {
+    const requested = asCalendarView(viewParam);
+    if (requested) setView(requested);
+  }, [viewParam]);
+
   // Lien d'un rappel : on se rend sur le jour, puis on ouvre le rendez-vous une fois lu.
   useEffect(() => {
     const match = dayParam ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(dayParam) : null;
@@ -736,6 +743,19 @@ function shiftAnchor(view: CalendarView, anchor: Date, direction: 1 | -1): Date 
  * septembre ») ne tient pas à côté des autres commandes du bandeau, et le
  * mois suffit à la situer.
  */
+function asCalendarView(value: string | undefined): CalendarView | null {
+  switch (value) {
+    case "day":
+    case "week":
+    case "month":
+    case "year":
+    case "todo":
+      return value;
+    default:
+      return null;
+  }
+}
+
 function periodLabel(view: CalendarView, anchor: Date): string {
   if (view === "day") return dayLabel(anchor);
   if (view === "week" || view === "month" || view === "todo") return monthLabel(anchor);
