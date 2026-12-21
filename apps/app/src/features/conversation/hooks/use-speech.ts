@@ -87,8 +87,31 @@ function prefetchKey(chunk: string): string {
 const PREFETCH_MAX = 4;
 const PREFETCH_TTL_MS = 60_000;
 
+/**
+ * Au plus deux fabrications de son à la fois. Un long message part en autant de morceaux, tous
+ * demandés d'un coup : six requêtes en 0,2 s (journaux du 20 décembre) dépassaient la limite du
+ * fournisseur de voix, et chaque échec en relançait une autre. Les morceaux suivants attendent
+ * leur tour ; le premier, qui décide du délai avant la voix, passe aussitôt.
+ */
+const MAX_SYNTHESES = 2;
+let running = 0;
+const waiting: (() => void)[] = [];
+
+async function withSlot<T>(task: () => Promise<T>): Promise<T> {
+  if (running >= MAX_SYNTHESES) await new Promise<void>((resolve) => waiting.push(resolve));
+  running += 1;
+  try {
+    return await task();
+  } finally {
+    running -= 1;
+    waiting.shift()?.();
+  }
+}
+
 function synthesizeChunk(chunk: string, signal?: AbortSignal): Promise<string> {
-  return api.speech.synthesize(chunk, signal, currentSpeechVoice()).then(URL.createObjectURL);
+  return withSlot(() => api.speech.synthesize(chunk, signal, currentSpeechVoice())).then(
+    URL.createObjectURL,
+  );
 }
 
 /** Le son d'un morceau : celui déjà préparé s'il y en a un, sinon une demande au serveur. */
