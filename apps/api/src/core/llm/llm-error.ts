@@ -105,11 +105,27 @@ export function isUnknownModel(error: unknown, depth = 0): boolean {
 /**
  * Le modèle choisi a-t-il échoué d'une façon que le modèle par défaut peut rattraper ?
  *
- * Un modèle inconnu du Gateway, ou une panne générique (503) : un modèle en préversion qui
- * refuse la requête (Mistral 5 Flash, 20 décembre) ne doit pas laisser l'assistant muet. Pas pour
- * un quota (429, 402), que le modèle par défaut subirait aussi, ni pour un délai dépassé (504) :
- * l'utilisateur a déjà attendu, un second essai le doublerait.
+ * - un modèle inconnu du Gateway, ou une panne générique (503) : un modèle en préversion qui
+ *   refuse la requête (Mistral 5 Flash, 20 décembre) ne doit pas laisser l'assistant muet ;
+ * - un crédit épuisé (402) : le modèle par défaut est du palier gratuit, il répond encore ;
+ * - une limite de débit (429) : seulement si le modèle par défaut est chez un autre éditeur, dont
+ *   la limite n'est pas celle qui vient d'être atteinte.
+ *
+ * Pas pour un délai dépassé (504) : l'utilisateur a déjà attendu, un second essai le doublerait.
  */
-export function canFallBackToDefault(error: unknown): boolean {
-  return isUnknownModel(error) || toHttpException(error).status === 503;
+export function canFallBackToDefault(
+  error: unknown,
+  requestedModel: string,
+  defaultModel: string,
+): boolean {
+  if (isUnknownModel(error)) return true;
+  switch (toHttpException(error).status) {
+    case 503:
+    case 402:
+      return true;
+    case 429:
+      return requestedModel.split("/")[0] !== defaultModel.split("/")[0];
+    default:
+      return false;
+  }
 }
