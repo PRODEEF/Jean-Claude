@@ -581,6 +581,35 @@ describe("datedLists", () => {
     ]);
   });
 
+  it("ne duplique pas la tâche datée d'une série : une entrée par jour, pas une par date de la série", () => {
+    // Une série à trois dates, une tâche « Carte Vital » datée du 22 : avant, chaque copie de la
+    // série ouvrait sa propre entrée au 22.
+    const serie = (day: number) =>
+      makeList({
+        dueAt: localIso(2026, 9, day),
+        rrule: "FREQ=WEEKLY",
+        tasks: [{ ...task("carte"), dueOn: "2026-09-22" }],
+      });
+
+    const entries = datedLists([serie(15), serie(29), serie(30)]);
+
+    // Le 22, la série n'a pas de date : une seule entrée, portant la tâche.
+    expect(listsOfDay(entries, new Date(2026, 8, 22))).toHaveLength(1);
+  });
+
+  it("n'ouvre pas d'entrée à part le jour où la série a déjà sa date", () => {
+    const serie = (day: number) =>
+      makeList({
+        dueAt: localIso(2026, 9, day),
+        rrule: "FREQ=WEEKLY",
+        tasks: [{ ...task("carte"), dueOn: "2026-09-22" }],
+      });
+
+    const entries = datedLists([serie(15), serie(22), serie(29)]);
+
+    expect(listsOfDay(entries, new Date(2026, 8, 22))).toHaveLength(1);
+  });
+
   it("regroupe les tâches d'une même liste dues le même jour", () => {
     const list = makeList({
       tasks: [
