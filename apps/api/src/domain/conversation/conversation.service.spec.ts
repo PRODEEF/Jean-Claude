@@ -2089,7 +2089,11 @@ describe("ConversationService", () => {
 
         expect(callCount(llm)).toBe(0);
         expect(suggestions.create).not.toHaveBeenCalled();
-        expect(events).toContainEqual({ type: "navigate", action });
+        expect(events).toContainEqual(
+          action === "open"
+            ? { type: "navigate", action, page: true }
+            : { type: "navigate", action },
+        );
         expect(events.filter((event) => event.type === "text").map((event) => event.text)).toEqual([
           answer,
         ]);

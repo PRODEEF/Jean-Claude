@@ -202,7 +202,16 @@ export const messageStreamEventSchema = z.discriminatedUnion("type", [
    * Ordre d'ouvrir ou de fermer le volet « Calendrier – Todo » (« ouvre le volet », « ferme-le »).
    * Décidé par le serveur ; l'app ne fait que le traduire. Aucune donnée ne change : pas de carte.
    */
-  z.object({ type: z.literal("navigate"), action: z.enum(["open", "close"]) }),
+  z.object({
+    type: z.literal("navigate"),
+    action: z.enum(["open", "close"]),
+    /**
+     * Ouvrir la vraie page Calendrier plutôt que le volet de droite : un ordre qui n'est que
+     * « ouvre le calendrier » (Yann, 21 décembre). Un ordre composé garde le volet, où la carte
+     * à valider se pose.
+     */
+    page: z.boolean().optional(),
+  }),
   /**
    * La réponse complète, persistée. Clôt le flux.
    *
