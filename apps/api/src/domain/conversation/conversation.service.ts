@@ -1053,7 +1053,11 @@ export class ConversationService {
     // lue plus bas comme n'importe quel ordre.
     const navigation = command === null ? parseNavigation(lastUserText) : null;
     if (navigation && navigation.rest === null) {
-      yield { type: "navigate", action: navigation.action };
+      yield {
+        type: "navigate",
+        action: navigation.action,
+        ...(navigation.action === "open" ? { page: true } : {}),
+      };
       yield* this.answerFixedMessage(navigation.message, conversationId, userId, accessToken);
       return;
     }
