@@ -20,6 +20,12 @@ export type ProposedList = {
 /** Ce que la Todo reçoit d'une proposition : ses listes, et la carte pour la valider. */
 export type TodoProposal = { lists: ProposedList[]; card: ReactNode };
 
+/** À minuit pile, heure locale : la liste n'a pas d'heure, elle vaut pour la journée (« Dans la journée »). */
+export function isWholeDay(dueAt: string): boolean {
+  const date = new Date(dueAt);
+  return date.getHours() === 0 && date.getMinutes() === 0;
+}
+
 /** Délai entre deux lignes qui apparaissent : assez pour voir écrire, assez court pour ne pas attendre. */
 const LINE_DELAY_MS = 140;
 
@@ -78,7 +84,7 @@ export function ProposedLists({ lists, card }: { lists: ProposedList[]; card: Re
             <View className="flex-row items-center gap-2">
               <Icon as={Sparkles} size={14} className="text-primary" />
               <Text className="flex-1 text-sm font-semibold" numberOfLines={2}>
-                {`${formatTime(list.dueAt)} ${list.title}`}
+                {isWholeDay(list.dueAt) ? list.title : `${formatTime(list.dueAt)} ${list.title}`}
               </Text>
               <Text className="text-primary text-xs">Proposé</Text>
             </View>

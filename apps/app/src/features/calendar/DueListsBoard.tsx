@@ -41,7 +41,7 @@ import {
   type DayDrag,
   type DropPlace,
 } from "./lib/list-drag";
-import { ProposedLists, type ProposedList, type TodoProposal } from "./ProposedLists";
+import { isWholeDay, ProposedLists, type ProposedList, type TodoProposal } from "./ProposedLists";
 
 /** Heure proposée à un événement créé sur « Journée » puis rendu précis : 9 h. */
 const DEFAULT_CREATE_MINUTE = 9 * 60;
@@ -95,7 +95,7 @@ function placeProposal(
   const proposed = (proposal?.lists ?? []).filter(
     (entry) =>
       isSameDay(new Date(entry.dueAt), day) &&
-      momentOf({ dueAt: entry.dueAt, dueAllDay: false }, bounds) === moment,
+      momentOf({ dueAt: entry.dueAt, dueAllDay: isWholeDay(entry.dueAt) }, bounds) === moment,
   );
   const first = proposed[0];
   if (first === undefined) return { proposed, before: -1 };

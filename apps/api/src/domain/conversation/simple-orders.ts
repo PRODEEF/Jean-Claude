@@ -5,6 +5,7 @@ import {
   type ShoppingContext,
   type SimpleShopping,
 } from "./simple-shopping.js";
+import { parseSimpleDates } from "./simple-dates.js";
 import { parseSimpleMany, type SimpleMany } from "./simple-many.js";
 
 /**
@@ -23,6 +24,9 @@ export function readSimpleOrder(
   timezone: string,
   context?: ShoppingContext,
 ): SimpleOrder | null {
+  // Un même titre à plusieurs dates en journée entière : avant les autres, qui y liraient un seul jour.
+  const dates = parseSimpleDates(text, now, timezone);
+  if (dates) return { type: "many", ...dates };
   const task = parseSimpleAdd(text, now, timezone);
   if (task) return { type: "task", ...task };
   const event = parseSimpleEvent(text, now, timezone);
