@@ -144,6 +144,7 @@ function proposedLists(
         title: `${target.list.title} : ajout`,
         dueAt: target.list.dueAt,
         items: target.items,
+        appendToExisting: true,
       },
     ];
   }
