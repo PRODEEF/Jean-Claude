@@ -1391,7 +1391,7 @@ describe("ConversationService", () => {
       expect(system).toContain("Réponds court");
       expect(system).toContain("Si deux consignes se contredisent");
       expect(system).toContain("Ne recopie jamais un identifiant technique");
-      expect(system).toContain("ne dis jamais que tu ne");
+      expect(system).toContain("appelle `open_calendar`");
     });
 
     it("pose lui-même la carte d'un ordre d'ajout net, sans appeler le modèle", async () => {
@@ -2145,6 +2145,35 @@ describe("ConversationService", () => {
       });
 
       expect(callCount(llm)).toBe(1);
+    });
+
+    it("ouvre le calendrier quand le modèle appelle open_calendar, sans second appel ni carte", async () => {
+      const content = "j'aimerais jeter un oeil à mes tâches";
+      const llm = makeLlmTurns([
+        { toolCalls: [{ id: "call-open", name: "open_calendar", input: {} }] },
+        { chunks: ["Ne doit jamais être lu."] },
+      ]);
+      const suggestions = makeSuggestionRepository();
+      const repo = makeRepository({
+        findById: jest.fn().mockResolvedValue(makeConversation({ kind: "assistant" })),
+        listMessages: jest.fn().mockResolvedValue({
+          items: [makeMessage({ id: "msg-user", role: "user", content })],
+          nextCursor: null,
+        }),
+      });
+
+      const events = await drain(makeService(repo, llm, suggestions), {
+        content,
+        inputMode: "text",
+        attachmentIds: [],
+      });
+
+      expect(callCount(llm)).toBe(1);
+      expect(suggestions.create).not.toHaveBeenCalled();
+      expect(events).toContainEqual({ type: "navigate", action: "open", page: true });
+      expect(events.filter((event) => event.type === "text").map((event) => event.text)).toEqual(
+        [],
+      );
     });
 
     it("ouvre le volet puis pose le rendez-vous d'un ordre composé, sans appeler le modèle", async () => {
@@ -5553,6 +5582,7 @@ describe("ConversationService", () => {
         "open_new_conversation",
         "report_bug",
         "ask_question",
+        "open_calendar",
       ]);
     });
 
