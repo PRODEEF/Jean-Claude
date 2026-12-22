@@ -18,6 +18,8 @@ describe("parseNavigation", () => {
       "ouvre-le",
       "Ok merci ouvre moi le calendrier svp",
       "ouvre le volet calendrier merci",
+      "ouvrir liste merci",
+      "ouvre la liste de courses",
       "fait voir la todo stp ?",
       "fais voir le calendrier",
       "fais-moi voir l'agenda",
