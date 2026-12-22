@@ -6,7 +6,16 @@ import { Icon } from "@/shared/ui/icon";
 import { Text } from "@/shared/ui/text";
 
 /** Une liste que Jean-Claude propose, pas encore créée : elle s'écrit à sa place dans la Todo. */
-export type ProposedList = { title: string; dueAt: string; items: string[] };
+export type ProposedList = {
+  title: string;
+  dueAt: string;
+  items: string[];
+  /**
+   * Des lignes à ajouter à une liste qui existe déjà : elles s'écrivent juste sous ses tâches,
+   * encadrées, sans titre à elles (Yann, 22 décembre : « Dessert encadré sous Légume »).
+   */
+  appendToExisting?: boolean;
+};
 
 /** Ce que la Todo reçoit d'une proposition : ses listes, et la carte pour la valider. */
 export type TodoProposal = { lists: ProposedList[]; card: ReactNode };
@@ -48,6 +57,24 @@ export function ProposedLists({ lists, card }: { lists: ProposedList[]; card: Re
         const titleLine = line++;
         const items = list.items.map((item) => ({ item, at: line++ }));
         if (shown <= titleLine) return null;
+        if (list.appendToExisting) {
+          const added = items.filter(({ at }) => at < shown);
+          return (
+            <View
+              key={`${list.title}-${index}`}
+              className="border-primary bg-primary/5 -mt-4 ml-6 gap-1 rounded-lg border border-dashed px-3 py-2"
+              accessibilityLabel={`Lignes proposées par Jean-Claude pour ${list.title}`}
+            >
+              {added.map(({ item, at }, row) => (
+                <View key={at} className="flex-row items-center gap-2">
+                  <View className="border-primary/60 size-4 rounded border" />
+                  <Text className="flex-1 text-sm">{item}</Text>
+                  {row === 0 ? <Text className="text-primary text-xs">Proposé</Text> : null}
+                </View>
+              ))}
+            </View>
+          );
+        }
         return (
           <View
             key={`${list.title}-${index}`}
