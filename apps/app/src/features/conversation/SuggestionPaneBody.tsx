@@ -68,6 +68,14 @@ export function SuggestionPaneBody({
   }
 
   const lists = proposedLists(suggestion, taskLists);
+  // Plusieurs rendez-vous dans une phrase font plusieurs cartes : une fois celle-ci tranchée, le
+  // volet passe à la suivante au lieu de rester sur ce qui vient d'être créé (Yann, 22 décembre).
+  const next = pending.find((item) => item.id !== suggestion.id);
+  const openNext = () => {
+    if (!next) return false;
+    pane.open({ kind: "suggestion", conversationId, suggestionId: next.id });
+    return true;
+  };
   const renderCard = (actionsOnly: boolean) => (
     <View>
       <SuggestionCard
@@ -91,6 +99,7 @@ export function SuggestionPaneBody({
               // suite ce qu'on retrouvera ensuite. Datée, dans « Calendrier – Todo » ;
               // sans date, dans « Mes listes ».
               onSuccess: (result) => {
+                if (openNext()) return;
                 const created = result.taskLists[0];
                 if (!created || !OPENS_CREATED.has(suggestion.kind)) return;
                 pane.open({
@@ -102,7 +111,9 @@ export function SuggestionPaneBody({
             },
           )
         }
-        onDismiss={() => resolve.mutate({ id: suggestion.id, action: "dismiss" })}
+        onDismiss={() =>
+          resolve.mutate({ id: suggestion.id, action: "dismiss" }, { onSuccess: openNext })
+        }
       />
     </View>
   );
