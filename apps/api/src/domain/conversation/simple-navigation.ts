@@ -17,8 +17,11 @@ const POLITE = String.raw`(?:(?:peux-tu|peux tu|pouvez-vous|tu peux|vous pouvez|
 const PRONOUN = String.raw`(?:[- ]moi|[- ]le|[- ]la|[- ]l')?`;
 const TARGET = String.raw`(?:(?:le |la |l'|mon |ma |les |ce |cette |un )?(?:volet|panneau)?(?: de| du| d')?\s*(?:(?:le |la |l')?(?:calendrier|agenda|todo|to-do|todoliste)\b[ -]*)*(?:(?:à|a|de|sur la) droite\b)?)`;
 
+// « Fais voir la todo », « fait voir » (faute courante), « je veux voir le calendrier » : Yann, 22 décembre,
+// « fait voir la todo stp ? » — le modèle répondait « Voilà. » sans rien ouvrir.
+const SEE = String.raw`(?:(?:je (?:veux|voudrais)|laisse[- ]moi|fai[ts][- ]moi|fai[ts]) voir|voir)`;
 const OPEN = new RegExp(
-  String.raw`^${POLITE}(?:ouvre|ouvrir|rouvre|rouvrir|affiche|afficher|montre|montrer)${PRONOUN}\s*${TARGET}\s*(.*)$`,
+  String.raw`^${POLITE}(?:${SEE}|ouvre|ouvrir|rouvre|rouvrir|affiche|afficher|montre|montrer)${PRONOUN}\s*${TARGET}\s*(.*)$`,
   "i",
 );
 const CLOSE = new RegExp(

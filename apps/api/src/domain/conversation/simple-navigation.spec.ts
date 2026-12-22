@@ -18,6 +18,12 @@ describe("parseNavigation", () => {
       "ouvre-le",
       "Ok merci ouvre moi le calendrier svp",
       "ouvre le volet calendrier merci",
+      "fait voir la todo stp ?",
+      "fais voir le calendrier",
+      "fais-moi voir l'agenda",
+      "je veux voir la todo",
+      "laisse-moi voir le calendrier",
+      "voir la todo",
       "ouvre le calnedrier",
       "ouvre moi le calandrier svp",
       "super, ouvre le volet calendrier s'il te plaît",
@@ -69,5 +75,11 @@ describe("parseNavigation", () => {
     ]) {
       expect(parseNavigation(phrase)).toBeNull();
     }
+  });
+
+  it("ne prend pas pour un ordre de l'app un « voir » qui ne parle pas du calendrier", () => {
+    expect(parseNavigation("fais voir ton plus beau sourire")).toBeNull();
+    expect(parseNavigation("je veux voir un médecin demain")).toBeNull();
+    expect(parseNavigation("voir si j'ai des courses à faire")).toBeNull();
   });
 });
