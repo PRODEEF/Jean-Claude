@@ -1724,6 +1724,26 @@ describe("ConversationService", () => {
         expect(events.some((event) => event.type === "proposing")).toBe(true);
       });
 
+      it("pose un même titre à plusieurs dates en journée entière : une carte, une liste vide par date", async () => {
+        const llm = makeLlmTurns([{ chunks: ["Ne doit jamais être lu."] }]);
+        const suggestions = makeSuggestionRepository();
+        const content =
+          "Pose-moi “SARAH OFF” en journée entière, sans heure ni sous-tâches, les 3, 4 et 5 septembre 2026";
+
+        await drain(makeService(channelWith(content), llm, suggestions), send(content));
+
+        expect(callCount(llm)).toBe(0);
+        const lists = (suggestions.create as jest.Mock).mock.calls[0]?.[1]?.payload?.lists;
+        expect(lists).toHaveLength(3);
+        // Minuit à Paris (UTC+2 début septembre) : sans heure, donc en journée entière.
+        expect(lists.map((list: { dueAt: string }) => list.dueAt)).toEqual([
+          "2026-09-02T22:00:00.000Z",
+          "2026-09-03T22:00:00.000Z",
+          "2026-09-04T22:00:00.000Z",
+        ]);
+        expect(lists.every((list: { title: string }) => list.title === "SARAH OFF")).toBe(true);
+      });
+
       it("propose une nouvelle liste d'achats non datée pour « ajoute du lait et du pain »", async () => {
         const llm = makeLlmTurns([{ chunks: ["Ne doit jamais être lu."] }]);
         const suggestions = makeSuggestionRepository();
