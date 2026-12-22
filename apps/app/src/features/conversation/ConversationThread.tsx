@@ -218,13 +218,12 @@ export function ConversationThread({
   };
   // Le serveur décide d'ouvrir ou de fermer le volet ; l'écran ne fait que le traduire.
   navigating.current = (action, page) => {
-    // « Ouvre le calendrier » ouvre l'onglet Calendrier lui-même, en Todo : la même page que
-    // celle du menu, et non un volet qui en dériverait (Yann, 21 décembre).
-    if (action === "open" && page) {
-      router.push("/calendar?view=todo" as never);
+    // Le volet de droite d'abord (Yann, 22 décembre : « par défaut juste le volet, pas la page en
+    // entier dans l'immédiat »). Là où il n'existe pas (téléphone), la page Calendrier en Todo.
+    if (!paneAvailable) {
+      if (action === "open" && page) router.push("/calendar?view=todo" as never);
       return;
     }
-    if (!paneAvailable) return;
     if (action === "open") openPane({ kind: "todo" });
     else closePane();
   };
