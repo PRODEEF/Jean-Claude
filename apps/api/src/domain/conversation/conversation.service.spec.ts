@@ -32,6 +32,7 @@ import {
   ConversationService,
   type AgreementHandler,
   foldTaskListIntoRecurringEvent,
+  splitEventsOneByOne,
   withUserWording,
 } from "./conversation.service.js";
 import type { InvitationAnnouncer } from "./invitation-announcement.js";
@@ -2041,7 +2042,7 @@ describe("ConversationService", () => {
         expect(callCount(llm)).toBe(1);
       });
 
-      it("pose UNE carte à DEUX rendez-vous dits dans une phrase, sans le modèle", async () => {
+      it("pose UNE carte PAR rendez-vous quand une phrase en dit deux, sans le modèle", async () => {
         const llm = makeLlmTurns([{ chunks: ["Ne doit jamais être lu."] }]);
         const suggestions = makeSuggestionRepository();
         const content = "pose-moi le dentiste vendredi à 15h et le coiffeur samedi à 10h";
@@ -2049,17 +2050,22 @@ describe("ConversationService", () => {
         await drain(makeService(channelWith(content), llm, suggestions), send(content));
 
         expect(callCount(llm)).toBe(0);
-        expect(suggestions.create).toHaveBeenCalledTimes(1);
-        expect(suggestions.create).toHaveBeenCalledWith(
+        expect(suggestions.create).toHaveBeenCalledTimes(2);
+        expect(suggestions.create).toHaveBeenNthCalledWith(
+          1,
           USER,
           expect.objectContaining({
             kind: "create_events",
-            payload: {
-              events: [
-                expect.objectContaining({ title: "Dentiste" }),
-                expect.objectContaining({ title: "Coiffeur" }),
-              ],
-            },
+            payload: { events: [expect.objectContaining({ title: "Dentiste" })] },
+          }),
+          TOKEN,
+        );
+        expect(suggestions.create).toHaveBeenNthCalledWith(
+          2,
+          USER,
+          expect.objectContaining({
+            kind: "create_events",
+            payload: { events: [expect.objectContaining({ title: "Coiffeur" })] },
           }),
           TOKEN,
         );
@@ -6505,7 +6511,7 @@ describe("ConversationService", () => {
   });
 
   describe("création de plusieurs rendez-vous ponctuels (A.3)", () => {
-    it("capture un seul appel portant plusieurs rendez-vous", async () => {
+    it("capture une carte par rendez-vous quand un seul appel en porte plusieurs", async () => {
       const suggestions = makeSuggestionRepository();
       const llm = makeLlm(
         [],
@@ -6531,16 +6537,22 @@ describe("ConversationService", () => {
         attachmentIds: [],
       });
 
-      expect(suggestions.create).toHaveBeenCalledWith(
+      expect(suggestions.create).toHaveBeenCalledTimes(2);
+      expect(suggestions.create).toHaveBeenNthCalledWith(
+        1,
         USER,
         expect.objectContaining({
           kind: "create_events",
-          payload: {
-            events: [
-              { title: "Dentiste", startsAt: "2026-09-10T15:00:00.000Z" },
-              { title: "Coiffeur", startsAt: "2026-09-11T08:00:00.000Z" },
-            ],
-          },
+          payload: { events: [{ title: "Dentiste", startsAt: "2026-09-10T15:00:00.000Z" }] },
+        }),
+        TOKEN,
+      );
+      expect(suggestions.create).toHaveBeenNthCalledWith(
+        2,
+        USER,
+        expect.objectContaining({
+          kind: "create_events",
+          payload: { events: [{ title: "Coiffeur", startsAt: "2026-09-11T08:00:00.000Z" }] },
         }),
         TOKEN,
       );
@@ -7499,5 +7511,44 @@ describe("withUserWording", () => {
       "Europe/Paris",
     );
     expect(listOf(fixed)?.["items"]).toEqual([{ title: "Acheter du pain" }, { title: "x" }]);
+  });
+});
+
+describe("splitEventsOneByOne", () => {
+  const events = (...titles: string[]): LlmToolCall => ({
+    id: "call-1",
+    name: "suggest_events",
+    input: {
+      message: "Je te pose les rendez-vous.",
+      events: titles.map((title) => ({ title, startsAt: "2026-12-24T15:00", durationMinutes: 60 })),
+    },
+  });
+
+  it("fait une carte par rendez-vous, dans l'ordre dit", () => {
+    const result = splitEventsOneByOne([events("Dentiste", "Kiné")]);
+
+    expect(result).toHaveLength(2);
+    expect(result.map((call) => call.input["events"])).toEqual([
+      [expect.objectContaining({ title: "Dentiste" })],
+      [expect.objectContaining({ title: "Kiné" })],
+    ]);
+    expect(result[0]?.input["message"]).toBe("Je te pose les rendez-vous.");
+    expect(new Set(result.map((call) => call.id)).size).toBe(2);
+  });
+
+  it("laisse un rendez-vous seul tel quel", () => {
+    const single = events("Dentiste");
+
+    expect(splitEventsOneByOne([single])).toEqual([single]);
+  });
+
+  it("ne touche pas aux todolistes, même à plusieurs dates", () => {
+    const lists: LlmToolCall = {
+      id: "call-2",
+      name: "suggest_task_list",
+      input: { message: "Je te pose les listes.", lists: [{ title: "A" }, { title: "B" }] },
+    };
+
+    expect(splitEventsOneByOne([lists])).toEqual([lists]);
   });
 });
