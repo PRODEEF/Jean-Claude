@@ -701,6 +701,24 @@ export const SUGGEST_PROJECT_FOLDERS: LlmTool = {
   },
 };
 
+/**
+ * Ouvrir la page Calendrier, en vue Todo.
+ *
+ * Aucun paramètre et aucune donnée touchée : l'application affiche seulement un écran, ce que le §12.1
+ * (propose, n'exécute pas) ne vise pas. Le serveur lit lui-même les formules courantes (« ouvre le
+ * calendrier »), sans modèle ; cet outil est pour toutes les autres façons de le demander (« fais voir
+ * la todo », « je veux regarder mon agenda »), que le modèle comprend mieux qu'une liste de formules.
+ */
+export const OPEN_CALENDAR: LlmTool = {
+  name: "open_calendar",
+  description:
+    "À appeler quand l'utilisateur demande à voir, ouvrir ou regarder son calendrier, son agenda " +
+    "ou sa todo, sous quelque forme que ce soit. L'application ouvre alors l'écran Calendrier. " +
+    "N'écrire aucun texte : la réponse est écrite par l'application. Ne pas l'appeler pour " +
+    "poser un rendez-vous ou une tâche, ni pour répondre à une question sur l'agenda.",
+  inputSchema: { type: "object", properties: {} },
+};
+
 export const OPEN_NEW_CONVERSATION: LlmTool = {
   name: "open_new_conversation",
   description:
@@ -1187,6 +1205,7 @@ export const CHAT_TOOLS: LlmTool[] = [
   SUGGEST_DELETE_ITEM,
   SUGGEST_UPDATE_SETTINGS,
   ASK_QUESTION,
+  OPEN_CALENDAR,
 ];
 
 /**
@@ -1212,6 +1231,7 @@ export const ASSISTANT_TOOLS: LlmTool[] = [
   SUGGEST_DELETE_ITEM,
   SUGGEST_UPDATE_SETTINGS,
   ASK_QUESTION,
+  OPEN_CALENDAR,
 ];
 
 /**

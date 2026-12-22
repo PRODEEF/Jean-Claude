@@ -61,7 +61,7 @@ import { MANY_DURATION_MINUTES } from "./simple-many.js";
 import { readSimpleOrder } from "./simple-orders.js";
 import { foldText, type ShoppingContext, type SimpleShopping } from "./simple-shopping.js";
 import { parseSmallTalk } from "./simple-smalltalk.js";
-import { parseNavigation } from "./simple-navigation.js";
+import { OPENED, parseNavigation } from "./simple-navigation.js";
 import {
   hhmm,
   parseCheckOrder,
@@ -89,6 +89,7 @@ import {
   FINISH_ONBOARDING,
   isAllowedByScope,
   NAME_CONVERSATION,
+  OPEN_CALENDAR,
   OPEN_NEW_CONVERSATION,
   REPORT_BUG,
   SUGGEST_MEMORY,
@@ -156,8 +157,8 @@ const FORMAT_RULES = [
   "avec son bouton, est déjà la question.",
   "Ne recopie jamais un identifiant technique (uuid, `list-…`, nom d'outil) dans ta réponse.",
   // Yann, 18 décembre : le volet s'ouvrait et la réponse disait « Je ne peux pas ouvrir de volet ».
-  "L'application ouvre et ferme elle-même le volet « Calendrier – Todo » : ne dis jamais que tu ne",
-  "peux pas ouvrir un volet ou le calendrier, réponds « Voilà. ».",
+  "Pour ouvrir ou montrer le calendrier, l'agenda ou la todo, appelle `open_calendar` sans écrire de",
+  "texte : l'application l'ouvre. Ne dis jamais que tu ne peux pas ouvrir le calendrier.",
   "Le Markdown est rendu — titres, listes, tableaux — mais réserve-le à ce qui en a",
   "réellement besoin, la même réponse se lit sur un téléphone.",
 ];
@@ -288,6 +289,7 @@ function asksToConfirmInText(text: string): boolean {
 
 const APPLIED_DIRECTLY = new Set([
   NAME_CONVERSATION.name,
+  OPEN_CALENDAR.name,
   OPEN_NEW_CONVERSATION.name,
   FINISH_ONBOARDING.name,
   ASK_QUESTION.name,
@@ -1088,6 +1090,7 @@ export class ConversationService {
     let provider: string | null = null;
     let model: string | null = null;
     const toolCalls: LlmToolCall[] = [];
+    let openedCalendar = false;
     let assistantMessage: Message | null = null;
     // Une suggestion capturée est déjà une carte à l'écran : ça compte comme
     // une réponse du tour, même sans le moindre mot de texte.
@@ -1211,6 +1214,11 @@ export class ConversationService {
       firstCallEndedAt = Date.now();
       logger.info(SCOPE, describeTiming(timing, firstCallEndedAt));
 
+      // Le modèle a compris « fais voir la todo » : l'écran Calendrier s'ouvre comme pour un ordre
+      // que le serveur lit lui-même.
+      openedCalendar = toolCalls.some((toolCall) => toolCall.name === OPEN_CALENDAR.name);
+      if (openedCalendar) yield { type: "navigate", action: "open", page: true };
+
       const head = textLeak?.flush() ?? "";
       const settled = titleBlock ? titleBlock.push(head) + titleBlock.flush() : head;
       const tail = trailingLeak.push(settled) + trailingLeak.flush();
@@ -1310,7 +1318,9 @@ export class ConversationService {
         ? SWITCH_ANNOUNCEMENT
         : text.length > 0
           ? text
-          : (asked?.question ?? "");
+          : openedCalendar
+            ? OPENED
+            : (asked?.question ?? "");
 
       assistantMessage =
         content.length > 0
@@ -3277,6 +3287,8 @@ function sameName(a: string, b: string): boolean {
 function needsWrittenAnswer(kind: Conversation["kind"], toolCalls: LlmToolCall[]): boolean {
   if (toolCalls.length === 0) return false;
   if (readRedirectTitle(kind, toolCalls) !== null) return false;
+  // Ouvrir le calendrier se suffit : l'application écrit « Voilà » et ouvre l'écran.
+  if (toolCalls.every((toolCall) => toolCall.name === OPEN_CALENDAR.name)) return false;
   return readQuestion(toolCalls) === null;
 }
 

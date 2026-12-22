@@ -44,7 +44,7 @@ const CONTINUATION = /^(?:[,;]\s*|\s+)?(?:et|puis|ensuite|et puis)?\s*[,;]?\s*/i
  * Réponse à un ordre d'ouvrir le volet, avec un lien de secours : si l'ouverture automatique n'a pas
  * lieu (page pas rechargée, événement perdu), « Voir le calendrier » ouvre le volet d'un appui.
  */
-const OPENED = "Voilà. [Voir le calendrier](/calendar?view=todo)";
+export const OPENED = "Voilà. [Voir le calendrier](/calendar?view=todo)";
 
 /** « Ok merci », « alors », « super » devant un ordre : de la politesse, pas du contenu. */
 const FILLER_LEAD =
