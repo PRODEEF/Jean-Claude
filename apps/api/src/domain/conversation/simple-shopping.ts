@@ -26,11 +26,13 @@ export type ShoppingContext = {
 
 const MAX_ITEMS = 15;
 
-const VERB =
-  /^(?:peux-tu |pouvez-vous |tu peux |vous pouvez |s'il te pla[iî]t )*(?:ajoute|rajoute|ajouter|mets|mettre|note|noter|inscris|pose|pause|poser|rentre)\b/i;
+const ASKING = String.raw`(?:(?:peux|pouvez)[- ](?:tu|vous) |tu peux |vous pouvez |s'il te pla[iî]t )*`;
+const VERB = new RegExp(
+  String.raw`^${ASKING}(?:ajoute|rajoute|ajouter|mets|mettre|note|noter|inscris|pose|pause|poser|rentre)\b`,
+  "i",
+);
 /** Les verbes assez sûrs pour valoir « courses » sans destination dite : « note » ou « pose » ne le sont pas. */
-const BARE_VERB =
-  /^(?:peux-tu |pouvez-vous |tu peux |vous pouvez |s'il te pla[iî]t )*(?:ajoute|rajoute|ajouter|mets|mettre)\b/i;
+const BARE_VERB = new RegExp(String.raw`^${ASKING}(?:ajoute|rajoute|ajouter|mets|mettre)\b`, "i");
 /** « à la liste de courses », « dans mes courses », « aux achats » : la destination de l'ajout. */
 const TARGET =
   /(?<![\p{L}])(?:[àa]|au|aux|dans|sur)\s+(?:(?:la|ma|mes|les|ta|notre|nos)\s+)?(?:(?:petite |grande )?liste\s+(?:de |des |d')?)?(?:courses?|achats?)(?![\p{L}])/iu;
@@ -46,6 +48,38 @@ const POLITE_END =
 /** Mots qui trahissent une phrase qui n'est pas une liste d'articles. */
 const NOT_AN_ITEM =
   /(?:\d|\b(?:je|tu|il|elle|on|nous|vous|ils|que|qui|quoi|quand|pourquoi|comment|demain|aujourd'hui|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|oui|non|ok|okay|d'accord|parfait|super|bonjour|bonsoir|salut|merci|rappelle|rappel|annule|stop|rien|moi|me)\b)/i;
+
+/**
+ * « litse de coruse » : deux lettres voisines inversées, sur les seuls mots qui désignent la
+ * destination. Rien d'autre n'est corrigé : une lettre changée ou en trop donne souvent un vrai mot
+ * (« piste » pour « liste », « cours » pour « courses »), qu'on n'a pas à réécrire.
+ */
+const DESTINATION_WORDS = ["liste", "listes", "course", "courses", "achats"] as const;
+
+function isSwap(word: string, target: string): boolean {
+  if (word.length !== target.length || word === target) return false;
+  for (let i = 0; i < word.length - 1; i += 1) {
+    if (
+      word[i] === target[i + 1] &&
+      word[i + 1] === target[i] &&
+      word.slice(0, i) === target.slice(0, i) &&
+      word.slice(i + 2) === target.slice(i + 2)
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function fixDestinationTypos(text: string): string {
+  return text.replace(/[\p{L}]{5,7}/gu, (token) => {
+    const plain = token.toLowerCase();
+    // Un mot juste (« liste », « courses ») n'est jamais « corrigé » vers son pluriel.
+    if ((DESTINATION_WORDS as readonly string[]).includes(plain)) return token;
+    const known = DESTINATION_WORDS.find((word) => isSwap(plain, word));
+    return known ?? token;
+  });
+}
 
 /** Casse, accents et espaces ignorés : « Café » et « cafe » sont le même article. */
 export function foldText(value: string): string {
@@ -103,7 +137,7 @@ export function parseSimpleShopping(
   text: string,
   context: ShoppingContext = { thread: false, exists: false },
 ): SimpleShopping | null {
-  const original = text.trim().replace(POLITE_END, "").trim();
+  const original = fixDestinationTypos(text.trim()).replace(POLITE_END, "").trim();
   if (original.length === 0 || original.length > 300 || original.includes("\n")) return null;
   if (NOT_SIMPLE.test(original)) return null;
 
@@ -119,10 +153,16 @@ export function parseSimpleShopping(
     // vient d'abord (« ajoute à la liste de courses : lait, pain »).
     const afterVerb = original.slice(verb[0].length);
     const colon = original.indexOf(":");
+    const beforeTarget = afterVerb.slice(0, Math.max(0, target.index - verb[0].length));
+    // « ajoute à ma liste de courses fruits et légumes » : la destination vient d'abord, les
+    // articles la suivent, sans deux-points (Yann, 22 décembre).
+    const destinationFirst = beforeTarget.replace(/[\s,:-]+/g, "").length === 0;
     const raw =
       colon >= 0 && colon > target.index
         ? original.slice(colon + 1)
-        : afterVerb.slice(0, Math.max(0, target.index - verb[0].length));
+        : destinationFirst
+          ? original.slice(target.index + target[0].length)
+          : beforeTarget;
     return result(raw, null);
   }
 

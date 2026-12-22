@@ -48,4 +48,21 @@ describe("foldText", () => {
   it("ignore la casse et les accents", () => {
     expect(foldText(" Café ")).toBe(foldText("cafe"));
   });
+
+  it("lit la destination dite d'abord, avec « peux tu » et des fautes de frappe (Yann, 22 décembre)", () => {
+    expect(
+      parseSimpleShopping("Peux tu ajouter à ma litse de coruse fruit et legume merci"),
+    ).toMatchObject({ items: ["Fruit", "Legume"], listName: null });
+    expect(parseSimpleShopping("peux-tu ajouter à ma liste de courses : lait, pain")).toMatchObject(
+      {
+        items: ["Lait", "Pain"],
+      },
+    );
+  });
+
+  it("ne corrige pas un mot qui n'est pas la destination", () => {
+    expect(parseSimpleShopping("ajoute une piste de ski à ma liste de courses")).toMatchObject({
+      items: ["Piste de ski"],
+    });
+  });
 });

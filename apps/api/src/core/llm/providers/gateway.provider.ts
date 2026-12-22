@@ -167,6 +167,13 @@ class GatewayProvider implements LlmProvider {
         yield { type: "tool_call", toolCall };
       }
 
+      // Un modèle choisi qui ne rend ni texte ni appel d'outil (un modèle qui raisonne et s'arrête
+      // là, Mistral 5 Nano, 22 décembre : « Le modèle n'a produit aucune réponse ») est une
+      // panne : `stream` laisse alors le modèle par défaut répondre, tant que rien n'est parti.
+      if (text.trim() === "" && toolCalls.length === 0 && model !== this.model) {
+        throw new Error("Le modèle choisi n'a produit ni texte ni appel d'outil");
+      }
+
       const usage = await result.usage;
 
       yield {

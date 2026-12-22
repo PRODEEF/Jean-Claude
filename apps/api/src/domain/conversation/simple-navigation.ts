@@ -15,10 +15,13 @@ export type Navigation = {
 
 const POLITE = String.raw`(?:(?:peux-tu|peux tu|pouvez-vous|tu peux|vous pouvez|s'il te pla[iî]t|stp|svp|merci)[ ,]+)*`;
 const PRONOUN = String.raw`(?:[- ]moi|[- ]le|[- ]la|[- ]l')?`;
-const TARGET = String.raw`(?:(?:le |la |l'|mon |ma |les |ce |cette |un )?(?:volet|panneau)?(?: de| du| d')?\s*(?:(?:le |la |l')?(?:calendrier|agenda|todo|to-do|todoliste)\b[ -]*)*(?:(?:à|a|de|sur la) droite\b)?)`;
+const TARGET = String.raw`(?:(?:le |la |l'|mon |ma |les |ce |cette |un )?(?:volet|panneau)?(?: de| du| d')?\s*(?:(?:le |la |l')?(?:calendrier|agenda|todo|to-do|todoliste|listes?(?: (?:de |des |d')?(?:courses?|achats?))?)\b[ -]*)*(?:(?:à|a|de|sur la) droite\b)?)`;
 
+// « Fais voir la todo », « fait voir » (faute courante), « je veux voir le calendrier » : Yann, 22 décembre,
+// « fait voir la todo stp ? » — le modèle répondait « Voilà. » sans rien ouvrir.
+const SEE = String.raw`(?:(?:je (?:veux|voudrais)|laisse[- ]moi|fai[ts][- ]moi|fai[ts]) voir|voir)`;
 const OPEN = new RegExp(
-  String.raw`^${POLITE}(?:ouvre|ouvrir|rouvre|rouvrir|affiche|afficher|montre|montrer)${PRONOUN}\s*${TARGET}\s*(.*)$`,
+  String.raw`^${POLITE}(?:${SEE}|ouvre|ouvrir|rouvre|rouvrir|affiche|afficher|montre|montrer)${PRONOUN}\s*${TARGET}\s*(.*)$`,
   "i",
 );
 const CLOSE = new RegExp(
@@ -28,7 +31,7 @@ const CLOSE = new RegExp(
 
 /** Mots qui disent « le volet » : sans eux, « ouvre la porte » n'est pas un ordre pour l'app. */
 const MENTIONS_PANE =
-  /\b(?:volet|panneau|calendrier|agenda|todo|to-do|todoliste)\b|^\s*(?:rouvre|ouvre|ferme)[- ]le\s*[.!]*\s*$/i;
+  /\b(?:volet|panneau|calendrier|agenda|todo|to-do|todoliste|listes?)\b|^\s*(?:rouvre|ouvre|ferme)[- ]le\s*[.!]*\s*$/i;
 
 /** « Je veux le volet ouvert à droite », « le volet n'est pas ouvert » : un ordre dit en souhait. */
 const OPEN_WISH =
