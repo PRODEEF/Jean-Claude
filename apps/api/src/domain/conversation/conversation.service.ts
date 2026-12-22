@@ -1347,7 +1347,7 @@ export class ConversationService {
       // l'appelant à consommer cet événement, et le code qui le suivrait ne
       // s'exécuterait alors jamais. Une proposition perdue ici le serait
       // définitivement — le modèle ne sera pas rejoué.
-      for (const toolCall of foldTaskListIntoRecurringEvent(toolCalls)) {
+      for (const toolCall of splitEventsOneByOne(foldTaskListIntoRecurringEvent(toolCalls))) {
         if (APPLIED_DIRECTLY.has(toolCall.name)) continue;
         // Retirer l'outil du jeu remis au modèle suffit en pratique, mais rien
         // ne garantit qu'il n'en nommera pas un autre. Une capacité coupée dans
@@ -2794,6 +2794,26 @@ function mergeTaskListCalls(toolCalls: LlmToolCall[]): LlmToolCall | null {
   });
 
   return { ...first, input: { ...first.input, lists } };
+}
+
+/**
+ * Une proposition de plusieurs rendez-vous devient une carte par rendez-vous : l'utilisateur valide
+ * le premier, puis passe au suivant, au lieu d'un seul geste qui les pose tous (Yann, 22 décembre :
+ * « je valide le dentiste et ça valide les deux »). Les todolistes ne sont pas concernées : une
+ * phrase qui en pose cinq reste une carte.
+ */
+export function splitEventsOneByOne(toolCalls: LlmToolCall[]): LlmToolCall[] {
+  return toolCalls.flatMap((call) => {
+    const events = call.input["events"];
+    if (call.name !== SUGGEST_EVENTS.name || !Array.isArray(events) || events.length < 2) {
+      return [call];
+    }
+    return events.map((event: unknown, index) => ({
+      ...call,
+      id: `${call.id}-${index}`,
+      input: { ...call.input, events: [event] },
+    }));
+  });
 }
 
 /**
