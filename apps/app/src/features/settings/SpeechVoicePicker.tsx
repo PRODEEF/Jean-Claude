@@ -4,6 +4,7 @@ import { Check } from "lucide-react-native";
 import { SPEECH_PREVIEW_SENTENCE, SPEECH_VOICE_CHOICES } from "@jc/domain";
 import { MIN_TOUCH_TARGET } from "@jc/design";
 import { api } from "@/shared/lib/api";
+import { currentSpeechRate } from "@/shared/lib/speech-speed-setting";
 import { useSpeechVoiceSetting } from "@/shared/lib/speech-voice-setting";
 import { Button } from "@/shared/ui/button";
 import { Icon } from "@/shared/ui/icon";
@@ -31,6 +32,8 @@ export function SpeechVoicePicker() {
     try {
       const blob = await api.speech.synthesize(SPEECH_PREVIEW_SENTENCE, undefined, voice);
       const player = new Audio(URL.createObjectURL(blob));
+      player.playbackRate = currentSpeechRate();
+      player.preservesPitch = true;
       audio.current = player;
       player.onended = () => setPlaying(null);
       await player.play();
