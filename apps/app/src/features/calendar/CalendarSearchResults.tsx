@@ -55,7 +55,9 @@ export function CalendarSearchResults({
             className="text-muted-foreground"
           />
           <View style={styles.text}>
-            <Text numberOfLines={1} className="text-sm font-medium">
+            {/* Couleur du thème posée à la main : dans la fenêtre de recherche (une Modal), les
+                variables de couleur de NativeWind n'arrivent pas et le titre sortait en gris foncé. */}
+            <Text numberOfLines={1} className="text-sm font-medium" style={{ color: palette.text }}>
               {result.title}
             </Text>
             <Text numberOfLines={1} className="text-muted-foreground text-xs">
