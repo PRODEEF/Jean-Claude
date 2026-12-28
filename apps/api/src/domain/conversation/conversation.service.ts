@@ -235,6 +235,9 @@ const CHANNEL_REMINDER_TOOLS = [SUGGEST_TASK_LIST, SUGGEST_EVENTS, SUGGEST_RECUR
  * tenue : mieux vaut dire qu'il n'y a pas de carte que laisser croire à un
  * rendez-vous noté (§12.1).
  */
+/** La proposition a été écartée par le serveur : mieux vaut le dire que laisser croire qu'elle est faite. */
+const DISCARDED_PROPOSAL =
+  "Je n'ai pas pu préparer la carte. Redis-moi ce qu'il faut ajouter, en plus court si possible.";
 const BROKEN_PROMISE = "Je n'ai pas pu préparer la carte. Redis-moi le jour et l'heure.";
 
 /**
@@ -1305,51 +1308,6 @@ export class ConversationService {
       if (leaks.length > 0 || trailingLeak.narrated() || retryLeak.narrated()) {
         text = withoutLeakIntro(text);
       }
-      // Résolu avant l'écriture : les réponses proposées voyagent sur le
-      // message qui porte la question, pas dans une seconde requête. Une
-      // question écrite en texte ne sert qu'à défaut de l'outil, qui la porte
-      // sous sa forme voulue.
-      const leakedBlock = leaks.map(leakedQuestionBlock).find((block) => block !== null) ?? null;
-      const asked =
-        readQuestion(toolCalls) ?? (leakedBlock === null ? null : readLeakedQuestion(leakedBlock));
-      // Une question recopiée qui ne tient pas en boutons — une réponse trop
-      // longue pour un bouton, une seule réponse — reste une question : elle
-      // s'affiche en texte plutôt que de disparaître avec le nom de l'outil.
-      if (asked === null && leakedBlock !== null) {
-        text = text.length > 0 ? `${text}\n\n${leakedBlock}` : leakedBlock;
-      }
-      // La bascule prime sur tout ce que le modèle a pu écrire : l'annonce doit
-      // être la même à chaque fois, puisque c'est elle qui porte la validation.
-      const redirectTitle = readRedirectTitle(conversation.kind, toolCalls);
-      const content = redirectTitle
-        ? SWITCH_ANNOUNCEMENT
-        : text.length > 0
-          ? text
-          : openedCalendar
-            ? OPENED
-            : (asked?.question ?? "");
-
-      assistantMessage =
-        content.length > 0
-          ? await this.conversations.appendMessage(
-              conversationId,
-              userId,
-              {
-                content,
-                inputMode: "text",
-                role: "assistant",
-                attachmentIds: [],
-                provider,
-                model,
-                ...(asked && !redirectTitle
-                  ? { choices: asked.choices, question: asked.question }
-                  : {}),
-                ...(redirectTitle ? { redirectTitle } : {}),
-              },
-              accessToken,
-            )
-          : null;
-
       // Écrites avant le dernier `yield`, et non après : rien n'oblige
       // l'appelant à consommer cet événement, et le code qui le suivrait ne
       // s'exécuterait alors jamais. Une proposition perdue ici le serait
@@ -1427,6 +1385,58 @@ export class ConversationService {
           );
         }
       }
+
+      // Avant d'écrire la réponse, et non après : si le serveur écarte toutes les propositions
+      // (charge utile invalide, capacité coupée), le texte ne doit pas dire que c'est fait.
+      const proposed = toolCalls.some((call) => PROPOSING_TOOL_NAMES.has(call.name));
+      if (proposed && !suggestionCaptured && claimsCreated(text)) {
+        text = DISCARDED_PROPOSAL;
+      }
+
+      // Résolu avant l'écriture : les réponses proposées voyagent sur le
+      // message qui porte la question, pas dans une seconde requête. Une
+      // question écrite en texte ne sert qu'à défaut de l'outil, qui la porte
+      // sous sa forme voulue.
+      const leakedBlock = leaks.map(leakedQuestionBlock).find((block) => block !== null) ?? null;
+      const asked =
+        readQuestion(toolCalls) ?? (leakedBlock === null ? null : readLeakedQuestion(leakedBlock));
+      // Une question recopiée qui ne tient pas en boutons — une réponse trop
+      // longue pour un bouton, une seule réponse — reste une question : elle
+      // s'affiche en texte plutôt que de disparaître avec le nom de l'outil.
+      if (asked === null && leakedBlock !== null) {
+        text = text.length > 0 ? `${text}\n\n${leakedBlock}` : leakedBlock;
+      }
+      // La bascule prime sur tout ce que le modèle a pu écrire : l'annonce doit
+      // être la même à chaque fois, puisque c'est elle qui porte la validation.
+      const redirectTitle = readRedirectTitle(conversation.kind, toolCalls);
+      const content = redirectTitle
+        ? SWITCH_ANNOUNCEMENT
+        : text.length > 0
+          ? text
+          : openedCalendar
+            ? OPENED
+            : (asked?.question ?? "");
+
+      assistantMessage =
+        content.length > 0
+          ? await this.conversations.appendMessage(
+              conversationId,
+              userId,
+              {
+                content,
+                inputMode: "text",
+                role: "assistant",
+                attachmentIds: [],
+                provider,
+                model,
+                ...(asked && !redirectTitle
+                  ? { choices: asked.choices, question: asked.question }
+                  : {}),
+                ...(redirectTitle ? { redirectTitle } : {}),
+              },
+              accessToken,
+            )
+          : null;
 
       await this.applyTitle(conversationId, titleJob, accessToken);
 

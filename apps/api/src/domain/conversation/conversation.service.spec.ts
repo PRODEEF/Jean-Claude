@@ -4266,6 +4266,24 @@ describe("ConversationService", () => {
       );
     });
 
+    it("ne laisse pas dire « c'est créé » quand la proposition est écartée à la capture", async () => {
+      const repo = makeRepository();
+      const llm = makeLlmTurns([
+        {
+          chunks: ["J'ai créé la liste de 46 tâches."],
+          toolCalls: [
+            { id: "call-1", name: "suggest_task_list", input: { message: "Ok ?", lists: [] } },
+          ],
+        },
+      ]);
+
+      await drain(makeService(repo, llm));
+
+      // La charge utile est invalide : aucune carte, et le texte ne prétend pas le contraire.
+      expect(savedContent(repo)).toContain("Je n'ai pas pu préparer la carte");
+      expect(savedContent(repo)).not.toContain("J'ai créé");
+    });
+
     it("retire l'aparté en italique où le modèle annonce ce qu'il va faire", async () => {
       // Réponse relevée telle quelle avec ministral-14b.
       const repo = makeRepository();
