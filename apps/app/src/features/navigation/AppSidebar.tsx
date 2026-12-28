@@ -460,6 +460,19 @@ export function AppSidebar({
             }}
           />
           <RailButton
+            icon={MessagesSquare}
+            label="Récents"
+            text="Récents"
+            wide={wide}
+            tone={recentTone}
+            active={railExpanded && panel === "recents"}
+            onPress={() => {
+              setSidebarPanel("recents");
+              if (!conversationsOpen) toggleConversations();
+              onExpand?.();
+            }}
+          />
+          <RailButton
             icon={FolderIcon}
             label="Mes dossiers"
             text="Mes dossiers"
@@ -493,19 +506,6 @@ export function AppSidebar({
             active={railExpanded && panel === "collaborations"}
             onPress={() => {
               setSidebarPanel("collaborations");
-              onExpand?.();
-            }}
-          />
-          <RailButton
-            icon={MessagesSquare}
-            label="Récents"
-            text="Récents"
-            wide={wide}
-            tone={recentTone}
-            active={railExpanded && panel === "recents"}
-            onPress={() => {
-              setSidebarPanel("recents");
-              if (!conversationsOpen) toggleConversations();
               onExpand?.();
             }}
           />
