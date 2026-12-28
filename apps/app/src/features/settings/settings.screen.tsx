@@ -64,6 +64,11 @@ import { WavePalettePicker, WavePreview, WaveStylePicker } from "./VoiceWaveDesi
 import { Separator } from "@/shared/ui/separator";
 import { Switch } from "@/shared/ui/switch";
 import { useVoiceGreetingSetting } from "@/shared/lib/voice-greeting-setting";
+import {
+  SPEECH_SPEEDS,
+  useSpeechSpeedSetting,
+  type SpeechSpeedId,
+} from "@/shared/lib/speech-speed-setting";
 import { useVoiceReplySetting } from "@/shared/lib/voice-reply-setting";
 import { Text } from "@/shared/ui/text";
 import { SpeechVoicePicker } from "./SpeechVoicePicker";
@@ -193,6 +198,7 @@ export function SettingsScreen() {
   const { palette } = useTheme();
   const [voiceGreeting, setVoiceGreeting] = useVoiceGreetingSetting();
   const [voiceReply, setVoiceReply] = useVoiceReplySetting();
+  const [speechSpeed, setSpeechSpeed] = useSpeechSpeedSetting();
   const [calendarSettings, updateCalendarSettings] = useCalendarSettings();
   const [waveSettings, updateWave] = useVoiceWaveSettings();
   const { displayName, initials } = useCurrentUser();
@@ -828,6 +834,19 @@ export function SettingsScreen() {
                 value={voiceReply}
                 onValueChange={setVoiceReply}
                 accessibilityLabel="Lire les réponses à voix haute"
+              />
+            </SettingRow>
+            <SettingRow
+              label="Vitesse de la voix"
+              hint="Plus vite ou plus lentement, sans changer la hauteur de la voix. Réglage de cet appareil seulement."
+              wide
+            >
+              <Select
+                value={speechSpeed}
+                options={SPEECH_SPEEDS.map((speed) => ({ value: speed.id, label: speed.label }))}
+                onChange={(id: SpeechSpeedId) => setSpeechSpeed(id)}
+                placeholder="Normale"
+                accessibilityLabel="Vitesse de la voix"
               />
             </SettingRow>
             <Separator />
