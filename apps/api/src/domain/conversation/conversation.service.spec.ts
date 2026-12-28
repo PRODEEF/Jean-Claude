@@ -498,6 +498,7 @@ function makeService(
   proposeFolders = true,
   invitations?: InvitationAnnouncer,
   agree?: AgreementHandler,
+  mailAccounts?: ConstructorParameters<typeof ConversationService>[12],
 ): ConversationService {
   return new ConversationService(
     repo,
@@ -512,6 +513,7 @@ function makeService(
     proposeFolders,
     invitations,
     agree,
+    mailAccounts,
   );
 }
 
@@ -2119,6 +2121,70 @@ describe("ConversationService", () => {
         expect(callCount(llm)).toBe(0);
         expect(events).toContainEqual({ type: "goto", screen: "mail" });
         expect(suggestions.create).not.toHaveBeenCalled();
+      });
+
+      describe("ouvrir la boîte mail nommée", () => {
+        const ACCOUNTS = [
+          {
+            id: "11111111-1111-4111-8111-111111111111",
+            address: "yann@prodeef.com",
+            host: "ssl0.ovh.net",
+          },
+          {
+            id: "22222222-2222-4222-8222-222222222222",
+            address: "yann@exemple.ch",
+            host: "mail.infomaniak.com",
+          },
+        ];
+        function run(content: string, accounts = ACCOUNTS) {
+          const llm = makeLlmTurns([{ chunks: ["Au modèle."] }]);
+          const service = makeService(
+            channelWith(content),
+            llm,
+            makeSuggestionRepository(),
+            makeFolderRepository(),
+            makeUserRepository(),
+            makeCalendarRepository(),
+            makeTaskRepository(),
+            makeAttachmentRepository(),
+            undefined,
+            true,
+            undefined,
+            undefined,
+            async () => accounts,
+          );
+          return { llm, done: drain(service, send(content)) };
+        }
+        const text = (events: { type: string; text?: string }[]) =>
+          events.flatMap((event) => (event.type === "text" ? [event.text] : [])).join("");
+
+        it("ouvre l'écran des mails sur la boîte désignée, sans le modèle", async () => {
+          const { llm, done } = run("tu peux m'ouvrir mes mails sur ma boite Ikmail stp ?");
+          const events = await done;
+
+          expect(callCount(llm)).toBe(0);
+          expect(events).toContainEqual({
+            type: "goto",
+            screen: "mail",
+            accountId: "22222222-2222-4222-8222-222222222222",
+          });
+        });
+
+        it("dit les boîtes quand le nom n'en désigne aucune, sans rien ouvrir", async () => {
+          const { llm, done } = run("ouvre ma boîte zorglub");
+          const events = await done;
+
+          expect(callCount(llm)).toBe(0);
+          expect(events.some((event) => event.type === "goto")).toBe(false);
+          expect(text(events as never)).toContain("yann@prodeef.com");
+        });
+
+        it("laisse au modèle « ouvre le mail de Pierre » : ce n'est pas une boîte", async () => {
+          const { llm, done } = run("ouvre le mail de Pierre");
+          await done;
+
+          expect(callCount(llm)).toBe(1);
+        });
       });
 
       it("rend la main au modèle pour un message qui n'est pas un ordre net", async () => {

@@ -80,7 +80,7 @@ export function useConversationThread(
    */
   speech?: TurnSpeech,
   /** Le serveur ordonne d'ouvrir un écran (« ouvre mes mails »). */
-  onGoto?: (screen: AppScreen) => void,
+  onGoto?: (screen: AppScreen, accountId?: string) => void,
 ) {
   const queryClient = useQueryClient();
 
@@ -238,7 +238,7 @@ export function useConversationThread(
           } else if (event.type === "navigate") {
             onNavigate?.(event.action, event.page);
           } else if (event.type === "goto") {
-            onGoto?.(event.screen);
+            onGoto?.(event.screen, event.accountId);
           } else if (event.type === "text") {
             streamed = true;
             accumulated += event.text;
