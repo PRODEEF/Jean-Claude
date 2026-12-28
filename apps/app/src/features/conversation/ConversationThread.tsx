@@ -14,7 +14,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
-import type { Conversation, Message, MessageInputMode, Suggestion } from "@jc/domain";
+import type { AppScreen, Conversation, Message, MessageInputMode, Suggestion } from "@jc/domain";
 import { fontSize, fontWeight, lineHeight, MIN_TOUCH_TARGET, radius, spacing } from "@jc/design";
 import { FONT_FAMILY } from "@/shared/lib/fonts";
 import { useBreakpoint } from "@/shared/hooks/use-breakpoint";
@@ -68,6 +68,13 @@ export type ConversationThreadProps = {
    * sans elle, rien ne le distinguait d'une nouvelle conversation (A.10).
    */
   intro?: string;
+};
+
+/** Chaque écran que le serveur peut ouvrir sur un ordre dit dans le fil, et sa route. */
+const SCREEN_ROUTES: Record<AppScreen, string> = {
+  mail: "/mail",
+  settings: "/settings",
+  collaboration: "/collaboration",
 };
 
 const DEFAULT_INTRO = "Écrivez ce que vous avez en tête. Le rangement viendra ensuite.";
@@ -202,6 +209,7 @@ export function ConversationThread({
     () => proposing.current(),
     (action, page) => navigating.current(action, page),
     turnSpeech,
+    (screen) => router.push(SCREEN_ROUTES[screen] as never),
   );
   const olderCursor = messages.data?.nextCursor ?? null;
   const { pending, resolved, resolve, loaded: suggestionsLoaded } = useSuggestions(conversationId);

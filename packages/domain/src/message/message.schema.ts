@@ -188,6 +188,10 @@ export type EditMessage = z.infer<typeof editMessageSchema>;
  * `error` voyage **dans** le flux et non en code HTTP : quand la génération
  * échoue en cours de route, les en-têtes de la réponse sont déjà partis.
  */
+/** Les écrans que le serveur peut ouvrir sur un ordre dit dans le fil. */
+export const APP_SCREENS = ["mail", "settings", "collaboration"] as const;
+export type AppScreen = (typeof APP_SCREENS)[number];
+
 export const messageStreamEventSchema = z.discriminatedUnion("type", [
   /** Le message de l'utilisateur, tel que persisté — émis avant toute génération. */
   z.object({ type: z.literal("message"), message: messageSchema }),
@@ -212,6 +216,11 @@ export const messageStreamEventSchema = z.discriminatedUnion("type", [
      */
     page: z.boolean().optional(),
   }),
+  /**
+   * Ordre d'ouvrir un écran de l'application (« ouvre mes mails »). Décidé par le serveur parmi une
+   * liste fermée : l'app traduit chaque valeur en route, aucune adresse ne circule.
+   */
+  z.object({ type: z.literal("goto"), screen: z.enum(APP_SCREENS) }),
   /**
    * La réponse complète, persistée. Clôt le flux.
    *
