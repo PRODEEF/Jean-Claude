@@ -1316,6 +1316,36 @@ describe("ConversationService", () => {
       expect(system).toContain("conversation dédiée");
     });
 
+    it("borne une conversation de réunion à son propre contenu : ni agenda, ni transcription inventée", async () => {
+      const llm = makeLlm();
+      const repo = makeRepository({
+        findById: jest.fn().mockResolvedValue(makeConversation({ kind: "meeting" })),
+      });
+
+      await drain(makeService(repo, llm), {
+        content: "Fais-moi un résumé et les actions à mener",
+        inputMode: "text",
+        attachmentIds: [],
+      });
+
+      const system = lastRequest(llm).system ?? "";
+      expect(system).toContain("celle d'une réunion");
+      expect(system).toContain("N'invente jamais de transcription");
+      expect(system).toContain("ni son agenda ni ses listes");
+    });
+
+    it("ne dit rien de tel dans une conversation classique", async () => {
+      const llm = makeLlm();
+
+      await drain(makeService(makeRepository(), llm), {
+        content: "Bonjour",
+        inputMode: "text",
+        attachmentIds: [],
+      });
+
+      expect(lastRequest(llm).system ?? "").not.toContain("celle d'une réunion");
+    });
+
     it("ne répète qu'une fois les règles communes et garde une seule liste sous un titre donné", async () => {
       const llm = makeLlm();
       const repo = makeRepository({

@@ -1879,7 +1879,11 @@ export class ConversationService {
       // Les listes nées de ce fil, pour que « complète la liste » ait de quoi
       // désigner celle dont on parle plutôt qu'une seconde à créer.
       this.tasks.listForConversation(conversation.id, accessToken),
-      this.organizationFor(scope, now, context.timezone, userId, accessToken),
+      // Une réunion ou une visio ne voit ni l'agenda ni les listes : ses réponses viennent d'elle
+      // seule (Yann, 29 décembre : un résumé de réunion devenu rapport sur tout son emploi du temps).
+      conversation.kind === "meeting" || conversation.kind === "visio"
+        ? Promise.resolve(null)
+        : this.organizationFor(scope, now, context.timezone, userId, accessToken),
     ]);
 
     const tools = allowed(CHAT_TOOLS, scope).filter(
@@ -4343,6 +4347,29 @@ async function* serverStream(turn: ServerTurn): AsyncIterable<LlmStreamChunk> {
   };
 }
 
+/**
+ * Une conversation de réunion ou de visio ne parle que d'elle-même. Sans cette règle, « fais-moi un
+ * résumé et les actions à mener » devenait un rapport sur l'agenda entier, et le modèle écrivait un
+ * « transcript » de son cru : la transcription de l'enregistrement n'existe pas encore (Yann,
+ * 29 décembre).
+ */
+function sectionRules(kind: Conversation["kind"]): string[] {
+  if (kind !== "meeting" && kind !== "visio") return [];
+  const what = kind === "meeting" ? "d'une réunion" : "d'une visio";
+  return [
+    "",
+    `Cette conversation est celle ${what}. Tout ce que tu dis porte sur elle et sur elle seule : ce que`,
+    "l'utilisateur y écrit, dicte ou colle (notes, transcription) est ta seule source.",
+    "Tu ne connais ni son agenda ni ses listes ici : n'en parle pas et ne t'en sers pas pour",
+    "répondre, sauf s'il te le demande en toutes lettres.",
+    "N'invente jamais de transcription, de compte rendu ni d'actions que la conversation ne contient",
+    "pas. Pour un résumé, les actions à mener, un calendrier ou un transcript : travaille à partir du",
+    "texte de la conversation. S'il n'y en a pas encore, dis-le en une phrase (la transcription",
+    "automatique de l'enregistrement n'est pas encore disponible) et propose de coller ou de dicter",
+    "les notes, sans rien produire d'autre.",
+  ];
+}
+
 function buildSystemPrompt(
   kind: Conversation["kind"],
   todo: Housekeeping,
@@ -4458,6 +4485,7 @@ function buildSystemPrompt(
     "n'en garder qu'une fait échouer l'outil.",
     ...TOOL_ANSWER_RULE,
     ...FORMAT_RULES,
+    ...sectionRules(kind),
     ...describeMemory(context.memory),
     ...describeOrganization(
       todo.organization,
