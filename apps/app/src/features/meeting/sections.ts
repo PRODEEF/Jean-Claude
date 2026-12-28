@@ -12,6 +12,8 @@ export type SectionConfig = {
   label: string;
   /** Titre de la sous-section qui range ses conversations. */
   listLabel: string;
+  /** Le bouton du haut de la barre, comme « Nouvelle conversation ». */
+  newLabel: string;
   icon: LucideIcon;
   /** Écran d'accueil : titre, phrase et bouton (§4.2, modèle « connecter sa messagerie »). */
   heading: string;
@@ -25,6 +27,7 @@ export const SECTIONS: Record<SectionKind, SectionConfig> = {
     href: "/meeting",
     label: "Réunion",
     listLabel: "Mes réunions",
+    newLabel: "Nouvelle réunion",
     icon: Mic,
     heading: "Vos réunions",
     text: "Une conversation dédiée à chaque réunion : vous y notez ce qui se dit, et vous le retrouvez ici.",
@@ -35,6 +38,7 @@ export const SECTIONS: Record<SectionKind, SectionConfig> = {
     href: "/visio",
     label: "Visio",
     listLabel: "Mes visios",
+    newLabel: "Nouvelle visio",
     icon: Video,
     heading: "Vos visios",
     text: "Une conversation dédiée à chaque visio : vous y préparez le point, et vous le retrouvez ici.",

@@ -1846,12 +1846,25 @@ function SectionConversations({
 
   return (
     <View>
-      <SectionLabel
-        action={{ label: section.cta, onPress: () => create.mutate() }}
-        collapse={{ open, onToggle: toggle }}
-        unread={0}
-      >
-        {section.listLabel}
+      {/* Même format que « Conversations » : « Nouvelle … » en haut, puis « Récents » (Yann, 28 décembre). */}
+      <View className="pb-1 pt-1">
+        <Button
+          variant="ghost"
+          onPress={() => create.mutate()}
+          disabled={create.isPending}
+          accessibilityLabel={section.cta}
+          className="justify-start gap-3 px-3"
+        >
+          <View className="size-4 items-center justify-center rounded-full bg-primary">
+            <Icon as={Plus} size={12} className="text-primary-foreground" />
+          </View>
+          <Text className="flex-1 text-sm font-medium text-foreground" numberOfLines={1}>
+            {section.newLabel}
+          </Text>
+        </Button>
+      </View>
+      <SectionLabel collapse={{ open, onToggle: toggle }} unread={0}>
+        Récents
       </SectionLabel>
       {open
         ? items.map((conversation) => (
