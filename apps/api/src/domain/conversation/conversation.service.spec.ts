@@ -1590,7 +1590,7 @@ describe("ConversationService", () => {
         dueAllDay: false,
       });
 
-      function run(content: string, lists: TaskListWithTasks[]) {
+      function run(content: string, lists: TaskListWithTasks[], agree?: AgreementHandler) {
         const llm = makeLlmTurns([{ chunks: ["Ne doit jamais être lu."] }]);
         const suggestions = makeSuggestionRepository();
         const service = makeService(
@@ -1601,6 +1601,11 @@ describe("ConversationService", () => {
           makeUserRepository(),
           makeCalendarRepository(),
           makeTaskRepository(lists),
+          undefined,
+          undefined,
+          true,
+          undefined,
+          agree,
         );
         return { llm, suggestions, done: drain(service, send(content)) };
       }
@@ -1701,6 +1706,41 @@ describe("ConversationService", () => {
           }),
           TOKEN,
         );
+      });
+
+      it("coche tout de suite, sans carte à valider : la Todo s'ouvre et la proposition est validée", async () => {
+        const agree = jest.fn().mockResolvedValue(true);
+        const morning = makeTaskList({
+          id: LIST_ID,
+          title: "Du matin",
+          kind: "todo",
+          dueAt: "2026-09-02T06:30:00.000Z",
+          dueAllDay: false,
+        });
+        const { llm, suggestions, done } = run(
+          "coche toutes les tâches de ce matin",
+          [morning],
+          agree,
+        );
+        const events = await done;
+
+        expect(callCount(llm)).toBe(0);
+        expect(suggestions.create).toHaveBeenCalledTimes(1);
+        // La proposition écrite est validée aussitôt (valeur rendue par le double : « suggestion-1 »).
+        expect(agree).toHaveBeenCalledTimes(1);
+        expect(agree).toHaveBeenCalledWith(expect.any(String), USER, TOKEN);
+        expect(events.some((event) => event.type === "navigate")).toBe(true);
+        // Aucune carte n'est annoncée : le volet ne passe pas par « Proposition de Jean-Claude ».
+        expect(events.some((event) => event.type === "proposing")).toBe(false);
+      });
+
+      it("ne valide pas tout seul une suppression : elle reste une carte à valider", async () => {
+        const agree = jest.fn().mockResolvedValue(true);
+        const { done } = run("supprime la tâche test", [TEST_LIST], agree);
+        const events = await done;
+
+        expect(agree).not.toHaveBeenCalled();
+        expect(events.some((event) => event.type === "proposing")).toBe(true);
       });
 
       it("rend la main au modèle quand la cible n'existe pas", async () => {
