@@ -209,7 +209,12 @@ export function ConversationThread({
     () => proposing.current(),
     (action, page) => navigating.current(action, page),
     turnSpeech,
-    (screen) => router.push(SCREEN_ROUTES[screen] as never),
+    (screen, accountId) =>
+      router.push(
+        (screen === "mail" && accountId
+          ? `/mail?account=${accountId}`
+          : SCREEN_ROUTES[screen]) as never,
+      ),
   );
   const olderCursor = messages.data?.nextCursor ?? null;
   const { pending, resolved, resolve, loaded: suggestionsLoaded } = useSuggestions(conversationId);

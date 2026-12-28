@@ -106,7 +106,7 @@ export function MailScreen() {
   const accounts = useMailAccounts();
   const connected = (accounts.data?.length ?? 0) > 0;
   // La fenêtre de recherche (« Mails ») arrive ici avec le texte tapé.
-  const { q } = useLocalSearchParams<{ q?: string }>();
+  const { q, account: accountParam } = useLocalSearchParams<{ q?: string; account?: string }>();
   const [search, setSearch] = useState(typeof q === "string" ? q : "");
   useEffect(() => {
     if (typeof q === "string" && q !== "") setSearch(q);
@@ -139,7 +139,12 @@ export function MailScreen() {
       ) : accounts.data.length === 0 ? (
         <ConnectForm />
       ) : (
-        <Mailbox accounts={accounts.data} search={search} onSearch={setSearch} />
+        <Mailbox
+          accounts={accounts.data}
+          search={search}
+          onSearch={setSearch}
+          openAccountId={typeof accountParam === "string" ? accountParam : null}
+        />
       )}
     </ScreenShell>
   );
@@ -156,13 +161,23 @@ function Mailbox({
   accounts,
   search,
   onSearch,
+  openAccountId,
 }: {
   accounts: MailAccount[];
   search: string;
   onSearch: (value: string) => void;
+  /** Une boîte demandée dans la conversation (« ouvre mes mails sur ma boîte Infomaniak »). */
+  openAccountId: string | null;
 }) {
   const expanded = useBreakpoint() === "expanded";
   const [chosen, setChosen] = useState<MailView | null>(null);
+  useEffect(() => {
+    if (openAccountId && accounts.some((account) => account.id === openAccountId)) {
+      setChosen({ kind: "folder", accountId: openAccountId, folder: INBOX_PATH });
+    }
+    // Rejoué seulement quand la demande change : un clic ensuite sur un autre dossier l'emporte.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openAccountId]);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const columns = useColumnWidths();
   // Rédaction en cours ; la clé change à chaque ouverture pour repartir d'un formulaire neuf.

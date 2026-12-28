@@ -220,7 +220,12 @@ export const messageStreamEventSchema = z.discriminatedUnion("type", [
    * Ordre d'ouvrir un écran de l'application (« ouvre mes mails »). Décidé par le serveur parmi une
    * liste fermée : l'app traduit chaque valeur en route, aucune adresse ne circule.
    */
-  z.object({ type: z.literal("goto"), screen: z.enum(APP_SCREENS) }),
+  z.object({
+    type: z.literal("goto"),
+    screen: z.enum(APP_SCREENS),
+    /** Pour « mail » : la boîte à ouvrir quand l'utilisateur en a nommé une. */
+    accountId: uuidSchema.optional(),
+  }),
   /**
    * La réponse complète, persistée. Clôt le flux.
    *

@@ -62,7 +62,12 @@ import { readSimpleOrder } from "./simple-orders.js";
 import { foldText, type ShoppingContext, type SimpleShopping } from "./simple-shopping.js";
 import { parseSmallTalk } from "./simple-smalltalk.js";
 import { OPENED, parseNavigation } from "./simple-navigation.js";
-import { parseScreenOrder } from "./simple-screens.js";
+import {
+  matchMailboxes,
+  parseMailboxOrder,
+  parseScreenOrder,
+  type MailboxRef,
+} from "./simple-screens.js";
 import {
   hhmm,
   parseCheckOrder,
@@ -454,6 +459,8 @@ export class ConversationService {
      * `feature/assistant`, et `domain/` ne dépend jamais de `feature/`. Absent (tests), un « ok » va au modèle.
      */
     private readonly agree?: AgreementHandler,
+    /** Les boîtes mail de l'utilisateur, pour « ouvre mes mails sur ma boîte Infomaniak ». Absent (tests) : l'ordre reste au modèle. */
+    private readonly mailAccounts?: (userId: string, accessToken: string) => Promise<MailboxRef[]>,
   ) {}
 
   list(
@@ -1059,7 +1066,24 @@ export class ConversationService {
     // aucune donnée, donc pas de carte ; la suite d'un ordre composé (« … et note-moi un rdv ») est
     // lue plus bas comme n'importe quel ordre.
     // Ouvrir un écran (« ouvre mes mails ») : même principe, la liste des écrans est fermée.
+    const mailboxOrder =
+      command === null && this.mailAccounts ? parseMailboxOrder(lastUserText) : null;
     const screenOrder = command === null ? parseScreenOrder(lastUserText) : null;
+    if (mailboxOrder?.mailbox && this.mailAccounts) {
+      const accounts = await this.readMailboxes(this.mailAccounts, userId, accessToken);
+      // « ouvre le mail de Pierre » n'est pas une boîte : sans le mot « boîte » et sans
+      // correspondance, la phrase reste au modèle.
+      if (mailboxOrder.explicit || matchMailboxes(mailboxOrder.mailbox, accounts).length > 0) {
+        yield* this.openMailbox(
+          mailboxOrder.mailbox,
+          accounts,
+          conversationId,
+          userId,
+          accessToken,
+        );
+        return;
+      }
+    }
     if (screenOrder) {
       yield { type: "goto", screen: screenOrder.screen };
       yield* this.answerFixedMessage(screenOrder.message, conversationId, userId, accessToken);
@@ -1500,6 +1524,56 @@ export class ConversationService {
         reply = AGREEMENT_FAILED_MESSAGE;
       }
     }
+    yield* this.answerFixedMessage(reply, conversationId, userId, accessToken);
+  }
+
+  /**
+   * « Ouvre mes mails sur ma boîte Infomaniak » : le serveur retrouve la boîte parmi celles de
+   * l'utilisateur. Une seule correspond : l'écran s'ouvre dessus. Aucune ou plusieurs : il le dit
+   * et nomme les boîtes, sans deviner.
+   */
+  private async readMailboxes(
+    list: (userId: string, accessToken: string) => Promise<MailboxRef[]>,
+    userId: string,
+    accessToken: string,
+  ): Promise<MailboxRef[]> {
+    try {
+      return await list(userId, accessToken);
+    } catch (error) {
+      logger.warn(
+        SCOPE,
+        `Boîtes mail illisibles : ${error instanceof Error ? error.message : "erreur inconnue"}`,
+      );
+      return [];
+    }
+  }
+
+  private async *openMailbox(
+    name: string,
+    accounts: MailboxRef[],
+    conversationId: string,
+    userId: string,
+    accessToken: string,
+  ): AsyncGenerator<MessageStreamEvent> {
+    const found = matchMailboxes(name, accounts);
+    const only = found.length === 1 ? found[0] : undefined;
+    if (only) {
+      yield { type: "goto", screen: "mail", accountId: only.id };
+      yield* this.answerFixedMessage(
+        `Voilà, ta boîte ${only.address}.`,
+        conversationId,
+        userId,
+        accessToken,
+      );
+      return;
+    }
+    const addresses = (found.length > 1 ? found : accounts).map((account) => account.address);
+    const reply =
+      addresses.length === 0
+        ? "Je ne vois aucune boîte mail reliée. Relie-en une dans l'écran des mails."
+        : found.length > 1
+          ? `Laquelle ? ${addresses.join(", ")}.`
+          : `Je ne trouve pas de boîte « ${name} ». Tes boîtes : ${addresses.join(", ")}.`;
     yield* this.answerFixedMessage(reply, conversationId, userId, accessToken);
   }
 
