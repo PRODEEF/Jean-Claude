@@ -36,6 +36,7 @@ import { combineAnnouncers, InvitationAnnouncer } from "./invitation-announcemen
 import { RemovalAnnouncer } from "./removal-announcement.js";
 import { removalAnnouncementRepository } from "./removal-announcement.repository.js";
 import { invitationAnnouncementRepository } from "./invitation-announcement.repository.js";
+import { mailRepository } from "../mail/mail.repository.js";
 import { workspaceRepository } from "../workspace/workspace.repository.js";
 import { workspaceEventRepository } from "../workspace-event/workspace-event.repository.js";
 import { WorkspaceEventService } from "../workspace-event/workspace-event.service.js";
@@ -66,6 +67,12 @@ const service = new ConversationService(
   ),
   (suggestionId, userId, accessToken) =>
     agreementBridge.accept?.(suggestionId, userId, accessToken) ?? Promise.resolve(false),
+  async (userId, accessToken) =>
+    (await mailRepository.list(userId, accessToken)).map(({ id, address, host }) => ({
+      id,
+      address,
+      host,
+    })),
 );
 
 const idParam = validate("param", z.object({ id: uuidSchema }));

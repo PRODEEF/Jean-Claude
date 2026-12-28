@@ -1,4 +1,14 @@
-import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import { usePathname } from "expo-router";
 
 /**
  * Ce que le volet de droite montre : le détail de ce qu'on a choisi au milieu.
@@ -67,6 +77,19 @@ export function DetailPaneProvider({
     setExpanded(false);
   }, []);
   const [width, setWidth] = useState(DETAIL_PANE_DEFAULT_WIDTH);
+
+  // Le volet appartient à l'écran où on l'a ouvert : changer d'écran ou de conversation le referme,
+  // agrandi compris (Yann, 28 décembre : le Calendrier – Todo restait plein écran après un clic sur
+  // une autre conversation ou sur « Collaborations »). Une première conversation qui prend son
+  // adresse (de « /chat » à « /chat/… ») garde le sien : les propositions arrivent pendant ce passage.
+  const pathname = usePathname();
+  const previous = useRef(pathname);
+  useEffect(() => {
+    const before = previous.current;
+    previous.current = pathname;
+    if (before === pathname || before === "/chat") return;
+    close();
+  }, [pathname, close]);
 
   const value = useMemo<DetailPaneState>(
     // Sans place pour lui (téléphone, fenêtre étroite), le volet reste vide :
