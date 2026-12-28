@@ -504,8 +504,11 @@ export function AppSidebar({
               setSidebarPanel("recents");
               if (!conversationsOpen) toggleConversations();
               onExpand?.();
-              // Arrive sur la dernière conversation récente.
-              const latest = recent[0];
+              // Arrive sur la dernière conversation récente. Une réunion ou une visio n'en est pas
+              // une ici : elle ferait basculer la barre sur « Réunion » (Yann, 28 décembre).
+              const latest = recent.find(
+                (entry) => entry.kind === "group" || entry.conversation.kind === "chat",
+              );
               if (latest?.kind === "personal") go(`/chat/${latest.id}`);
               else if (latest?.kind === "group")
                 go(`/workspace/${latest.group.workspaceId}/group/${latest.group.id}`);
@@ -524,7 +527,10 @@ export function AppSidebar({
               onExpand?.();
               // Arrive sur le dernier dossier traité : la conversation rangée la plus récente.
               const filed = all
-                .filter((conversation) => conversation.folderIds.length > 0)
+                .filter(
+                  (conversation) =>
+                    conversation.kind === "chat" && conversation.folderIds.length > 0,
+                )
                 .sort(
                   (left, right) =>
                     activityTime(right.lastMessageAt, right.createdAt) -
