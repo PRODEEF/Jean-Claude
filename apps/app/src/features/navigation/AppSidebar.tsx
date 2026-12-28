@@ -16,6 +16,8 @@ import {
   Mail,
   Mic,
   PanelLeft,
+  ChevronsLeft,
+  ChevronsRight,
   Plus,
   Search,
   Settings,
@@ -72,6 +74,7 @@ import { Separator } from "@/shared/ui/separator";
 import { ContextMenu } from "@/shared/ui/context-menu";
 import { Text } from "@/shared/ui/text";
 import { useShortcuts } from "@/shared/providers/shortcuts";
+import { useRailWideSetting } from "@/shared/lib/rail-wide-setting";
 import { useCurrentUser } from "@/shared/hooks/use-current-user";
 import { cn } from "@/shared/lib/utils";
 import { HEADER_HEIGHT } from "@/shared/ui/screen-shell";
@@ -119,6 +122,8 @@ export const SIDEBAR_MAX_WIDTH = 420;
 
 /** Largeur de la bande d'icônes qui reste quand la barre est repliée (ordinateur). */
 export const SIDEBAR_RAIL_WIDTH = 56;
+/** Bande agrandie : l'icône et son nom (Yann, 28 décembre). */
+export const SIDEBAR_RAIL_WIDE_WIDTH = 232;
 
 export type AppSidebarProps = {
   /** Referme le tiroir après navigation — sans effet quand la barre est fixe. */
@@ -174,6 +179,9 @@ export function AppSidebar({
   const { displayName, initials } = useCurrentUser();
   const { signOut } = useAuth();
   const { openSearch } = useShortcuts();
+  /** Bande d'icônes agrandie, avec le nom de chaque onglet à côté de son icône. */
+  const [railWide, setRailWide] = useRailWideSetting();
+  const wide = rail && railWide;
   /** Point d'ouverture du menu du profil, `null` quand il est fermé. */
   const [profileMenu, setProfileMenu] = useState<{ x: number; y: number } | null>(null);
   const [foldersOpen, toggleFolders] = useSectionOpen("folders");
@@ -385,22 +393,41 @@ export function AppSidebar({
       // `surface` — celui de la barre elle-même. La rangée active s'y fondait :
       // rien ne montrait que le calendrier était ouvert. Il est foncé ici, pour
       // la barre seulement ; ailleurs, il se pose sur le fond blanc de l'écran.
-      style={[{ width: rail ? SIDEBAR_RAIL_WIDTH : width }, vars({ "--accent": palette.border })]}
+      style={[
+        { width: rail ? (wide ? SIDEBAR_RAIL_WIDE_WIDTH : SIDEBAR_RAIL_WIDTH) : width },
+        vars({ "--accent": palette.border }),
+      ]}
     >
       {rail ? (
-        <View className="flex-1 items-center gap-1 py-3">
+        <View className={`flex-1 gap-1 py-3 ${wide ? "items-stretch" : "items-center"}`}>
+          {/* En premier : agrandit la bande pour montrer le nom de chaque onglet, ou la ramène aux seules icônes. */}
+          <RailButton
+            icon={wide ? ChevronsLeft : ChevronsRight}
+            label={
+              wide ? "Réduire la bande aux icônes" : "Agrandir la bande avec le nom des onglets"
+            }
+            text="Réduire"
+            wide={wide}
+            onPress={() => setRailWide(!railWide)}
+          />
           <RailButton
             icon={PanelLeft}
             label={railExpanded ? "Masquer la navigation" : "Afficher la navigation"}
+            text={railExpanded ? "Masquer la barre" : "Afficher la barre"}
+            wide={wide}
             onPress={() => (railExpanded ? onCollapse?.() : onExpand?.())}
           />
           <RailButton
             icon={Search}
             label="Rechercher une conversation"
+            text="Rechercher"
+            wide={wide}
             onPress={() => openSearch()}
           />
           <RailButton
             label={`Ouvrir le fil permanent avec ${assistantName}`}
+            text={assistantName}
+            wide={wide}
             active={pathname === "/assistant"}
             badge={pathname === "/assistant" ? 0 : (channel?.unreadCount ?? 0)}
             onPress={() => {
@@ -409,20 +436,23 @@ export function AppSidebar({
             }}
             symbol={<AssistantInitials name={assistantName} />}
           />
-          <Button
-            variant="ghost"
-            size="icon"
+          <RailButton
+            label="Démarrer une nouvelle conversation"
+            text="Nouvelle conversation"
+            wide={wide}
             onPress={() => go("/chat")}
-            accessibilityLabel="Démarrer une nouvelle conversation"
-          >
-            <View className="size-6 items-center justify-center rounded-full bg-primary">
-              <Icon as={Plus} size={16} className="text-primary-foreground" />
-            </View>
-          </Button>
+            symbol={
+              <View className="size-6 items-center justify-center rounded-full bg-primary">
+                <Icon as={Plus} size={16} className="text-primary-foreground" />
+              </View>
+            }
+          />
           {/* Conversations : « Nouvelle conversation », les dossiers puis les récentes (Yann, 14 décembre). */}
           <RailButton
             icon={MessageCircle}
             label="Conversations"
+            text="Conversations"
+            wide={wide}
             active={railExpanded && panel === "conversations"}
             onPress={() => {
               setSidebarPanel("conversations");
@@ -432,6 +462,8 @@ export function AppSidebar({
           <RailButton
             icon={FolderIcon}
             label="Mes dossiers"
+            text="Mes dossiers"
+            wide={wide}
             tone={foldersTone}
             active={railExpanded && panel === "folders"}
             onPress={() => {
@@ -442,6 +474,8 @@ export function AppSidebar({
           />
           <RailButton
             label="Espace collaboratif"
+            text="Espace collaboratif"
+            wide={wide}
             badge={pendingInvitations}
             active={pathname === "/collaboration"}
             onPress={() => {
@@ -453,6 +487,8 @@ export function AppSidebar({
           <RailButton
             icon={Users}
             label="Mes collaborations"
+            text="Mes collaborations"
+            wide={wide}
             tone={collaborationsTone}
             active={railExpanded && panel === "collaborations"}
             onPress={() => {
@@ -463,6 +499,8 @@ export function AppSidebar({
           <RailButton
             icon={MessagesSquare}
             label="Récents"
+            text="Récents"
+            wide={wide}
             tone={recentTone}
             active={railExpanded && panel === "recents"}
             onPress={() => {
@@ -476,6 +514,7 @@ export function AppSidebar({
               key={link.href}
               icon={link.icon}
               label={link.label}
+              wide={wide}
               active={pathname === link.href}
               badge={link.href === "/mail" ? mailUnseen : 0}
               onPress={() => {
@@ -491,6 +530,7 @@ export function AppSidebar({
               key={section.kind}
               icon={section.icon}
               label={section.label}
+              wide={wide}
               active={pathname === section.href}
               onPress={() => {
                 setSidebarPanel(section.kind);
@@ -501,7 +541,7 @@ export function AppSidebar({
 
           <View className="flex-1" />
 
-          <NotificationBell rail />
+          <NotificationBell rail {...(wide ? { label: "Notifications" } : {})} />
           <Button
             variant="ghost"
             size="icon"
@@ -509,13 +549,21 @@ export function AppSidebar({
               setProfileMenu({ x: event.nativeEvent.pageX, y: event.nativeEvent.pageY })
             }
             accessibilityLabel={`Menu du compte de ${displayName}`}
-            className={selected("", pathname === "/settings")}
+            className={cn(
+              selected("", pathname === "/settings"),
+              wide ? "mx-2 w-auto justify-start gap-3 px-2" : "",
+            )}
           >
             <Avatar alt={`Avatar de ${displayName}`} className="size-7">
               <AvatarFallback className="bg-primary">
                 <Text className="text-xs font-semibold text-primary-foreground">{initials}</Text>
               </AvatarFallback>
             </Avatar>
+            {wide ? (
+              <Text numberOfLines={1} className="flex-1 text-sm">
+                {displayName}
+              </Text>
+            ) : null}
           </Button>
         </View>
       ) : (
@@ -1166,10 +1214,12 @@ function CollaborationAddIcon({ size, className }: { size: number; className: st
   );
 }
 
-/** Une icône de la bande repliée, avec sa pastille de non-lus. */
+/** Une icône de la bande repliée, avec sa pastille de non-lus ; agrandie, son nom la suit. */
 function RailButton({
   icon,
   label,
+  text,
+  wide = false,
   onPress,
   active = false,
   badge = 0,
@@ -1178,6 +1228,9 @@ function RailButton({
 }: {
   icon?: LucideIcon;
   label: string;
+  /** Le nom montré quand la bande est agrandie ; à défaut, le libellé d'accessibilité. */
+  text?: string;
+  wide?: boolean;
   onPress: () => void;
   active?: boolean;
   badge?: number;
@@ -1187,41 +1240,51 @@ function RailButton({
   symbol?: ReactNode;
 }) {
   const { palette } = useTheme();
+  const glyph =
+    symbol ??
+    (icon ? (
+      // La rangée ouverte n'a plus de carré : son pictogramme se remplit de la couleur du
+      // thème (Yann, 8 décembre). Trait de la couleur du thème, aplat de sa teinte claire :
+      // un trait de la couleur du fond de la bande faisait disparaître les pictogrammes
+      // faits de lignes (liste, calendrier), le trait étant leur seule matière.
+      active ? (
+        // Aplat translucide : opaque, le fond de l'enveloppe (dessiné après son rabat) recouvrait
+        // le rabat, et les pictogrammes de simples traits n'avaient plus rien pour se lire.
+        // Aucune classe « size-… » ici : elle se recopie sur chaque trait du pictogramme et en
+        // déforme les formes (le rectangle de l'enveloppe). Le bouton impose déjà 16 pt.
+        <Icon
+          as={icon}
+          size={16}
+          color={palette.accent}
+          fill={palette.accent}
+          fillOpacity={0.3}
+          strokeWidth={2.4}
+        />
+      ) : (
+        <Icon as={icon} size={20} className="text-primary" />
+      )
+    ) : null);
+  const showsBadge = tone !== undefined ? tone !== null : badge > 0;
+
   return (
-    <View className="relative">
+    <View className={wide ? "relative px-2" : "relative"}>
       <Button
         variant="ghost"
         size="icon"
         onPress={onPress}
         accessibilityLabel={label}
         accessibilityState={{ selected: active }}
+        className={wide ? "w-full justify-start gap-3 px-2" : undefined}
       >
-        {symbol ??
-          (icon ? (
-            // La rangée ouverte n'a plus de carré : son pictogramme se remplit de la couleur du
-            // thème (Yann, 8 décembre). Trait de la couleur du thème, aplat de sa teinte claire :
-            // un trait de la couleur du fond de la bande faisait disparaître les pictogrammes
-            // faits de lignes (liste, calendrier), le trait étant leur seule matière.
-            active ? (
-              // Aplat translucide : opaque, le fond de l'enveloppe (dessiné après son rabat) recouvrait
-              // le rabat, et les pictogrammes de simples traits n'avaient plus rien pour se lire.
-              // Aucune classe « size-… » ici : elle se recopie sur chaque trait du pictogramme et en
-              // déforme les formes (le rectangle de l'enveloppe). Le bouton impose déjà 16 pt.
-              <Icon
-                as={icon}
-                size={16}
-                color={palette.accent}
-                fill={palette.accent}
-                fillOpacity={0.3}
-                strokeWidth={2.4}
-              />
-            ) : (
-              <Icon as={icon} size={20} className="text-primary" />
-            )
-          ) : null)}
+        {glyph}
+        {wide ? (
+          <Text numberOfLines={1} className={cn("flex-1 text-sm", active ? "font-semibold" : "")}>
+            {text ?? label}
+          </Text>
+        ) : null}
       </Button>
-      {(tone !== undefined ? tone !== null : badge > 0) ? (
-        <View className="pointer-events-none absolute right-0 top-0">
+      {showsBadge ? (
+        <View className={`pointer-events-none absolute top-0 ${wide ? "left-7" : "right-0"}`}>
           <UnreadBadge count={badge} {...(tone !== undefined ? { tone } : {})} />
         </View>
       ) : null}
