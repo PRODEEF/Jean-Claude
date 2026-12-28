@@ -1474,6 +1474,9 @@ function FolderGroup({
           <CollapsibleTrigger asChild>
             <Button
               variant="ghost"
+              // Même hauteur que les conversations (`sm`), pour que les dossiers soient aussi serrés
+              // (Yann, 28 décembre).
+              size="sm"
               className="flex-1 justify-start gap-2 px-2"
               // L'appui long est l'équivalent tactile du clic droit : sans lui,
               // renommer un dossier serait impossible sur téléphone.
