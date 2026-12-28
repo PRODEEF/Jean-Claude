@@ -1,5 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
+import { useLocalSearchParams } from "expo-router";
 import { publishSidebarSlot, useSidebarSlotHosted } from "@/features/navigation/sidebar-slot";
 import { Platform, Pressable, ScrollView, View, type GestureResponderEvent } from "react-native";
 import {
@@ -103,7 +104,12 @@ import {
 export function MailScreen() {
   const accounts = useMailAccounts();
   const connected = (accounts.data?.length ?? 0) > 0;
-  const [search, setSearch] = useState("");
+  // La fenêtre de recherche (« Mails ») arrive ici avec le texte tapé.
+  const { q } = useLocalSearchParams<{ q?: string }>();
+  const [search, setSearch] = useState(typeof q === "string" ? q : "");
+  useEffect(() => {
+    if (typeof q === "string" && q !== "") setSearch(q);
+  }, [q]);
 
   return (
     <ScreenShell
@@ -879,6 +885,10 @@ function ListPane({
 }) {
   const groups = groupByDay(messages);
   const [searching, setSearching] = useState(search !== "");
+  // Une recherche qui arrive de la fenêtre de recherche ouvre le champ de la liste.
+  useEffect(() => {
+    if (search !== "") setSearching(true);
+  }, [search]);
 
   return (
     <View className="flex-1">
@@ -939,19 +949,38 @@ function ListPane({
         </View>
       )}
 
-      {desktop && picked.length <= 1 ? null : (
+      {desktop && picked.length <= 1 && !searching ? null : (
         <View className="border-border gap-2 border-b px-3 py-2">
-          {searching && !desktop ? (
-            <Input
-              value={search}
-              onChangeText={onSearch}
-              placeholder="Expéditeur, objet ou texte"
-              autoFocus
-              autoCapitalize="none"
-              autoCorrect={false}
-              returnKeyType="search"
-              accessibilityLabel="Chercher dans la liste"
-            />
+          {searching ? (
+            <View className="flex-row items-center gap-2">
+              <View className="min-w-0 flex-1">
+                <Input
+                  value={search}
+                  onChangeText={onSearch}
+                  placeholder="Expéditeur, objet ou texte"
+                  autoFocus={!desktop}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  returnKeyType="search"
+                  accessibilityLabel="Chercher dans la liste"
+                />
+              </View>
+              {/* Sur ordinateur, la recherche vient de la fenêtre de recherche : la croix la referme. */}
+              {desktop ? (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onPress={() => {
+                    onSearch("");
+                    setSearching(false);
+                  }}
+                  accessibilityRole="button"
+                  accessibilityLabel="Fermer la recherche dans la liste"
+                >
+                  <Icon as={X} className="size-4" />
+                </Button>
+              ) : null}
+            </View>
           ) : null}
           {/* La sélection se range sur la même ligne que « Tous / Non lus » : une ligne de
             plus décalait la liste d'un cran à chaque sélection (Yann, 4 décembre). */}
@@ -1148,6 +1177,12 @@ function MessageRow({
   const top = preview.sender ? sender : preview.subject ? subject : message.preview || subject;
   const showSubject = preview.sender && preview.subject;
   const showExcerpt = (preview.sender || preview.subject) && preview.excerpt;
+  const dateOnSecondLine = showSubject || (showExcerpt && Boolean(message.preview));
+  const dateLabel = message.date ? (
+    <Text className="text-muted-foreground shrink-0 select-none text-xs">
+      {formatMailDate(message.date)}
+    </Text>
+  ) : null;
 
   return (
     <Pressable
@@ -1194,29 +1229,42 @@ function MessageRow({
               {message.hasAttachments ? (
                 <Icon as={Paperclip} size={12} className="text-muted-foreground" />
               ) : null}
-              {message.date ? (
-                <Text className="text-muted-foreground select-none text-xs">
-                  {formatMailDate(message.date)}
-                </Text>
-              ) : null}
+              {/* La date passe sur la deuxième ligne quand il y en a une : la première garde toute
+                  sa largeur pour le nom ou l'objet (Yann, 28 décembre). */}
+              {dateOnSecondLine ? null : dateLabel}
             </View>
           )}
         </View>
         {showSubject ? (
-          <Text
-            className={cn(
-              "select-none text-sm",
-              message.seen ? "text-muted-foreground" : "font-semibold",
-            )}
-            numberOfLines={1}
-          >
-            {subject}
-          </Text>
+          <View className="flex-row items-center justify-between gap-2">
+            <Text
+              className={cn(
+                "min-w-0 shrink select-none text-sm",
+                message.seen ? "text-muted-foreground" : "font-semibold",
+              )}
+              numberOfLines={1}
+            >
+              {subject}
+            </Text>
+            {dateLabel}
+          </View>
         ) : null}
         {showExcerpt && message.preview ? (
-          <Text className="text-muted-foreground select-none text-xs" numberOfLines={1}>
-            {message.preview}
-          </Text>
+          showSubject ? (
+            <Text className="text-muted-foreground select-none text-xs" numberOfLines={1}>
+              {message.preview}
+            </Text>
+          ) : (
+            <View className="flex-row items-center justify-between gap-2">
+              <Text
+                className="text-muted-foreground min-w-0 shrink select-none text-xs"
+                numberOfLines={1}
+              >
+                {message.preview}
+              </Text>
+              {dateLabel}
+            </View>
+          )
         ) : null}
         {account ? (
           <Text className="text-muted-foreground select-none text-xs" numberOfLines={1}>
