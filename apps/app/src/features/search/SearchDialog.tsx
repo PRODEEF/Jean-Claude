@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   FlatList,
+  ScrollView,
   Modal,
   Pressable,
   StyleSheet,
@@ -48,6 +49,9 @@ const PANEL_WIDTH = 780;
 
 /** Où chercher : chaque pastille du haut de la fenêtre ouvre la recherche d'une partie de l'application. */
 type Scope = "conversations" | "calendar" | "mail";
+
+/** Résultats montrés par partie quand on cherche partout : le reste s'ouvre en choisissant la pastille. */
+const EVERYWHERE_LIMIT = 5;
 
 const SCOPES: { value: Scope; label: string; placeholder: string }[] = [
   {
@@ -99,7 +103,8 @@ export function SearchDialog({ open, onClose, onSelect, initialQuery = "" }: Sea
   const window = useWindowDimensions();
   const router = useRouter();
 
-  const [scope, setScope] = useState<Scope>("conversations");
+  // `null` : partout. Une pastille active restreint la recherche à sa partie ; la redécocher rend « partout ».
+  const [scope, setScope] = useState<Scope | null>(null);
   const input = useRef<TextInput>(null);
   const [query, setQuery] = useState("");
   const [keyword, setKeyword] = useState("");
@@ -171,7 +176,7 @@ export function SearchDialog({ open, onClose, onSelect, initialQuery = "" }: Sea
   // Recherche du calendrier et des listes : la même que celle qui vivait dans le bandeau du
   // calendrier, rendez-vous et listes de toute la période.
   const lists = useTaskLists().data;
-  const found = useCalendarSearch(scope === "calendar" ? query : "", lists);
+  const found = useCalendarSearch(scope === null || scope === "calendar" ? query : "", lists);
 
   /** Amène le calendrier sur la date trouvée, puis ouvre le rendez-vous ou la liste. */
   const openCalendarResult = (result: CalendarSearchResult) => {
@@ -202,7 +207,7 @@ export function SearchDialog({ open, onClose, onSelect, initialQuery = "" }: Sea
   // elle rouvrirait sur la recherche précédente.
   useEffect(() => {
     if (open) {
-      setScope("conversations");
+      setScope(null);
       setQuery(initialQuery);
       setKeyword(initialQuery.trim());
       setShortcut(null);
@@ -286,9 +291,13 @@ export function SearchDialog({ open, onClose, onSelect, initialQuery = "" }: Sea
               ref={input}
               value={query}
               onChangeText={setQuery}
-              placeholder={SCOPES.find((item) => item.value === scope)?.placeholder ?? ""}
+              placeholder={
+                SCOPES.find((item) => item.value === scope)?.placeholder ?? "Rechercher partout"
+              }
               placeholderTextColor={palette.textMuted}
-              accessibilityLabel={SCOPES.find((item) => item.value === scope)?.placeholder ?? ""}
+              accessibilityLabel={
+                SCOPES.find((item) => item.value === scope)?.placeholder ?? "Rechercher partout"
+              }
               autoFocus
               returnKeyType="search"
               onSubmitEditing={openHighlighted}
@@ -322,7 +331,7 @@ export function SearchDialog({ open, onClose, onSelect, initialQuery = "" }: Sea
                 label={option.label}
                 active={scope === option.value}
                 onPress={() => {
-                  setScope(option.value);
+                  setScope((current) => (current === option.value ? null : option.value));
                   // La saisie continue là où elle en était : la pastille ne doit pas lui prendre le clavier.
                   input.current?.focus();
                 }}
@@ -420,7 +429,7 @@ export function SearchDialog({ open, onClose, onSelect, initialQuery = "" }: Sea
                 </View>
               )}
             </View>
-          ) : (
+          ) : scope === "mail" ? (
             <Pressable
               onPress={openMailSearch}
               disabled={query.trim().length === 0}
@@ -435,11 +444,65 @@ export function SearchDialog({ open, onClose, onSelect, initialQuery = "" }: Sea
                   : `Chercher « ${query.trim()} » dans les mails`}
               </Text>
             </Pressable>
+          ) : (
+            <ScrollView keyboardShouldPersistTaps="handled" style={styles.everywhere}>
+              <SectionTitle label="Conversations" />
+              {results.slice(0, EVERYWHERE_LIMIT).map((item, index) => (
+                <ResultRow
+                  key={item.conversation.id}
+                  conversation={item.conversation}
+                  excerpt={item.excerpt}
+                  folderName={folderNames.get(item.conversation.folderIds[0] ?? "")}
+                  highlighted={index === highlighted}
+                  onHover={() => setHighlighted(index)}
+                  onPress={() => onSelect(item.conversation)}
+                />
+              ))}
+              {results.length === 0 ? (
+                <Text style={[styles.emptyText, styles.sectionEmpty, { color: palette.textMuted }]}>
+                  {search.isPending ? "Chargement…" : "Aucune conversation."}
+                </Text>
+              ) : null}
+
+              <SectionTitle label="Calendrier et listes" />
+              {found.active ? (
+                <CalendarSearchResults
+                  results={found.results.slice(0, EVERYWHERE_LIMIT)}
+                  loading={found.loading}
+                  onPick={openCalendarResult}
+                />
+              ) : (
+                <Text style={[styles.emptyText, styles.sectionEmpty, { color: palette.textMuted }]}>
+                  Tapez au moins deux lettres.
+                </Text>
+              )}
+
+              <SectionTitle label="Mails" />
+              <Pressable
+                onPress={openMailSearch}
+                disabled={query.trim().length === 0}
+                accessibilityRole="button"
+                accessibilityLabel="Chercher dans les mails"
+                style={[styles.mailCall, { opacity: query.trim().length === 0 ? 0.5 : 1 }]}
+              >
+                <Search size={16} color={palette.accent} />
+                <Text style={[styles.emptyText, { color: palette.accent }]}>
+                  {query.trim().length === 0
+                    ? "Tapez ce que vous cherchez : expéditeur, objet ou texte."
+                    : `Chercher « ${query.trim()} » dans les mails`}
+                </Text>
+              </Pressable>
+            </ScrollView>
           )}
         </View>
       </View>
     </Modal>
   );
+}
+
+function SectionTitle({ label }: { label: string }) {
+  const { palette } = useTheme();
+  return <Text style={[styles.sectionTitle, { color: palette.textMuted }]}>{label}</Text>;
 }
 
 /**
@@ -622,6 +685,16 @@ function relativeDate(iso: string): string {
 }
 
 const styles = StyleSheet.create({
+  everywhere: { maxHeight: 520 },
+  sectionTitle: {
+    fontFamily: FONT_FAMILY,
+    fontSize: fontSize.sm,
+    fontWeight: fontWeight.semibold,
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.md,
+    paddingBottom: spacing.xs,
+  },
+  sectionEmpty: { paddingHorizontal: spacing.lg, paddingVertical: spacing.sm },
   scopeResults: { minHeight: 120, maxHeight: 420 },
   mailCall: {
     flexDirection: "row",
