@@ -183,29 +183,16 @@ export function ScreenHeader({ title, search: ownSearch, action, onBack }: Scree
       ) : null}
 
       {titleInMargin ? (
-        // Sans titre, un espace pousse la commande de droite au bord quand la recherche n'est pas là.
-        search && !compact ? null : (
-          <View style={{ flex: 1 }} />
-        )
+        // Sans titre, un espace pousse la commande de droite au bord.
+        <View style={{ flex: 1 }} />
       ) : (
-        <Text
-          numberOfLines={1}
-          style={[
-            styles.title,
-            search && !compact ? styles.titleBesideSearch : null,
-            { color: palette.text },
-          ]}
-        >
+        <Text numberOfLines={1} style={[styles.title, { color: palette.text }]}>
           {title}
         </Text>
       )}
 
-      {/* Au centre du bandeau sur ordinateur, comme Outlook ; en loupe sur téléphone. */}
-      {search && !compact ? (
-        <View style={styles.searchSlot}>
-          <HeaderSearchBar {...search} />
-        </View>
-      ) : null}
+      {/* Sur ordinateur, plus de barre permanente : la loupe de la bande ouvre la fenêtre de recherche
+          (Yann, 28 décembre). En loupe seulement quand la place manque ou sur téléphone. */}
       {search && compact ? (
         <Pressable
           onPress={() => (ownSearch ? setSearchOpen(true) : openSearch())}
@@ -337,9 +324,7 @@ const styles = StyleSheet.create({
   },
   // Au-dessus de ce qui suit le bandeau : les résultats de la recherche le recouvrent.
   withSearch: { zIndex: 20, overflow: "visible" },
-  titleBesideSearch: { flex: 0, flexShrink: 0, minWidth: 120, maxWidth: 240 },
   searchOpen: { flex: 1, minWidth: 0 },
-  searchSlot: { flex: 1, minWidth: 0, alignItems: "center", paddingHorizontal: spacing.md },
   title: {
     fontFamily: FONT_FAMILY,
     flex: 1,
