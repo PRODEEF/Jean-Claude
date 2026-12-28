@@ -400,30 +400,30 @@ export function AppSidebar({
     >
       {rail ? (
         <View className={`flex-1 gap-1 py-3 ${wide ? "items-stretch" : "items-center"}`}>
-          {/* En premier : agrandit la bande pour montrer le nom de chaque onglet, ou la ramène aux seules icônes. */}
-          <RailButton
-            icon={wide ? ChevronsLeft : ChevronsRight}
-            label={
-              wide ? "Réduire la bande aux icônes" : "Agrandir la bande avec le nom des onglets"
-            }
-            text="Réduire"
-            wide={wide}
-            onPress={() => setRailWide(!railWide)}
-          />
-          <RailButton
-            icon={PanelLeft}
-            label={railExpanded ? "Masquer la navigation" : "Afficher la navigation"}
-            text={railExpanded ? "Masquer la barre" : "Afficher la barre"}
-            wide={wide}
-            onPress={() => (railExpanded ? onCollapse?.() : onExpand?.())}
-          />
-          <RailButton
-            icon={Search}
-            label="Rechercher une conversation"
-            text="Rechercher"
-            wide={wide}
-            onPress={() => openSearch()}
-          />
+          {/* L'en-tête de la bande : agrandir ou réduire la bande, masquer la barre, chercher. Trois
+              pictogrammes de même taille qui ne s'étendent jamais avec la bande : alignés sur une
+              ligne quand elle est agrandie, l'un sous l'autre quand elle est réduite (Yann, 28 décembre). */}
+          <View
+            className={wide ? "flex-row items-center justify-between px-2" : "items-center gap-1"}
+          >
+            <RailButton
+              icon={wide ? ChevronsLeft : ChevronsRight}
+              label={
+                wide ? "Réduire la bande aux icônes" : "Agrandir la bande avec le nom des onglets"
+              }
+              onPress={() => setRailWide(!railWide)}
+            />
+            <RailButton
+              icon={PanelLeft}
+              label={railExpanded ? "Masquer la navigation" : "Afficher la navigation"}
+              onPress={() => (railExpanded ? onCollapse?.() : onExpand?.())}
+            />
+            <RailButton
+              icon={Search}
+              label="Rechercher une conversation"
+              onPress={() => openSearch()}
+            />
+          </View>
           <RailButton
             label={`Ouvrir le fil permanent avec ${assistantName}`}
             text={assistantName}
@@ -456,6 +456,19 @@ export function AppSidebar({
             active={railExpanded && panel === "conversations"}
             onPress={() => {
               setSidebarPanel("conversations");
+              onExpand?.();
+            }}
+          />
+          <RailButton
+            icon={MessagesSquare}
+            label="Récents"
+            text="Récents"
+            wide={wide}
+            tone={recentTone}
+            active={railExpanded && panel === "recents"}
+            onPress={() => {
+              setSidebarPanel("recents");
+              if (!conversationsOpen) toggleConversations();
               onExpand?.();
             }}
           />
@@ -493,19 +506,6 @@ export function AppSidebar({
             active={railExpanded && panel === "collaborations"}
             onPress={() => {
               setSidebarPanel("collaborations");
-              onExpand?.();
-            }}
-          />
-          <RailButton
-            icon={MessagesSquare}
-            label="Récents"
-            text="Récents"
-            wide={wide}
-            tone={recentTone}
-            active={railExpanded && panel === "recents"}
-            onPress={() => {
-              setSidebarPanel("recents");
-              if (!conversationsOpen) toggleConversations();
               onExpand?.();
             }}
           />
