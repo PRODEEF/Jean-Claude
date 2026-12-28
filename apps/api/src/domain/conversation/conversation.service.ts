@@ -1091,6 +1091,8 @@ export class ConversationService {
     let model: string | null = null;
     const toolCalls: LlmToolCall[] = [];
     let openedCalendar = false;
+    // Un cochage lu par le serveur s'applique tout de suite (décision de Yann, 28 décembre).
+    let appliesDirectly = false;
     let assistantMessage: Message | null = null;
     // Une suggestion capturée est déjà une carte à l'écran : ça compte comme
     // une réponse du tour, même sans le moindre mot de texte.
@@ -1178,6 +1180,11 @@ export class ConversationService {
           ? readServerTurn(navigation?.rest ?? lastUserText, now, context, todo)
           : null;
       const mainStream = serverTurn ? serverStream(serverTurn) : this.llm.stream(request);
+      if (serverTurn?.direct) {
+        appliesDirectly = true;
+        // La Todo s'ouvre à droite pendant que la réponse s'écrit : on voit les cases se cocher.
+        yield { type: "navigate", action: "open" };
+      }
       // Le titre se demande à part, en même temps que la réponse : il ne retarde rien. Une
       // conversation encore intitulée par défaut, et seulement la classique (le canal
       // permanent n'a pas de titre à donner).
@@ -1403,6 +1410,9 @@ export class ConversationService {
             if (captured.kind === "create_task_list") {
               await this.supersedePendingLists(todo.decided, accessToken);
             }
+            if (appliesDirectly) {
+              await this.applyDirectly(captured.id, userId, accessToken);
+            }
           }
         } catch (error) {
           // Une capture ne doit jamais faire perdre les suivantes : sans cet
@@ -1473,6 +1483,28 @@ export class ConversationService {
       }
     }
     yield* this.answerFixedMessage(reply, conversationId, userId, accessToken);
+  }
+
+  /**
+   * Cocher sur ordre net : la proposition est écrite puis validée aussitôt, sans carte à valider
+   * (décision de Yann, 28 décembre ; écart consigné dans `docs/CERVEAU.md`). La trace reste dans le
+   * fil, et cocher se défait d'un geste dans la Todo. Si la validation échoue, la proposition reste
+   * en attente : l'utilisateur la valide à la main, comme avant.
+   */
+  private async applyDirectly(
+    suggestionId: string,
+    userId: string,
+    accessToken: string,
+  ): Promise<void> {
+    try {
+      const handled = (await this.agree?.(suggestionId, userId, accessToken)) ?? false;
+      if (!handled) logger.warn(SCOPE, "Cochage direct non appliqué : la carte reste à valider.");
+    } catch (error) {
+      logger.warn(
+        SCOPE,
+        `Cochage direct impossible : ${error instanceof Error ? error.message : "erreur inconnue"}`,
+      );
+    }
   }
 
   /**
@@ -3817,6 +3849,8 @@ type ServerTurn = {
   tool?: LlmTool;
   message: string;
   input?: Record<string, unknown>;
+  /** Appliqué tout de suite, sans carte à valider : réservé au cochage, qui se défait d'un geste. */
+  direct?: boolean;
 };
 
 /**
@@ -3945,6 +3979,7 @@ function targetTurn(
     return {
       tool: SUGGEST_UPDATE_TASK_ITEMS,
       message: order.message,
+      direct: true,
       input: {
         message: order.message,
         listId: first.listId,
@@ -4200,7 +4235,8 @@ async function* serverStream(turn: ServerTurn): AsyncIterable<LlmStreamChunk> {
         input: turn.input ?? {},
       }
     : null;
-  if (toolCall) yield { type: "tool_call_start", name: toolCall.name };
+  // Un tour appliqué tout de suite n'annonce pas de proposition : il n'y aura pas de carte.
+  if (toolCall && !turn.direct) yield { type: "tool_call_start", name: toolCall.name };
   yield { type: "text", text: turn.message };
   if (toolCall) yield { type: "tool_call", toolCall };
   yield {
