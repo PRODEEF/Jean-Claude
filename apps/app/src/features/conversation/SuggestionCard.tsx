@@ -73,7 +73,7 @@ export type SuggestionAcceptInput = {
   bugReportContext?: { platform: FeedbackPlatform; screen: string };
 };
 
-/** Hauteur visible de Valider et Ignorer (28 pt, Yann, 4 décembre) ; la zone d'appui garde `MIN_TOUCH_TARGET`. */
+/** Hauteur visible de Valider et Annuler (28 pt, Yann, 4 décembre) ; la zone d'appui garde `MIN_TOUCH_TARGET`. */
 const ACTION_HEIGHT = 28;
 const ACTION_HIT_SLOP = (MIN_TOUCH_TARGET - ACTION_HEIGHT) / 2;
 
@@ -188,14 +188,14 @@ export function SuggestionCard({
         hitSlop={ACTION_HIT_SLOP}
         disabled={isPending}
         accessibilityRole="button"
-        accessibilityLabel="Ignorer la proposition"
+        accessibilityLabel="Annuler la proposition"
         style={[
           styles.action,
           styles.secondary,
           { borderColor: palette.border, opacity: isPending ? 0.4 : 1 },
         ]}
       >
-        <Text style={[styles.actionLabel, { color: palette.textMuted }]}>Ignorer</Text>
+        <Text style={[styles.actionLabel, { color: palette.textMuted }]}>Annuler</Text>
       </Pressable>
     </View>
   );

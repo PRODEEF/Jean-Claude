@@ -578,6 +578,7 @@ export function ConversationThread({
                             suggestionId: suggestion.id,
                           })
                         }
+                        onDismiss={() => resolve.mutate({ id: suggestion.id, action: "dismiss" })}
                       />
                     )
                   ) : (
