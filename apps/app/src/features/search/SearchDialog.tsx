@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   FlatList,
   Modal,
@@ -10,13 +10,24 @@ import {
   View,
 } from "react-native";
 import { useQuery } from "@tanstack/react-query";
+import { useRouter } from "expo-router";
 import { MessageSquare, Search, X } from "lucide-react-native";
-import type { Conversation, DateShortcut, FolderTreeNode, SearchFilters } from "@jc/domain";
+import {
+  calendarDayOf,
+  type CalendarSearchResult,
+  type Conversation,
+  type DateShortcut,
+  type FolderTreeNode,
+  type SearchFilters,
+} from "@jc/domain";
 import { fontSize, fontWeight, MIN_TOUCH_TARGET, radius, spacing } from "@jc/design";
 import { FONT_FAMILY } from "@/shared/lib/fonts";
 import { api } from "@/shared/lib/api";
 import { useTheme } from "@/shared/providers/theme-provider";
 import { DateTimeField } from "@/shared/ui/date-time-field";
+import { CalendarSearchResults } from "@/features/calendar/CalendarSearchResults";
+import { useCalendarSearch } from "@/features/calendar/hooks/use-calendar-search";
+import { useTaskLists } from "@/shared/hooks/use-task-lists";
 
 export type SearchDialogProps = {
   open: boolean;
@@ -34,6 +45,23 @@ export type SearchDialogProps = {
  * et que les titres de conversation ne se tronquent pas au troisième mot.
  */
 const PANEL_WIDTH = 780;
+
+/** Où chercher : chaque pastille du haut de la fenêtre ouvre la recherche d'une partie de l'application. */
+type Scope = "conversations" | "calendar" | "mail";
+
+const SCOPES: { value: Scope; label: string; placeholder: string }[] = [
+  {
+    value: "conversations",
+    label: "Conversations",
+    placeholder: "Rechercher dans les conversations",
+  },
+  {
+    value: "calendar",
+    label: "Calendrier et listes",
+    placeholder: "Chercher un rendez-vous ou une liste",
+  },
+  { value: "mail", label: "Mails", placeholder: "Chercher un mail (expéditeur, objet ou texte)" },
+];
 
 /**
  * Délai avant d'interroger le serveur, en millisecondes.
@@ -69,7 +97,10 @@ const DATE_SHORTCUTS: { value: DateShortcut; label: string }[] = [
 export function SearchDialog({ open, onClose, onSelect, initialQuery = "" }: SearchDialogProps) {
   const { palette } = useTheme();
   const window = useWindowDimensions();
+  const router = useRouter();
 
+  const [scope, setScope] = useState<Scope>("conversations");
+  const input = useRef<TextInput>(null);
   const [query, setQuery] = useState("");
   const [keyword, setKeyword] = useState("");
   const [shortcut, setShortcut] = useState<DateShortcut | null>(null);
@@ -137,6 +168,32 @@ export function SearchDialog({ open, onClose, onSelect, initialQuery = "" }: Sea
 
   const results = search.data?.items ?? [];
 
+  // Recherche du calendrier et des listes : la même que celle qui vivait dans le bandeau du
+  // calendrier, rendez-vous et listes de toute la période.
+  const lists = useTaskLists().data;
+  const found = useCalendarSearch(scope === "calendar" ? query : "", lists);
+
+  /** Amène le calendrier sur la date trouvée, puis ouvre le rendez-vous ou la liste. */
+  const openCalendarResult = (result: CalendarSearchResult) => {
+    onClose();
+    if (!result.at) {
+      router.push("/todo");
+      return;
+    }
+    const day = calendarDayOf(new Date(result.at));
+    router.push(
+      result.kind === "event"
+        ? { pathname: "/calendar", params: { day, event: result.id } }
+        : { pathname: "/calendar", params: { day, view: "todo" } },
+    );
+  };
+
+  /** Les mails se cherchent dans leur écran : il reprend le texte tapé ici. */
+  const openMailSearch = () => {
+    onClose();
+    router.push({ pathname: "/mail", params: { q: query.trim() } });
+  };
+
   // Le curseur revient en tête à chaque changement de recherche : la rangée
   // qu'il désignait n'est plus forcément dans les résultats.
   useEffect(() => setHighlighted(0), [filters]);
@@ -145,6 +202,7 @@ export function SearchDialog({ open, onClose, onSelect, initialQuery = "" }: Sea
   // elle rouvrirait sur la recherche précédente.
   useEffect(() => {
     if (open) {
+      setScope("conversations");
       setQuery(initialQuery);
       setKeyword(initialQuery.trim());
       setShortcut(null);
@@ -162,6 +220,15 @@ export function SearchDialog({ open, onClose, onSelect, initialQuery = "" }: Sea
   if (!open) return null;
 
   const openHighlighted = () => {
+    if (scope === "mail") {
+      openMailSearch();
+      return;
+    }
+    if (scope === "calendar") {
+      const first = found.results[0];
+      if (first) openCalendarResult(first);
+      return;
+    }
     const result = results[highlighted];
     if (result) onSelect(result.conversation);
   };
@@ -216,11 +283,12 @@ export function SearchDialog({ open, onClose, onSelect, initialQuery = "" }: Sea
           <View style={styles.field}>
             <Search size={18} color={palette.textMuted} />
             <TextInput
+              ref={input}
               value={query}
               onChangeText={setQuery}
-              placeholder="Rechercher dans les conversations"
+              placeholder={SCOPES.find((item) => item.value === scope)?.placeholder ?? ""}
               placeholderTextColor={palette.textMuted}
-              accessibilityLabel="Rechercher dans les conversations"
+              accessibilityLabel={SCOPES.find((item) => item.value === scope)?.placeholder ?? ""}
               autoFocus
               returnKeyType="search"
               onSubmitEditing={openHighlighted}
@@ -246,74 +314,128 @@ export function SearchDialog({ open, onClose, onSelect, initialQuery = "" }: Sea
             </Pressable>
           </View>
 
+          {/* Où chercher : un appui change de partie sans perdre ce qui est tapé. */}
           <ChipRow>
-            {DATE_SHORTCUTS.map((option) => (
+            {SCOPES.map((option) => (
               <FilterChip
                 key={option.value}
                 label={option.label}
-                active={shortcut === option.value}
-                onPress={() => pickShortcut(option.value)}
+                active={scope === option.value}
+                onPress={() => {
+                  setScope(option.value);
+                  // La saisie continue là où elle en était : la pastille ne doit pas lui prendre le clavier.
+                  input.current?.focus();
+                }}
               />
             ))}
-            <FilterChip label="Dates précises" active={datesOpen} onPress={openDates} />
           </ChipRow>
 
-          {datesOpen ? (
-            <View style={styles.dates}>
-              <DateField label="Du" value={from} onChange={setFrom} />
-              <DateField label="Au" value={to} onChange={setTo} />
-            </View>
-          ) : null}
+          {scope === "conversations" ? (
+            <>
+              <ChipRow>
+                {DATE_SHORTCUTS.map((option) => (
+                  <FilterChip
+                    key={option.value}
+                    label={option.label}
+                    active={shortcut === option.value}
+                    onPress={() => pickShortcut(option.value)}
+                  />
+                ))}
+                <FilterChip label="Dates précises" active={datesOpen} onPress={openDates} />
+              </ChipRow>
 
-          {flatFolders.length > 0 || includeArchived ? (
-            <ChipRow>
-              <FilterChip
-                label="Archivées"
-                active={includeArchived}
-                onPress={() => setIncludeArchived((current) => !current)}
-              />
-              {flatFolders.map((folder) => (
-                <FilterChip
-                  key={folder.id}
-                  label={folder.name}
-                  active={folderIds.includes(folder.id)}
-                  onPress={() => toggleFolder(folder.id)}
-                />
-              ))}
-            </ChipRow>
+              {datesOpen ? (
+                <View style={styles.dates}>
+                  <DateField label="Du" value={from} onChange={setFrom} />
+                  <DateField label="Au" value={to} onChange={setTo} />
+                </View>
+              ) : null}
+
+              {flatFolders.length > 0 || includeArchived ? (
+                <ChipRow>
+                  <FilterChip
+                    label="Archivées"
+                    active={includeArchived}
+                    onPress={() => setIncludeArchived((current) => !current)}
+                  />
+                  {flatFolders.map((folder) => (
+                    <FilterChip
+                      key={folder.id}
+                      label={folder.name}
+                      active={folderIds.includes(folder.id)}
+                      onPress={() => toggleFolder(folder.id)}
+                    />
+                  ))}
+                </ChipRow>
+              ) : null}
+            </>
           ) : null}
 
           <View style={[styles.divider, { backgroundColor: palette.border }]} />
 
-          <FlatList
-            data={results}
-            keyExtractor={(item) => item.conversation.id}
-            keyboardShouldPersistTaps="handled"
-            contentContainerStyle={styles.list}
-            renderItem={({ item, index }) => (
-              <ResultRow
-                conversation={item.conversation}
-                excerpt={item.excerpt}
-                folderName={folderNames.get(item.conversation.folderIds[0] ?? "")}
-                highlighted={index === highlighted}
-                onHover={() => setHighlighted(index)}
-                onPress={() => onSelect(item.conversation)}
-              />
-            )}
-            ListEmptyComponent={
-              <View style={styles.empty}>
-                <Text style={[styles.emptyText, { color: palette.textMuted }]}>
-                  {search.isPending
-                    ? "Chargement…"
-                    : search.isError
-                      ? "La recherche a échoué."
-                      : hasFilters
-                        ? "Rien ne correspond à cette recherche."
-                        : "Aucune conversation pour l'instant."}
-                </Text>
-              </View>
-            }
-          />
+          {scope === "conversations" ? (
+            <FlatList
+              data={results}
+              keyExtractor={(item) => item.conversation.id}
+              keyboardShouldPersistTaps="handled"
+              contentContainerStyle={styles.list}
+              renderItem={({ item, index }) => (
+                <ResultRow
+                  conversation={item.conversation}
+                  excerpt={item.excerpt}
+                  folderName={folderNames.get(item.conversation.folderIds[0] ?? "")}
+                  highlighted={index === highlighted}
+                  onHover={() => setHighlighted(index)}
+                  onPress={() => onSelect(item.conversation)}
+                />
+              )}
+              ListEmptyComponent={
+                <View style={styles.empty}>
+                  <Text style={[styles.emptyText, { color: palette.textMuted }]}>
+                    {search.isPending
+                      ? "Chargement…"
+                      : search.isError
+                        ? "La recherche a échoué."
+                        : hasFilters
+                          ? "Rien ne correspond à cette recherche."
+                          : "Aucune conversation pour l'instant."}
+                  </Text>
+                </View>
+              }
+            />
+          ) : scope === "calendar" ? (
+            <View style={styles.scopeResults}>
+              {found.active ? (
+                <CalendarSearchResults
+                  results={found.results}
+                  loading={found.loading}
+                  onPick={openCalendarResult}
+                />
+              ) : (
+                <View style={styles.empty}>
+                  <Text style={[styles.emptyText, { color: palette.textMuted }]}>
+                    Tapez au moins deux lettres : rendez-vous et listes, du plus proche au plus
+                    éloigné.
+                  </Text>
+                </View>
+              )}
+            </View>
+          ) : (
+            <Pressable
+              onPress={openMailSearch}
+              disabled={query.trim().length === 0}
+              accessibilityRole="button"
+              accessibilityLabel="Chercher dans les mails"
+              style={[styles.mailCall, { opacity: query.trim().length === 0 ? 0.5 : 1 }]}
+            >
+              <Search size={16} color={palette.accent} />
+              <Text style={[styles.emptyText, { color: palette.accent }]}>
+                {query.trim().length === 0
+                  ? "Tapez ce que vous cherchez : expéditeur, objet ou texte."
+                  : `Chercher « ${query.trim()} » dans les mails`}
+              </Text>
+            </Pressable>
+          )}
         </View>
       </View>
     </Modal>
@@ -500,6 +622,14 @@ function relativeDate(iso: string): string {
 }
 
 const styles = StyleSheet.create({
+  scopeResults: { minHeight: 120, maxHeight: 420 },
+  mailCall: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.lg,
+  },
   backdrop: { backgroundColor: "rgba(0, 0, 0, 0.5)" },
   // La fenêtre se pose au quart supérieur plutôt qu'au centre : c'est là que
   // l'œil part chercher un champ de recherche, et la liste a la place de
