@@ -42,6 +42,8 @@ export type MailCommandBarProps = {
   onToggleFlag: () => void;
   onToggleSeen: () => void;
   onRefresh: () => void;
+  /** Dans le bandeau de tête : pas de cadre ni de défilement propres, le bandeau les porte. */
+  inHeader?: boolean;
 };
 
 /**
@@ -70,77 +72,88 @@ export function MailCommandBar({
   onToggleFlag,
   onToggleSeen,
   onRefresh,
+  inHeader = false,
 }: MailCommandBarProps) {
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
 
-  return (
-    <View className="border-border border-b">
-      <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-        <View className="flex-row items-center gap-1 px-3 py-1">
-          <Button
-            size="sm"
-            onPress={onCompose}
-            accessibilityRole="button"
-            accessibilityLabel="Nouveau message"
-          >
-            <Icon as={PenSquare} className="size-4" />
-            <Text>Nouveau message</Text>
-          </Button>
-          {showFilter ? (
-            <View className="ml-2 shrink-0">
-              <SegmentedControl
-                options={[
-                  { value: "all", label: "Tous" },
-                  { value: "unseen", label: "Non lus" },
-                ]}
-                value={unseenOnly ? "unseen" : "all"}
-                onChange={(value) => onUnseenOnly(value === "unseen")}
-              />
-            </View>
-          ) : null}
-          {showCommands ? (
-            <>
-              <Command icon={Trash2} label="Supprimer" disabled={noTarget} onPress={onDelete} />
-              <Command icon={Archive} label="Archiver" disabled={noTarget} onPress={onArchive} />
-              <Command
-                icon={FolderInput}
-                label="Déplacer"
-                disabled={noTarget || folders.length === 0}
-                onPress={(x, y) => setMenu({ x, y })}
-              />
-              <Command
-                icon={Flag}
-                label={flagged ? "Retirer l'indicateur" : "Indicateur"}
-                disabled={noTarget}
-                onPress={onToggleFlag}
-              />
-              <Command
-                icon={anyUnseen ? MailOpen : Mail}
-                label={anyUnseen ? "Marquer comme lu" : "Marquer comme non lu"}
-                disabled={noTarget}
-                onPress={onToggleSeen}
-              />
-              {/* Synchroniser, comme Outlook : il tourne tant que la lecture dure. */}
-              <Button
-                variant="ghost"
-                size="sm"
-                onPress={onRefresh}
-                disabled={refreshing}
-                accessibilityRole="button"
-                accessibilityLabel={refreshing ? "Synchronisation en cours" : "Synchroniser"}
-                accessibilityState={{ busy: refreshing }}
-              >
-                {/* La rotation est posée sur un conteneur : sur l'icône elle-même, elle la faisait disparaître
-                pendant toute la synchronisation (Yann, 7 décembre, vidéo). */}
-                <View className={refreshing ? "animate-spin" : undefined}>
-                  <Icon as={RefreshCw} className="size-4" />
-                </View>
-                <Text>Synchroniser</Text>
-              </Button>
-            </>
-          ) : null}
+  const row = (
+    <View
+      className={inHeader ? "flex-row items-center gap-1" : "flex-row items-center gap-1 px-3 py-1"}
+    >
+      <Button
+        size="sm"
+        onPress={onCompose}
+        accessibilityRole="button"
+        accessibilityLabel="Nouveau message"
+      >
+        <Icon as={PenSquare} className="size-4" />
+        <Text>Nouveau message</Text>
+      </Button>
+      {showFilter ? (
+        <View className="ml-2 shrink-0">
+          <SegmentedControl
+            options={[
+              { value: "all", label: "Tous" },
+              { value: "unseen", label: "Non lus" },
+            ]}
+            value={unseenOnly ? "unseen" : "all"}
+            onChange={(value) => onUnseenOnly(value === "unseen")}
+          />
         </View>
-      </ScrollView>
+      ) : null}
+      {showCommands ? (
+        <>
+          <Command icon={Trash2} label="Supprimer" disabled={noTarget} onPress={onDelete} />
+          <Command icon={Archive} label="Archiver" disabled={noTarget} onPress={onArchive} />
+          <Command
+            icon={FolderInput}
+            label="Déplacer"
+            disabled={noTarget || folders.length === 0}
+            onPress={(x, y) => setMenu({ x, y })}
+          />
+          <Command
+            icon={Flag}
+            label={flagged ? "Retirer l'indicateur" : "Indicateur"}
+            disabled={noTarget}
+            onPress={onToggleFlag}
+          />
+          <Command
+            icon={anyUnseen ? MailOpen : Mail}
+            label={anyUnseen ? "Marquer comme lu" : "Marquer comme non lu"}
+            disabled={noTarget}
+            onPress={onToggleSeen}
+          />
+          {/* Synchroniser, comme Outlook : il tourne tant que la lecture dure. */}
+          <Button
+            variant="ghost"
+            size="sm"
+            onPress={onRefresh}
+            disabled={refreshing}
+            accessibilityRole="button"
+            accessibilityLabel={refreshing ? "Synchronisation en cours" : "Synchroniser"}
+            accessibilityState={{ busy: refreshing }}
+          >
+            {/* La rotation est posée sur un conteneur : sur l'icône elle-même, elle la faisait disparaître
+                pendant toute la synchronisation (Yann, 7 décembre, vidéo). */}
+            <View className={refreshing ? "animate-spin" : undefined}>
+              <Icon as={RefreshCw} className="size-4" />
+            </View>
+            <Text>Synchroniser</Text>
+          </Button>
+        </>
+      ) : null}
+    </View>
+  );
+
+  return (
+    <View className={inHeader ? undefined : "border-border border-b"}>
+      {inHeader ? (
+        row
+      ) : (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+          {row}
+        </ScrollView>
+      )}
 
       {menu ? (
         <ContextMenu

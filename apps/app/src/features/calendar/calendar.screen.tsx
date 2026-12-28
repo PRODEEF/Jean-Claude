@@ -25,7 +25,8 @@ import { GRID_MAX_WIDTH, ScreenShell, contentColumn } from "@/shared/ui/screen-s
 import { Icon } from "@/shared/ui/icon";
 import { Modal } from "@/shared/ui/modal";
 import { Text } from "@/shared/ui/text";
-import { CalendarToolbar, type CalendarView } from "./CalendarToolbar";
+import { CalendarToolbar, CalendarViewSwitch, type CalendarView } from "./CalendarToolbar";
+import { publishHeaderSlot, useHeaderSlotHosted } from "@/shared/ui/header-slot";
 import { EventDetailDialog } from "./EventDetailDialog";
 import { recentPointer } from "@/shared/lib/last-pointer";
 import { EventFormDialog, type EventDialogTarget } from "./EventFormDialog";
@@ -286,7 +287,18 @@ export function CalendarScreen() {
   const changeView = (next: CalendarView) => {
     if (next === "month") setMonthWindow(windowAround(anchor));
     setView(next);
+    // L'adresse suit la vue : la bande de gauche (« Calendrier » / « Todo ») sait laquelle est ouverte.
+    router.setParams({ view: next });
   };
+
+  // Jour, Semaine, Mois, Année, Todo montent dans le bandeau de tête (Yann, 28 décembre) ; la barre
+  // du calendrier garde la navigation et la période.
+  const switchInHeader = useHeaderSlotHosted();
+  useEffect(() => {
+    publishHeaderSlot(<CalendarViewSwitch view={view} onViewChange={changeView} />);
+  });
+  // Retiré une seule fois, au départ : un retrait à chaque rendu ferait clignoter le bandeau.
+  useEffect(() => () => publishHeaderSlot(null), []);
 
   // Minuit, et non l'heure courante : une liste datée sur un jour n'a pas
   // d'horaire tant que l'utilisateur n'en pose pas un (§13.4.1).
@@ -562,6 +574,7 @@ export function CalendarScreen() {
               onPrevious={() => shift(-1)}
               onNext={() => shift(1)}
               onToday={goToToday}
+              hideSwitcher={switchInHeader}
             />
           </View>
         </View>
