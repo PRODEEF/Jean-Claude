@@ -1670,6 +1670,39 @@ describe("ConversationService", () => {
         );
       });
 
+      it("propose UNE carte « tout cocher » pour « toutes les tâches de ce matin », sans le modèle", async () => {
+        const morning = makeTaskList({
+          id: LIST_ID,
+          title: "Du matin",
+          kind: "todo",
+          dueAt: "2026-09-02T06:30:00.000Z",
+          dueAllDay: false,
+        });
+        const afternoon = makeTaskList({
+          id: "33333333-3333-4333-8333-333333333333",
+          title: "De l'après-midi",
+          kind: "todo",
+          dueAt: "2026-09-02T13:00:00.000Z",
+          dueAllDay: false,
+        });
+        const { llm, suggestions, done } = run("coche toutes les tâches de ce matin", [
+          morning,
+          afternoon,
+        ]);
+        await done;
+
+        expect(callCount(llm)).toBe(0);
+        expect(suggestions.create).toHaveBeenCalledTimes(1);
+        expect(suggestions.create).toHaveBeenCalledWith(
+          USER,
+          expect.objectContaining({
+            kind: "update_task_list_items",
+            payload: expect.objectContaining({ completions: [{ listId: LIST_ID }] }),
+          }),
+          TOKEN,
+        );
+      });
+
       it("rend la main au modèle quand la cible n'existe pas", async () => {
         const { llm, done } = run("supprime la tâche inconnue", [TEST_LIST]);
         await done;
