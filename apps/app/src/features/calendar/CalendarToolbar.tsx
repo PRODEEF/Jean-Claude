@@ -23,6 +23,8 @@ export type CalendarToolbarProps = {
   onPrevious: () => void;
   onNext: () => void;
   onToday: () => void;
+  /** La bascule des vues est déjà dans le bandeau de tête : la barre ne la répète pas. */
+  hideSwitcher?: boolean;
 };
 
 const VIEWS: SegmentedOption<CalendarView>[] = [
@@ -32,6 +34,14 @@ const VIEWS: SegmentedOption<CalendarView>[] = [
   { value: "year", label: "Année" },
   { value: "todo", label: "Todo" },
 ];
+
+/** La bascule des cinq vues, seule : posée dans le bandeau de tête de l'écran. */
+export function CalendarViewSwitch({
+  view,
+  onViewChange,
+}: Pick<CalendarToolbarProps, "view" | "onViewChange">) {
+  return <SegmentedControl options={VIEWS} value={view} onChange={onViewChange} />;
+}
 
 /** En deçà de cette largeur, la barre passe sur deux lignes comme sur téléphone. */
 const ONE_LINE_MIN_WIDTH = 660;
@@ -56,6 +66,7 @@ export function CalendarToolbar({
   onPrevious,
   onNext,
   onToday,
+  hideSwitcher = false,
 }: CalendarToolbarProps) {
   // La barre se mesure elle-même : le volet de droite retrécit le calendrier sans que la
   // fenêtre change, et la bascule des vues, « Aujourd'hui » et le mois ne tenaient plus
@@ -75,7 +86,9 @@ export function CalendarToolbar({
   const measure = (event: LayoutChangeEvent) => setWidth(event.nativeEvent.layout.width);
   const arrowSlop = (MIN_TOUCH_TARGET - arrowSize) / 2;
 
-  const switcher = <SegmentedControl options={VIEWS} value={view} onChange={onViewChange} />;
+  const switcher = hideSwitcher ? null : (
+    <SegmentedControl options={VIEWS} value={view} onChange={onViewChange} />
+  );
 
   const todayButton = (
     <Button variant="outline" size="sm" onPress={onToday} accessibilityRole="button">
@@ -129,15 +142,20 @@ export function CalendarToolbar({
           </View>
         </View>
         {/* Le défilement reste en secours, pour un texte agrandi dans les réglages. */}
-        <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-          {switcher}
-        </ScrollView>
+        {switcher ? (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+            {switcher}
+          </ScrollView>
+        ) : null}
       </View>
     );
   }
 
   return (
-    <View className="flex-row items-center justify-between gap-3" onLayout={measure}>
+    <View
+      className={`flex-row items-center gap-3 ${hideSwitcher ? "justify-end" : "justify-between"}`}
+      onLayout={measure}
+    >
       {switcher}
       {/* `min-w-0` sur ce groupe et sur le texte qu'il porte : sans eux,
           react-native-web (vraie CSS flexbox) refuse de rétrécir sous leur

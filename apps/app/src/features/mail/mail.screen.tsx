@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { useLocalSearchParams } from "expo-router";
 import { publishSidebarSlot, useSidebarSlotHosted } from "@/features/navigation/sidebar-slot";
+import { publishHeaderSlot, useHeaderSlotHosted } from "@/shared/ui/header-slot";
 import { Platform, Pressable, ScrollView, View, type GestureResponderEvent } from "react-native";
 import {
   Archive,
@@ -721,6 +722,35 @@ function Mailbox({
     />
   ) : null;
 
+  // Les boutons de la boîte montent dans le bandeau de tête quand il a la place (Yann, 28 décembre).
+  const commandBarHosted = useHeaderSlotHosted();
+  const commandBar = (
+    <MailCommandBar
+      inHeader={commandBarHosted}
+      onCompose={composeNew}
+      showFilter={!settingsOpen}
+      unseenOnly={unseenOnly}
+      onUnseenOnly={setUnseenOnly}
+      showCommands={!settingsOpen && composing === null}
+      noTarget={targets.length === 0}
+      folders={(targetFolders.data ?? []).filter((entry) => entry.path !== targets[0]?.folder)}
+      flagged={allFlagged}
+      anyUnseen={anyUnseen}
+      refreshing={fetching}
+      onDelete={trashTargets}
+      onArchive={() => moveTargets({ to: "archive" })}
+      onMoveTo={(folder) => moveTargets({ to: "folder", folder })}
+      onToggleFlag={flagTargets}
+      onToggleSeen={seenTargets}
+      onRefresh={refresh}
+    />
+  );
+  useEffect(() => {
+    publishHeaderSlot(expanded ? commandBar : null);
+  });
+  // Retiré une seule fois, au départ : un retrait à chaque rendu ferait clignoter le bandeau.
+  useEffect(() => () => publishHeaderSlot(null), []);
+
   if (!expanded) {
     return (
       <View className="flex-1">
@@ -741,26 +771,7 @@ function Mailbox({
   const { widths, setWidths, persist } = columns;
   return (
     <View className="flex-1">
-      {
-        <MailCommandBar
-          onCompose={composeNew}
-          showFilter={!settingsOpen}
-          unseenOnly={unseenOnly}
-          onUnseenOnly={setUnseenOnly}
-          showCommands={!settingsOpen && composing === null}
-          noTarget={targets.length === 0}
-          folders={(targetFolders.data ?? []).filter((entry) => entry.path !== targets[0]?.folder)}
-          flagged={allFlagged}
-          anyUnseen={anyUnseen}
-          refreshing={fetching}
-          onDelete={trashTargets}
-          onArchive={() => moveTargets({ to: "archive" })}
-          onMoveTo={(folder) => moveTargets({ to: "folder", folder })}
-          onToggleFlag={flagTargets}
-          onToggleSeen={seenTargets}
-          onRefresh={refresh}
-        />
-      }
+      {commandBarHosted ? null : commandBar}
       <View className="flex-1 flex-row">
         {/* Dans la marge 2 quand elle le peut (Yann, 13 décembre) ; sinon, colonne de l'écran. */}
         {inMargin ? null : (

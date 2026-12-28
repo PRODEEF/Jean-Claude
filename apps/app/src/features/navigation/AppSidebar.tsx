@@ -1,14 +1,16 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { PanResponder, ScrollView, View } from "react-native";
 import { useMutation, useQueries, useQueryClient } from "@tanstack/react-query";
-import { usePathname, useRouter } from "expo-router";
+import { useGlobalSearchParams, usePathname, useRouter } from "expo-router";
 import { vars } from "nativewind";
 import {
   ChevronsUpDown,
   Folder as FolderIcon,
   Gauge,
   Inbox,
+  CalendarDays,
   ListChecks,
+  CalendarCheck,
   LogOut,
   MessageCircle,
   MessageSquareWarning,
@@ -75,6 +77,7 @@ import { ContextMenu } from "@/shared/ui/context-menu";
 import { Text } from "@/shared/ui/text";
 import { useShortcuts } from "@/shared/providers/shortcuts";
 import { useRailWideSetting } from "@/shared/lib/rail-wide-setting";
+import { RAIL_MAX_WIDTH, RAIL_MIN_WIDTH, useRailWidth } from "@/shared/lib/rail-width-setting";
 import { useCurrentUser } from "@/shared/hooks/use-current-user";
 import { cn } from "@/shared/lib/utils";
 import { HEADER_HEIGHT } from "@/shared/ui/screen-shell";
@@ -122,8 +125,6 @@ export const SIDEBAR_MAX_WIDTH = 420;
 
 /** Largeur de la bande d'icônes qui reste quand la barre est repliée (ordinateur). */
 export const SIDEBAR_RAIL_WIDTH = 56;
-/** Bande agrandie : l'icône et son nom (Yann, 28 décembre). */
-export const SIDEBAR_RAIL_WIDE_WIDTH = 232;
 
 export type AppSidebarProps = {
   /** Referme le tiroir après navigation — sans effet quand la barre est fixe. */
@@ -151,6 +152,26 @@ export type AppSidebarProps = {
    */
   besideRail?: boolean;
 };
+
+/** La bande de gauche : mails, calendrier (semaine), Todo (vue Todo du calendrier), puis les listes. */
+const RAIL_LINKS = [
+  { key: "mail", href: "/mail", go: "/mail", label: "Mails", icon: Mail },
+  {
+    key: "calendar",
+    href: "/calendar",
+    go: "/calendar?view=week",
+    label: "Calendrier",
+    icon: CalendarDays,
+  },
+  {
+    key: "calendar-todo",
+    href: "/calendar",
+    go: "/calendar?view=todo",
+    label: "Todo",
+    icon: CalendarCheck,
+  },
+  { key: "todo", href: "/todo", go: "/todo", label: "Mes listes", icon: ListChecks },
+] as const;
 
 /** Mails, calendrier puis listes : l'ordre de l'en-tête de la barre. */
 const HEADER_SHORTCUTS = ["/mail", "/calendar", "/todo"].flatMap((href) =>
@@ -182,6 +203,7 @@ export function AppSidebar({
   /** Bande d'icônes agrandie, avec le nom de chaque onglet à côté de son icône. */
   const [railWide, setRailWide] = useRailWideSetting();
   const wide = rail && railWide;
+  const [railWidth, setRailWidth] = useRailWidth();
   /** Point d'ouverture du menu du profil, `null` quand il est fermé. */
   const [profileMenu, setProfileMenu] = useState<{ x: number; y: number } | null>(null);
   const [foldersOpen, toggleFolders] = useSectionOpen("folders");
@@ -190,6 +212,9 @@ export function AppSidebar({
   const [recentLimit, setRecentLimit] = useState(RECENT_PAGE_SIZE);
   const router = useRouter();
   const pathname = usePathname();
+  // La vue du calendrier : « Calendrier » et « Todo » sont deux entrées de la bande vers le même écran.
+  const { view: calendarView } = useGlobalSearchParams<{ view?: string }>();
+  const onCalendarTodo = pathname === "/calendar" && calendarView === "todo";
   const queryClient = useQueryClient();
   const assistantName = useAssistantName();
   const storedPanel = useSidebarPanel();
@@ -213,13 +238,20 @@ export function AppSidebar({
           : null;
   const pathPanel = sectionOfOpen ?? panelOfPath(pathname);
   useEffect(() => {
+    // Récents et Mes dossiers ouvrent une conversation : la bande garde leur entrée allumée au
+    // lieu de repasser sur « Conversations ».
+    if (pathPanel === "conversations" && (panel === "recents" || panel === "folders")) return;
     if (pathPanel) setSidebarPanel(pathPanel);
+    // `panel` n'est lu qu'au changement d'écran : un clic sur la bande ne doit pas être défait.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pathPanel]);
+  // Conversations, Récents et Mes dossiers montrent la même barre (Nouvelle conversation, dossiers,
+  // récents) ; seul l'écran du milieu change (Yann, 28 décembre).
+  const conversationsView = panel === "conversations" || panel === "recents" || panel === "folders";
   /** Ce que la marge 2 montre : seulement dans la barre posée à côté de la bande. */
   const showPanel = (key: SidebarPanel) => !besideRail || panel === key;
   // Dossiers et Récents ont leur propre icône, et se retrouvent aussi dans la marge « Conversations ».
-  const showConversationPart = (part: "folders" | "recents") =>
-    !besideRail || panel === "conversations" || panel === part;
+  const showConversationPart = () => !besideRail || conversationsView;
   // Mails pose son arborescence dans la marge 2 : elle la montre tant que l'écran la fournit.
   const slot = useSidebarSlot();
   const hostsSlot = besideRail && (panel === "mail" || panel === "settings") && slot !== null;
@@ -394,7 +426,7 @@ export function AppSidebar({
       // rien ne montrait que le calendrier était ouvert. Il est foncé ici, pour
       // la barre seulement ; ailleurs, il se pose sur le fond blanc de l'écran.
       style={[
-        { width: rail ? (wide ? SIDEBAR_RAIL_WIDE_WIDTH : SIDEBAR_RAIL_WIDTH) : width },
+        { width: rail ? (wide ? railWidth : SIDEBAR_RAIL_WIDTH) : width },
         vars({ "--accent": palette.border }),
       ]}
     >
@@ -457,6 +489,8 @@ export function AppSidebar({
             onPress={() => {
               setSidebarPanel("conversations");
               onExpand?.();
+              // Arrive sur « Nouvelle conversation ».
+              go("/chat");
             }}
           />
           <RailButton
@@ -470,6 +504,11 @@ export function AppSidebar({
               setSidebarPanel("recents");
               if (!conversationsOpen) toggleConversations();
               onExpand?.();
+              // Arrive sur la dernière conversation récente.
+              const latest = recent[0];
+              if (latest?.kind === "personal") go(`/chat/${latest.id}`);
+              else if (latest?.kind === "group")
+                go(`/workspace/${latest.group.workspaceId}/group/${latest.group.id}`);
             }}
           />
           <RailButton
@@ -483,6 +522,15 @@ export function AppSidebar({
               setSidebarPanel("folders");
               if (!foldersOpen) toggleFolders();
               onExpand?.();
+              // Arrive sur le dernier dossier traité : la conversation rangée la plus récente.
+              const filed = all
+                .filter((conversation) => conversation.folderIds.length > 0)
+                .sort(
+                  (left, right) =>
+                    activityTime(right.lastMessageAt, right.createdAt) -
+                    activityTime(left.lastMessageAt, left.createdAt),
+                )[0];
+              if (filed) go(`/chat/${filed.id}`);
             }}
           />
           <RailButton
@@ -509,22 +557,32 @@ export function AppSidebar({
               onExpand?.();
             }}
           />
-          {HEADER_SHORTCUTS.map((link) => (
-            <RailButton
-              key={link.href}
-              icon={link.icon}
-              label={link.label}
-              wide={wide}
-              active={pathname === link.href}
-              badge={link.href === "/mail" ? mailUnseen : 0}
-              onPress={() => {
-                setSidebarPanel(
-                  link.href === "/mail" ? "mail" : link.href === "/todo" ? "todo" : "calendar",
-                );
-                go(link.href);
-              }}
-            />
-          ))}
+          {/* Calendrier arrive sur la Semaine, « Todo » sur la vue Todo du même écran (Yann, 28 décembre). */}
+          {RAIL_LINKS.map((link) => {
+            const calendarEntry = link.href === "/calendar";
+            const active =
+              link.key === "calendar-todo"
+                ? onCalendarTodo
+                : calendarEntry
+                  ? pathname === "/calendar" && !onCalendarTodo
+                  : pathname === link.href;
+            return (
+              <RailButton
+                key={link.key}
+                icon={link.icon}
+                label={link.label}
+                wide={wide}
+                active={active}
+                badge={link.href === "/mail" ? mailUnseen : 0}
+                onPress={() => {
+                  setSidebarPanel(
+                    link.href === "/mail" ? "mail" : link.href === "/todo" ? "todo" : "calendar",
+                  );
+                  go(link.go);
+                }}
+              />
+            );
+          })}
           {SECTION_LIST.map((section) => (
             <RailButton
               key={section.kind}
@@ -573,7 +631,7 @@ export function AppSidebar({
               title={
                 panel === "assistant"
                   ? `${assistantName} - Canal permanent`
-                  : (PANEL_TITLES[panel] ?? "")
+                  : ((conversationsView ? PANEL_TITLES.conversations : PANEL_TITLES[panel]) ?? "")
               }
             />
           ) : null}
@@ -736,7 +794,7 @@ export function AppSidebar({
                 </View>
               ) : null}
 
-              {besideRail && panel === "conversations" ? (
+              {besideRail && conversationsView ? (
                 <View className="pb-1 pt-1">
                   <Button
                     variant="ghost"
@@ -764,7 +822,7 @@ export function AppSidebar({
                 />
               ))}
 
-              {showConversationPart("folders") ? (
+              {showConversationPart() ? (
                 <>
                   <View ref={rootDropRef} className={cx("rounded-md", isOverRoot)}>
                     <SectionLabel
@@ -890,7 +948,7 @@ export function AppSidebar({
                 </>
               ) : null}
 
-              {showConversationPart("recents") ? (
+              {showConversationPart() ? (
                 <>
                   {/* Toutes les conversations, personnelles et de groupe, à plat — y
             compris celles déjà rangées dans un dossier. Ce n'est pas une
@@ -1141,6 +1199,15 @@ export function AppSidebar({
       ) : null}
 
       {onResize ? <ResizeHandle width={width} onResize={onResize} /> : null}
+      {/* La bande agrandie se tire aussi par sa bordure droite, comme la barre (Yann, 28 décembre). */}
+      {wide ? (
+        <ResizeHandle
+          width={railWidth}
+          onResize={setRailWidth}
+          min={RAIL_MIN_WIDTH}
+          max={RAIL_MAX_WIDTH}
+        />
+      ) : null}
     </View>
   );
 }
@@ -1154,11 +1221,21 @@ export function AppSidebar({
  * largeur courante, sinon chaque image de l'animation cumulerait le
  * déplacement déjà appliqué.
  */
-function ResizeHandle({ width, onResize }: { width: number; onResize: (width: number) => void }) {
+function ResizeHandle({
+  width,
+  onResize,
+  min = SIDEBAR_MIN_WIDTH,
+  max = SIDEBAR_MAX_WIDTH,
+}: {
+  width: number;
+  onResize: (width: number) => void;
+  min?: number;
+  max?: number;
+}) {
   // Les callbacks du `PanResponder` sont figés à sa création : ces références
   // sont ce qui leur donne accès aux valeurs du rendu courant.
-  const latest = useRef({ width, onResize });
-  latest.current = { width, onResize };
+  const latest = useRef({ width, onResize, min, max });
+  latest.current = { width, onResize, min, max };
   const startWidth = useRef(width);
 
   const responder = useRef(
@@ -1170,8 +1247,8 @@ function ResizeHandle({ width, onResize }: { width: number; onResize: (width: nu
       },
       onPanResponderMove: (_event, gesture) => {
         const next = Math.min(
-          SIDEBAR_MAX_WIDTH,
-          Math.max(SIDEBAR_MIN_WIDTH, startWidth.current + gesture.dx),
+          latest.current.max,
+          Math.max(latest.current.min, startWidth.current + gesture.dx),
         );
         latest.current.onResize(next);
       },
