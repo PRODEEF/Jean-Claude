@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode, type RefObject } from "react";
+import { useEffect, useMemo, useState, type ReactNode, type RefObject } from "react";
 import {
   Pressable,
   ScrollView,
@@ -21,6 +21,7 @@ import { useSidebarSlotHosted } from "@/features/navigation/sidebar-slot";
 import { useSidebarCollapsed, useSidebarMarginShown } from "@/shared/providers/sidebar-chrome";
 import { useTheme } from "@/shared/providers/theme-provider";
 import { HeaderSearchBar, type HeaderSearch } from "@/shared/ui/header-search";
+import { setHeaderSlotHosted, useHeaderSlot } from "@/shared/ui/header-slot";
 
 /**
  * Plafond de la colonne de contenu, selon ce qu'elle porte.
@@ -121,6 +122,13 @@ export function ScreenHeader({ title, search: ownSearch, action, onBack }: Scree
   const tooNarrow = headerWidth > 0 && headerWidth < SEARCH_BAR_MIN_HEADER_WIDTH;
   const compact = useBreakpoint() === "compact" || tooNarrow;
   const measure = (event: LayoutChangeEvent) => setHeaderWidth(event.nativeEvent.layout.width);
+  // Les boutons de l'écran (Mails, vues du Calendrier) montent dans le bandeau quand il a la place.
+  const slot = useHeaderSlot();
+  const hostsSlot = !compact && slot !== null;
+  useEffect(() => {
+    setHeaderSlotHosted(hostsSlot);
+    return () => setHeaderSlotHosted(false);
+  }, [hostsSlot]);
   // Sur téléphone la barre n'a pas la place de côtoyer le titre : une loupe
   // l'ouvre à la place du titre, et la croix la referme.
   const [searchOpen, setSearchOpen] = useState(false);
@@ -183,8 +191,11 @@ export function ScreenHeader({ title, search: ownSearch, action, onBack }: Scree
       ) : null}
 
       {titleInMargin ? (
-        // Sans titre, un espace pousse la commande de droite au bord.
-        <View style={{ flex: 1 }} />
+        // Sans titre, un espace pousse la commande de droite au bord (sauf quand les boutons de
+        // l'écran occupent la place).
+        hostsSlot ? null : (
+          <View style={{ flex: 1 }} />
+        )
       ) : (
         <Text numberOfLines={1} style={[styles.title, { color: palette.text }]}>
           {title}
@@ -193,6 +204,17 @@ export function ScreenHeader({ title, search: ownSearch, action, onBack }: Scree
 
       {/* Sur ordinateur, plus de barre permanente : la loupe de la bande ouvre la fenêtre de recherche
           (Yann, 28 décembre). En loupe seulement quand la place manque ou sur téléphone. */}
+      {hostsSlot ? (
+        // Défile de côté en secours : un texte agrandi ou le volet de droite rétrécissent la place.
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={styles.slot}
+          contentContainerStyle={styles.slotContent}
+        >
+          {slot}
+        </ScrollView>
+      ) : null}
       {search && compact ? (
         <Pressable
           onPress={() => (ownSearch ? setSearchOpen(true) : openSearch())}
@@ -325,6 +347,9 @@ const styles = StyleSheet.create({
   // Au-dessus de ce qui suit le bandeau : les résultats de la recherche le recouvrent.
   withSearch: { zIndex: 20, overflow: "visible" },
   searchOpen: { flex: 1, minWidth: 0 },
+  titleFixed: { flex: 0, flexShrink: 0, minWidth: 80, maxWidth: 220 },
+  slot: { flex: 1, minWidth: 0 },
+  slotContent: { alignItems: "center", gap: spacing.sm, paddingHorizontal: spacing.sm },
   title: {
     fontFamily: FONT_FAMILY,
     flex: 1,
