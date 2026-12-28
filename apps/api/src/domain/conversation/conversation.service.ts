@@ -62,6 +62,7 @@ import { readSimpleOrder } from "./simple-orders.js";
 import { foldText, type ShoppingContext, type SimpleShopping } from "./simple-shopping.js";
 import { parseSmallTalk } from "./simple-smalltalk.js";
 import { OPENED, parseNavigation } from "./simple-navigation.js";
+import { parseScreenOrder } from "./simple-screens.js";
 import {
   hhmm,
   parseCheckOrder,
@@ -1057,6 +1058,13 @@ export class ConversationService {
     // Ouvrir ou fermer le volet : un ordre que le serveur lit lui-même (Yann, 17 décembre). Ne change
     // aucune donnée, donc pas de carte ; la suite d'un ordre composé (« … et note-moi un rdv ») est
     // lue plus bas comme n'importe quel ordre.
+    // Ouvrir un écran (« ouvre mes mails ») : même principe, la liste des écrans est fermée.
+    const screenOrder = command === null ? parseScreenOrder(lastUserText) : null;
+    if (screenOrder) {
+      yield { type: "goto", screen: screenOrder.screen };
+      yield* this.answerFixedMessage(screenOrder.message, conversationId, userId, accessToken);
+      return;
+    }
     const navigation = command === null ? parseNavigation(lastUserText) : null;
     if (navigation && navigation.rest === null) {
       yield {

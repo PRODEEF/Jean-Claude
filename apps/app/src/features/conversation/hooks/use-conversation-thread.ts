@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useIsFocused } from "expo-router";
 import type {
+  AppScreen,
   Conversation,
   Message,
   MessageInputMode,
@@ -78,6 +79,8 @@ export function useConversationThread(
    * effet de l'écran : la voix doit continuer jusqu'au bout quand on quitte le fil pour les mails.
    */
   speech?: TurnSpeech,
+  /** Le serveur ordonne d'ouvrir un écran (« ouvre mes mails »). */
+  onGoto?: (screen: AppScreen) => void,
 ) {
   const queryClient = useQueryClient();
 
@@ -234,6 +237,8 @@ export function useConversationThread(
             onProposing?.();
           } else if (event.type === "navigate") {
             onNavigate?.(event.action, event.page);
+          } else if (event.type === "goto") {
+            onGoto?.(event.screen);
           } else if (event.type === "text") {
             streamed = true;
             accumulated += event.text;
