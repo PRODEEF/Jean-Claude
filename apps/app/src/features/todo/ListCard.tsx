@@ -112,6 +112,8 @@ export function ListCard({
   // repliait toutes les autres (Yann, 10 décembre).
   const [open, setOpen] = useListOpen(
     list.occurrenceAt ? `${list.id}@${list.occurrenceAt}` : list.id,
+    // Une liste sans sous-tâche arrive repliée : rien à montrer dedans.
+    list.tasks.length > 0,
   );
 
   // Suit l'ordre global, y compris pour une carte apparue après lui (filtre,

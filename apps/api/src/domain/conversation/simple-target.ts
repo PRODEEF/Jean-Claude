@@ -1,3 +1,4 @@
+import { DEFAULT_DAY_PART_BOUNDS, dayPartOfHour, type DayPart } from "@jc/domain";
 import { fromWall, toWall } from "../../core/timezone.js";
 import { clock, pad, readWhen, type When } from "./simple-when.js";
 
@@ -252,6 +253,17 @@ export function hhmm(hour: number, minute: number): string {
 
 const CHECK_ALL =
   /^(?:(?:peux-tu|tu peux|s'il te pla[iî]t)\s+)*(?:coche|cocher|valide|termine)\s+(?:tout|toutes? les t[âa]ches?|tout ce qui (?:[ée]tait|est|reste)(?: [àa] faire)?(?: avant maintenant| en retard| pass[ée]e?s?| d[ée]pass[ée]e?s?)?|ce qui est en retard)\s*[.!]?$/i;
+/** « Coche toutes les tâches de ce matin / de cet après-midi / de ce soir / d'aujourd'hui / d'hier. » */
+const CHECK_PERIOD =
+  /^(?:(?:peux-tu|tu peux|s'il te pla[iî]t)\s+)*(?:coche|cocher|valide|termine)\s+(?:tout|toutes? les t[âa]ches?|tout ce qui (?:[ée]tait|est)(?: [àa] faire)?)\s+(?:(?:de|du|d['’])\s*)?(?:(ce\s+matin|cet\s+apr[èe]s-midi|ce\s+soir)|(aujourd['’]hui)|(hier))\s*[.!]?$/i;
+/** « Coche toutes les tâches de PRODEEF », « du bloc PRODEEF », « de la liste PRODEEF ». */
+const CHECK_BLOCK =
+  /^(?:(?:peux-tu|tu peux|s'il te pla[iî]t)\s+)*(?:coche|cocher|valide|termine)\s+(?:tout|toutes? les t[âa]ches?|tout ce qui (?:est|reste))\s+(?:(?:de|du)\s+(?:la\s+)?(?:liste|todo|bloc|bloque)\s+|(?:de|du|d['’])\s*)(.+?)\s*[.!]?$/i;
+const PART_OF_WORD: Record<string, DayPart> = {
+  matin: "morning",
+  "apres-midi": "afternoon",
+  soir: "evening",
+};
 const DONE_ONE =
   /^(?:(?:j'ai|j’ai)\s+(?:fait|termin[ée]|fini)|c'est\s+fait\s+pour|c’est\s+fait\s+pour|coche|cocher)\s+(?:(?:la|le|l'|l’|ma|mon)\s*)?(?:t[âa]che\s+)?(.+?)\s*[.!]?$/i;
 
@@ -269,6 +281,9 @@ export function parseCheckOrder(
   const original = text.trim();
   if (original.length === 0 || original.length > 200 || original.includes("\n")) return null;
   void timezone;
+
+  const period = CHECK_PERIOD.exec(original);
+  if (period) return checkPeriod(period, now, timezone, candidates);
 
   if (CHECK_ALL.test(original)) {
     const lists = candidates
@@ -289,6 +304,25 @@ export function parseCheckOrder(
       lists,
       message: `Je coche ${count === 1 ? "ce qui était à faire" : `les ${count} choses qui étaient à faire`} avant maintenant.`,
     };
+  }
+
+  const block = CHECK_BLOCK.exec(original);
+  if (block?.[1]) {
+    const list = findTarget(
+      cleanName(block[1]),
+      candidates.filter((c) => c.type === "list" && !c.done),
+      now,
+      "list",
+    );
+    const checked = list ? toChecked(list) : null;
+    if (list && checked) {
+      return {
+        type: "check",
+        lists: [checked],
+        message: `Je coche ce qui reste dans « ${list.title} ».`,
+      };
+    }
+    return null;
   }
 
   const one = DONE_ONE.exec(original);
@@ -319,6 +353,57 @@ export function parseCheckOrder(
     }
   }
   return null;
+}
+
+/**
+ * Les choses à faire d'un moment (« ce matin ») ou d'un jour (« aujourd'hui », « hier »), lues sur
+ * l'heure du lieu de l'utilisateur. Une liste « Dans la journée » (minuit) n'appartient à aucun
+ * moment : seul le jour entier la prend. Rien à cocher : le modèle reprend.
+ */
+function checkPeriod(
+  match: RegExpExecArray,
+  now: Date,
+  timezone: string,
+  candidates: Target[],
+): TargetOrder | null {
+  const partWord = match[1]
+    ? normalize(match[1])
+        .replace(/^(?:ce|cet)\s+/, "")
+        .replace(/\s+/g, "-")
+    : null;
+  const part = partWord ? (PART_OF_WORD[partWord] ?? null) : null;
+  const today = toWall(now, timezone);
+  const dayStart = Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate());
+  const wantedDay = match[3] ? dayStart - 86_400_000 : dayStart;
+
+  const lists = candidates
+    .filter((c) => c.type === "list" && !c.series && !c.done && c.startsAt !== null)
+    .filter((c) => {
+      const wall = toWall(new Date(c.startsAt ?? 0), timezone);
+      const day = Date.UTC(wall.getUTCFullYear(), wall.getUTCMonth(), wall.getUTCDate());
+      if (day !== wantedDay) return false;
+      if (part === null) return true;
+      const allDay = wall.getUTCHours() === 0 && wall.getUTCMinutes() === 0;
+      return !allDay && dayPartOfHour(wall.getUTCHours(), DEFAULT_DAY_PART_BOUNDS) === part;
+    })
+    .map(toChecked)
+    .filter((entry): entry is CheckedList => entry !== null);
+  if (lists.length === 0) return null;
+
+  const label = match[1]
+    ? match[1]
+        .replace(/\s+/g, " ")
+        .toLowerCase()
+        .replace(/^(ce|cet)/, "de $1")
+    : match[2]
+      ? "d'aujourd'hui"
+      : "d'hier";
+  const count = lists.length;
+  return {
+    type: "check",
+    lists,
+    message: `Je coche ${count === 1 ? "la chose" : `les ${count} choses`} ${label}.`,
+  };
 }
 
 function toChecked(list: Target): CheckedList | null {
