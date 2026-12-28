@@ -231,6 +231,31 @@ describe("parseCheckOrder — un moment de la journée ou un bloc", () => {
     ]);
   });
 
+  it("lit une phrase libre : « j'ai fait tout ce qui était à faire ce matin, tu peux le cocher merci ? »", () => {
+    const order = parseCheckOrder(
+      "j'ai fait tout ce qui etait à faire ce matin tu peux le cocher merci ?",
+      NOW,
+      TZ,
+      all,
+    );
+
+    expect(order?.type === "check" ? order.lists.map((entry) => entry.listId) : []).toEqual([
+      "matin",
+      "matin-2",
+    ]);
+  });
+
+  it("ne prend pas pour un cochage une phrase qui porte un autre ordre ou le futur", () => {
+    for (const text of [
+      "ajoute une tâche pour ce matin, tout est fait",
+      "tout ce que j'ai fait ce matin, note-le",
+      "coche tout ce qui est à faire demain matin",
+      "décale tout ce qui est à faire ce matin",
+    ]) {
+      expect(parseCheckOrder(text, NOW, TZ, all)).toBeNull();
+    }
+  });
+
   it("« d'hier » vise la veille", () => {
     const order = parseCheckOrder("coche tout d'hier", NOW, TZ, all);
 
