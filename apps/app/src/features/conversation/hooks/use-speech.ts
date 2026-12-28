@@ -1,4 +1,5 @@
 import { useCallback, useRef, useState } from "react";
+import { currentSpeechRate } from "@/shared/lib/speech-speed-setting";
 import { Platform } from "react-native";
 import * as Speech from "expo-speech";
 import {
@@ -243,6 +244,9 @@ function createServerPlayer(callbacks: {
         if (cancelled) break;
         await new Promise<void>((resolve, reject) => {
           const audio = new Audio(url);
+          // Plus vite ou plus lentement sans changer la hauteur de la voix (réglage de l'appareil).
+          audio.playbackRate = currentSpeechRate();
+          audio.preservesPitch = true;
           current = audio;
           // Le morceau en cours : à partir du moment où le son joue vraiment, pas de la demande.
           audio.onplaying = () => {
@@ -381,6 +385,7 @@ export function useSpeech() {
         Speech.speak(text, {
           language: SPEECH_LOCALES[language],
           voice: voice ?? undefined,
+          rate: currentSpeechRate(),
           onDone: () => finish(messageId),
           onStopped: () => finish(messageId),
           onError: (error) => {
