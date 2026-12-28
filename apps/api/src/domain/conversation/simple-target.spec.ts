@@ -176,3 +176,95 @@ describe("parseCheckOrder", () => {
     expect(parseCheckOrder("j'ai fait inconnu", NOW, TZ, [TEST])).toBeNull();
   });
 });
+
+describe("parseCheckOrder — un moment de la journée ou un bloc", () => {
+  // NOW : jeudi 17 décembre 2026, 16 h 35 à Paris.
+  const morning = target({
+    id: "matin",
+    title: "PRODEEF",
+    startsAt: "2026-12-17T08:00:00.000Z", // 9 h à Paris
+    tasks: [{ id: "t1", title: "SCRAPP", done: false }],
+  });
+  const lateMorning = target({
+    id: "matin-2",
+    title: "PERSO",
+    startsAt: "2026-12-17T10:30:00.000Z", // 11 h 30
+    tasks: [{ id: "t2", title: "Appeler", done: false }],
+  });
+  const afternoon = target({ id: "aprem", title: "SPORT", startsAt: "2026-12-17T13:00:00.000Z" }); // 14 h
+  const allDay = target({
+    id: "journee",
+    title: "SARAH OFF",
+    startsAt: "2026-12-16T23:00:00.000Z",
+  }); // minuit 17
+  const yesterday = target({ id: "hier", title: "HIER", startsAt: "2026-12-16T09:00:00.000Z" });
+  const all = [morning, lateMorning, afternoon, allDay, yesterday];
+
+  it("« coche toutes les tâches de ce matin » coche ce qui est du matin, sans toucher au reste", () => {
+    const order = parseCheckOrder("coche toutes les tâches de ce matin", NOW, TZ, all);
+
+    expect(order).toMatchObject({ type: "check" });
+    expect(order?.type === "check" ? order.lists.map((entry) => entry.listId) : []).toEqual([
+      "matin",
+      "matin-2",
+    ]);
+    expect(order?.message).toBe("Je coche les 2 choses de ce matin.");
+  });
+
+  it("l'après-midi ne reprend ni le matin ni la liste « Dans la journée »", () => {
+    const order = parseCheckOrder("coche toutes les tâches de cet après-midi", NOW, TZ, all);
+
+    expect(order?.type === "check" ? order.lists.map((entry) => entry.listId) : []).toEqual([
+      "aprem",
+    ]);
+    expect(order?.message).toBe("Je coche la chose de cet après-midi.");
+  });
+
+  it("« d'aujourd'hui » prend tout le jour, la liste « Dans la journée » comprise, pas hier", () => {
+    const order = parseCheckOrder("coche toutes les tâches d'aujourd'hui", NOW, TZ, all);
+
+    expect(order?.type === "check" ? order.lists.map((entry) => entry.listId) : []).toEqual([
+      "matin",
+      "matin-2",
+      "aprem",
+      "journee",
+    ]);
+  });
+
+  it("« d'hier » vise la veille", () => {
+    const order = parseCheckOrder("coche tout d'hier", NOW, TZ, all);
+
+    expect(order?.type === "check" ? order.lists.map((entry) => entry.listId) : []).toEqual([
+      "hier",
+    ]);
+  });
+
+  it("rend la main au modèle quand le moment ne contient rien à cocher", () => {
+    expect(parseCheckOrder("coche toutes les tâches de ce soir", NOW, TZ, all)).toBeNull();
+  });
+
+  it("n'inclut pas une liste déjà faite ni une série", () => {
+    const done = target({ ...morning, id: "fait", done: true });
+    const series = target({ ...lateMorning, id: "serie", series: true });
+
+    expect(
+      parseCheckOrder("coche toutes les tâches de ce matin", NOW, TZ, [done, series]),
+    ).toBeNull();
+  });
+
+  it("« coche toutes les tâches du bloc PRODEEF » coche ce qui reste dans la liste de ce nom", () => {
+    const order = parseCheckOrder("coche toutes les tâches du bloc PRODEEF", NOW, TZ, all);
+
+    expect(order).toMatchObject({
+      type: "check",
+      lists: [{ listId: "matin", taskIds: ["t1"], wholeList: false }],
+    });
+    expect(order?.message).toBe("Je coche ce qui reste dans « PRODEEF ».");
+  });
+
+  it("ne confond pas un bloc inconnu avec un autre : le modèle reprend", () => {
+    expect(
+      parseCheckOrder("coche toutes les tâches de la liste INCONNUE", NOW, TZ, all),
+    ).toBeNull();
+  });
+});
