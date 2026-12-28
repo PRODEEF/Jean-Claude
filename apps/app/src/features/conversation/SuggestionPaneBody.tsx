@@ -11,7 +11,7 @@ import {
   type Suggestion,
   type TaskListWithTasks,
 } from "@jc/domain";
-import { fontSize, MIN_TOUCH_TARGET, radius, spacing } from "@jc/design";
+import { fontSize, fontWeight, MIN_TOUCH_TARGET, radius, spacing } from "@jc/design";
 import { FONT_FAMILY } from "@/shared/lib/fonts";
 import { useTheme } from "@/shared/providers/theme-provider";
 import { Text } from "@/shared/ui/text";
@@ -257,10 +257,13 @@ function completedList(
 export function SuggestionPointer({
   suggestion,
   onOpen,
+  onDismiss,
   repeatsThread = false,
 }: {
   suggestion: Suggestion;
   onOpen: () => void;
+  /** Annule la proposition sans l'ouvrir : même geste que « Annuler » de la carte du volet. */
+  onDismiss: () => void;
   /** La phrase est déjà écrite telle quelle juste au-dessus : seul le bouton reste. */
   repeatsThread?: boolean;
 }) {
@@ -282,19 +285,37 @@ export function SuggestionPointer({
           {suggestion.message}
         </NativeText>
       )}
-      <Pressable
-        onPress={onOpen}
-        accessibilityRole="button"
-        accessibilityLabel="Voir la proposition de Jean-Claude"
-        style={[styles.button, { borderColor: palette.accent }]}
-      >
-        <NativeText style={[styles.buttonLabel, { color: palette.accent }]}>
-          Voir la proposition
-        </NativeText>
-      </Pressable>
+      {/* Mêmes boutons que la carte du volet (Poser / Annuler), pour que le geste soit le même
+          d'où qu'on le fasse (Yann, 28 décembre). */}
+      <View style={styles.buttons}>
+        <Pressable
+          onPress={onOpen}
+          hitSlop={ACTION_HIT_SLOP}
+          accessibilityRole="button"
+          accessibilityLabel="Voir la proposition de Jean-Claude"
+          style={[styles.action, { backgroundColor: palette.accent }]}
+        >
+          <NativeText style={[styles.actionLabel, { color: palette.accentText }]}>
+            Voir la proposition
+          </NativeText>
+        </Pressable>
+        <Pressable
+          onPress={onDismiss}
+          hitSlop={ACTION_HIT_SLOP}
+          accessibilityRole="button"
+          accessibilityLabel="Annuler la proposition"
+          style={[styles.action, styles.secondary, { borderColor: palette.border }]}
+        >
+          <NativeText style={[styles.actionLabel, { color: palette.textMuted }]}>Annuler</NativeText>
+        </Pressable>
+      </View>
     </View>
   );
 }
+
+/** Même gabarit que Poser / Annuler de la carte : 28 pt à l'œil, 44 pt au doigt. */
+const ACTION_HEIGHT = 28;
+const ACTION_HIT_SLOP = (MIN_TOUCH_TARGET - ACTION_HEIGHT) / 2;
 
 const styles = StyleSheet.create({
   pointerBare: { alignSelf: "flex-start" },
@@ -307,13 +328,13 @@ const styles = StyleSheet.create({
     borderRadius: radius.lg,
   },
   message: { fontFamily: FONT_FAMILY, fontSize: fontSize.md, lineHeight: 22 },
-  button: {
-    alignSelf: "flex-start",
-    minHeight: MIN_TOUCH_TARGET,
+  buttons: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
+  action: {
+    minHeight: ACTION_HEIGHT,
     justifyContent: "center",
-    paddingHorizontal: spacing.lg,
-    borderWidth: 1,
+    paddingHorizontal: spacing.md,
     borderRadius: radius.md,
   },
-  buttonLabel: { fontFamily: FONT_FAMILY, fontSize: fontSize.md, fontWeight: "600" },
+  secondary: { borderWidth: 1 },
+  actionLabel: { fontFamily: FONT_FAMILY, fontSize: fontSize.sm, fontWeight: fontWeight.semibold },
 });
