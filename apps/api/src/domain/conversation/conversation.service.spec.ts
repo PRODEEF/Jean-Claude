@@ -2106,6 +2106,21 @@ describe("ConversationService", () => {
         });
       });
 
+      it("ouvre l'écran des mails sur « ouvre mes mails », sans le modèle ni carte", async () => {
+        const llm = makeLlmTurns([{ chunks: ["Ne doit jamais être lu."] }]);
+        const suggestions = makeSuggestionRepository();
+        const content = "ouvre mes mails";
+
+        const events = await drain(
+          makeService(channelWith(content), llm, suggestions),
+          send(content),
+        );
+
+        expect(callCount(llm)).toBe(0);
+        expect(events).toContainEqual({ type: "goto", screen: "mail" });
+        expect(suggestions.create).not.toHaveBeenCalled();
+      });
+
       it("rend la main au modèle pour un message qui n'est pas un ordre net", async () => {
         const llm = makeLlmTurns([{ chunks: ["Bien sûr."] }]);
         const content = "ajoute un truc pour la semaine prochaine";
