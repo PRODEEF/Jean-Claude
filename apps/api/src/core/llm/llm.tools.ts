@@ -1104,6 +1104,48 @@ export const SUGGEST_DELETE_ITEM: LlmTool = {
 };
 
 /**
+ * Cocher ce que l'utilisateur demande, sans désigner d'identifiant : le serveur retrouve lui-même
+ * les tâches dans l'agenda et les coche tout de suite, en ouvrant la Todo (exception documentée dans
+ * `docs/CERVEAU.md` : cocher se défait d'un geste). Yann, 29 décembre : « cocher ce que je demande ».
+ */
+export const CHECK_TASKS: LlmTool = {
+  name: "check_tasks",
+  description:
+    "À appeler quand l'utilisateur demande de COCHER, valider ou marquer comme faites des tâches " +
+    "de son agenda : un moment (« toutes les tâches de ce matin »), une liste ou un bloc (« coche " +
+    "PRODEEF »), une tâche précise (« j'ai fait mon sport »), ou tout ce qui était à faire avant " +
+    "maintenant. Tu n'as aucun identifiant à recopier : dis seulement QUOI, le serveur retrouve les " +
+    "tâches, les coche et ouvre la Todo à droite. Ne dis jamais que tu ne peux pas cocher. " +
+    "Jamais de ta propre initiative : seulement sur demande explicite.",
+  inputSchema: {
+    type: "object",
+    properties: {
+      message: {
+        type: "string",
+        description:
+          "Une phrase courte, à la première personne, disant ce qui est coché — ex. « Je coche " +
+          "tes tâches de ce matin. ». 500 caractères maximum.",
+      },
+      period: {
+        type: "string",
+        enum: ["morning", "afternoon", "evening", "today", "yesterday", "before_now"],
+        description:
+          "Un moment ou un jour : ce matin, cet après-midi, ce soir, aujourd'hui, hier, ou « before_now » pour tout ce qui était à faire avant maintenant.",
+      },
+      list: {
+        type: "string",
+        description: "Titre de la liste ou du bloc dont on coche tout (« PRODEEF »).",
+      },
+      task: {
+        type: "string",
+        description: "Titre d'une seule tâche (ou liste) à cocher, tel que l'utilisateur le dit.",
+      },
+    },
+    required: ["message"],
+  },
+};
+
+/**
  * Régler l'outil à la place de l'utilisateur, sur sa demande (§12.1).
  *
  * Tout ce que proposent les Réglages, sauf ce qui suit. Ni le modèle de langage,
@@ -1210,6 +1252,7 @@ export const CHAT_TOOLS: LlmTool[] = [
   SUGGEST_UPDATE_EVENT,
   SUGGEST_DELETE_ITEM,
   SUGGEST_UPDATE_SETTINGS,
+  CHECK_TASKS,
   ASK_QUESTION,
   OPEN_CALENDAR,
 ];
@@ -1236,6 +1279,7 @@ export const ASSISTANT_TOOLS: LlmTool[] = [
   SUGGEST_UPDATE_EVENT,
   SUGGEST_DELETE_ITEM,
   SUGGEST_UPDATE_SETTINGS,
+  CHECK_TASKS,
   ASK_QUESTION,
   OPEN_CALENDAR,
 ];
@@ -1257,6 +1301,7 @@ const SCOPE_BY_TOOL_NAME: Record<string, keyof AssistantScope> = {
   [SUGGEST_TASK_LIST_ITEMS.name]: "proactiveTaskDetection",
   [SUGGEST_TASK_LIST_DUE_DATE.name]: "proactiveTaskDetection",
   [SUGGEST_UPDATE_TASK_ITEMS.name]: "proactiveTaskDetection",
+  [CHECK_TASKS.name]: "proactiveTaskDetection",
   [SUGGEST_RECURRING_EVENT.name]: "proactiveScheduling",
   [SUGGEST_EVENTS.name]: "proactiveScheduling",
   [SUGGEST_FOLDERS.name]: "folderOrganization",
