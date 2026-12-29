@@ -37,6 +37,21 @@ function baseMediaType(declared: string | undefined): string {
   return base?.startsWith("audio/") || base === "video/webm" ? base : DEFAULT_AUDIO_TYPE;
 }
 
+/** Message et règle d'un refus 403 du Gateway, quand l'erreur (ou sa cause) est un `GatewayForbiddenError`. */
+function forbiddenDetails(error: unknown): { message?: string; ruleId?: string } {
+  const candidates = [error, error instanceof Error ? error.cause : undefined];
+  for (const candidate of candidates) {
+    if (candidate instanceof Error && candidate.name === "GatewayForbiddenError") {
+      const ruleId = (candidate as { ruleId?: unknown }).ruleId;
+      return {
+        message: candidate.message.slice(0, 200),
+        ...(typeof ruleId === "string" ? { ruleId } : {}),
+      };
+    }
+  }
+  return {};
+}
+
 const BASE_RULES = [
   "Tu rédiges un document à partir de la transcription d'une réunion, et d'elle seule : n'invente rien",
   "qui n'y figure pas, ne parle ni d'agenda ni de listes de l'utilisateur. Écris en français, sans",
@@ -116,12 +131,14 @@ export class MeetingService {
       // Le message brut d'un fournisseur peut citer l'audio ou le texte : il ne franchit pas la
       // frontière. Seul son statut est lu, pour dire la cause : crédit épuisé, quota, délai.
       logger.warn(SCOPE, "Transcription en échec", error instanceof Error ? error.message : error);
-      // 403 « bloqué avant routage » : le Gateway refuse ce modèle au compte, ce que fait l'offre
-      // gratuite pour les modèles de transcription (Yann, 29 décembre, journaux du Gateway).
+      // 403 : le Gateway refuse la requête avant de la router. Son message et l'identifiant de la
+      // règle sont ceux du Gateway, pas du fournisseur : ils ne citent ni l'audio ni le texte, et ils
+      // disent à Yann quelle règle l'arrête (crédit acheté le 29 décembre, le refus a persisté).
       if (upstreamStatus(error) === 403) {
+        const { message, ruleId } = forbiddenDetails(error);
         throw httpError(
-          402,
-          "Le AI Gateway refuse la transcription tant que le compte n'a pas de crédit acheté (offre gratuite).",
+          502,
+          `Le AI Gateway refuse la transcription${ruleId ? ` (règle ${ruleId})` : ""}${message ? ` : ${message}` : ""}.`,
         );
       }
       const cause = toHttpException(error);

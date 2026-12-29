@@ -166,16 +166,36 @@ describe("MeetingService.transcribeSegment : panne sans cause connue", () => {
 });
 
 describe("MeetingService.transcribeSegment : accès refusé", () => {
-  it("explique qu'un 403 du Gateway vient de l'offre gratuite", async () => {
+  it("rapporte le message et la règle d'un refus 403 du Gateway", async () => {
+    class GatewayForbiddenError extends Error {
+      override name = "GatewayForbiddenError";
+      statusCode = 403;
+      ruleId = "rule_abc";
+    }
     const { service } = makeService(
       "meeting",
       makeLlm(),
-      jest.fn().mockRejectedValue(Object.assign(new Error("secret"), { statusCode: 403 })),
+      jest.fn().mockRejectedValue(new GatewayForbiddenError("Blocked before routing")),
     );
 
     await expect(
       service.transcribeSegment(MEETING, new Uint8Array([1]), TOKEN),
-    ).rejects.toMatchObject({ status: 402, message: expect.stringContaining("crédit acheté") });
+    ).rejects.toMatchObject({
+      status: 502,
+      message: expect.stringContaining("règle rule_abc"),
+    });
+  });
+
+  it("ne cite pas le message d'un 403 qui ne vient pas du Gateway", async () => {
+    const { service } = makeService(
+      "meeting",
+      makeLlm(),
+      jest.fn().mockRejectedValue(Object.assign(new Error("contenu secret"), { statusCode: 403 })),
+    );
+
+    await expect(
+      service.transcribeSegment(MEETING, new Uint8Array([1]), TOKEN),
+    ).rejects.toMatchObject({ status: 502, message: expect.not.stringContaining("secret") });
   });
 });
 
