@@ -4,7 +4,10 @@ import { useMutation, useQueries, useQueryClient } from "@tanstack/react-query";
 import { useGlobalSearchParams, usePathname, useRouter } from "expo-router";
 import { vars } from "nativewind";
 import {
+  ChevronDown,
+  ChevronRight,
   ChevronsUpDown,
+  FileText,
   Folder as FolderIcon,
   Gauge,
   Inbox,
@@ -28,6 +31,7 @@ import {
   type LucideIcon,
 } from "lucide-react-native";
 import { ApiError } from "@jc/api-client";
+import { MEETING_DOCUMENT_KINDS, MEETING_DOCUMENT_TITLES } from "@jc/domain";
 import type {
   Conversation,
   Folder,
@@ -105,6 +109,11 @@ import { setSidebarSlotHosted, useSidebarSlot } from "./sidebar-slot";
 import { setFocusedFolder, useFocusedFolder } from "./sidebar-folder-focus";
 import { useMailUnseen } from "@/features/mail/use-mail";
 import { NotificationBell } from "@/features/notifications/NotificationBell";
+import {
+  meetingDocumentHref,
+  meetingIdOfDocumentPath,
+  useMeetingDocumentIds,
+} from "@/features/meeting/use-meeting-documents";
 import { SECTIONS, type SectionKind } from "@/features/meeting/sections";
 import {
   useCreateSectionConversation,
@@ -228,7 +237,10 @@ export function AppSidebar({
   // conversation et la marge repassait sur « Conversations », avec toutes les autres (Yann, 15 décembre).
   const meetings = useSectionConversations("meeting").data?.items;
   const visios = useSectionConversations("visio").data?.items;
-  const openId = pathname.startsWith("/chat/") ? pathname.slice("/chat/".length) : null;
+  // Un document de réunion garde, comme la réunion elle-même, la marge « Réunion ».
+  const openId = pathname.startsWith("/chat/")
+    ? pathname.slice("/chat/".length)
+    : meetingIdOfDocumentPath(pathname);
   const sectionOfOpen: SidebarPanel | null =
     openId === null
       ? null
@@ -1871,6 +1883,15 @@ function SectionConversations({
   const [open, toggle] = useSectionOpen(`section-${kind}`);
   const items = useSectionConversations(kind).data?.items ?? [];
   const create = useCreateSectionConversation(kind);
+  // Les réunions dont les quatre documents existent se déplient en sous-pages.
+  const withDocuments = useMeetingDocumentIds().data ?? new Set<string>();
+  const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
+  const toggleDocuments = (id: string) =>
+    setExpanded((previous) => {
+      const next = new Set(previous);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
 
   return (
     <View>
@@ -1903,6 +1924,14 @@ function SectionConversations({
               onOpen={onOpen}
               onMenu={onMenu}
               draggable={false}
+              documents={
+                conversation.kind === "meeting" && withDocuments.has(conversation.id)
+                  ? {
+                      expanded: expanded.has(conversation.id),
+                      onToggle: () => toggleDocuments(conversation.id),
+                    }
+                  : undefined
+              }
             />
           ))
         : null}
@@ -1916,6 +1945,7 @@ function ConversationRow({
   onOpen,
   onMenu,
   draggable = true,
+  documents,
 }: {
   conversation: Conversation;
   pathname: string;
@@ -1923,6 +1953,8 @@ function ConversationRow({
   onMenu: (target: ConversationMenuTarget) => void;
   /** Faux dans « Récents » : le glisser-déposer n'y range rien. */
   draggable?: boolean;
+  /** Une réunion dont les documents existent : son chevron, et l'état de ses sous-pages. */
+  documents?: { expanded: boolean; onToggle: () => void };
 }) {
   const active = pathname === `/chat/${conversation.id}`;
   // La conversation ouverte est marquée lue : ni pastille, ni gras, le temps
@@ -1932,11 +1964,26 @@ function ConversationRow({
   const tone = active ? null : conversationTone(conversation, lists);
   const dragRef = useConversationDragSource(draggable ? conversation.id : null);
 
-  return (
+  const row = (
     // La poignée de déplacement est portée par une vue et non par le bouton :
     // c'est elle qui reçoit la référence DOM, et le bouton garde la sienne pour
     // l'appui.
     <View ref={dragRef} className={selected("group flex-row items-center rounded-md", active)}>
+      {documents ? (
+        <Button
+          variant="ghost"
+          size="icon"
+          onPress={documents.onToggle}
+          accessibilityLabel={`${documents.expanded ? "Replier" : "Déplier"} les documents de ${conversation.title}`}
+          className="size-7"
+        >
+          <Icon
+            as={documents.expanded ? ChevronDown : ChevronRight}
+            size={14}
+            className={rowIcon(active)}
+          />
+        </Button>
+      ) : null}
       <Button
         variant="ghost"
         size="sm"
@@ -1977,6 +2024,33 @@ function ConversationRow({
         label={`Actions pour ${conversation.title}`}
         onOpen={(x, y) => onMenu({ conversation, x, y })}
       />
+    </View>
+  );
+
+  if (!documents?.expanded) return row;
+  return (
+    <View>
+      {row}
+      {MEETING_DOCUMENT_KINDS.map((kind) => {
+        const href = meetingDocumentHref(conversation.id, kind);
+        const open = pathname === href;
+        return (
+          <View key={kind} className={selected("ml-6 flex-row items-center rounded-md", open)}>
+            <Button
+              variant="ghost"
+              size="sm"
+              onPress={() => onOpen(href)}
+              accessibilityLabel={`${MEETING_DOCUMENT_TITLES[kind]}, ${conversation.title}`}
+              className="min-w-0 flex-1 justify-start gap-2 px-2"
+            >
+              <Icon as={FileText} size={14} className={rowIcon(open)} />
+              <Text className={rowLabel(open)} numberOfLines={1}>
+                {MEETING_DOCUMENT_TITLES[kind]}
+              </Text>
+            </Button>
+          </View>
+        );
+      })}
     </View>
   );
 }
