@@ -373,3 +373,54 @@ describe("resolveCheckRequest : ce que le modèle demande de cocher", () => {
     expect(resolveCheckRequest({}, NOW, TZ, [BLOCK])).toBeNull();
   });
 });
+
+describe("« ce matin » suit l'heure de l'après-midi des Réglages", () => {
+  // Mêmes listes, un jeudi 17 décembre à Paris : 13 h 59 et 14 h 00.
+  const AT_1359 = target({ id: "a", title: "Avant 14 h", startsAt: "2026-12-17T12:59:00.000Z" });
+  const AT_1400 = target({ id: "b", title: "À 14 h", startsAt: "2026-12-17T13:00:00.000Z" });
+  const LATE_BOUNDS = { afternoonFrom: 14, eveningFrom: 19 };
+  const ids = (order: ReturnType<typeof parseCheckOrder>) =>
+    order?.type === "check" ? order.lists.map((list) => list.listId) : null;
+
+  it("avec l'après-midi à 14 h, 13 h 59 est encore le matin et 14 h non", () => {
+    const order = parseCheckOrder(
+      "coche toutes les tâches de ce matin",
+      NOW,
+      TZ,
+      [AT_1359, AT_1400],
+      LATE_BOUNDS,
+    );
+
+    expect(ids(order)).toEqual(["a"]);
+  });
+
+  it("sans réglage, le matin s'arrête à midi : 13 h 59 n'en fait pas partie", () => {
+    expect(
+      ids(parseCheckOrder("coche toutes les tâches de ce matin", NOW, TZ, [AT_1359, AT_1400])),
+    ).toBeNull();
+  });
+
+  it("vaut aussi pour ce que le modèle demande de cocher", () => {
+    const order = resolveCheckRequest(
+      { period: "morning" },
+      NOW,
+      TZ,
+      [AT_1359, AT_1400],
+      LATE_BOUNDS,
+    );
+
+    expect(ids(order)).toEqual(["a"]);
+  });
+
+  it("et pour l'après-midi : elle commence à 14 h pile", () => {
+    const order = resolveCheckRequest(
+      { period: "afternoon" },
+      NOW,
+      TZ,
+      [AT_1359, AT_1400],
+      LATE_BOUNDS,
+    );
+
+    expect(ids(order)).toEqual(["b"]);
+  });
+});

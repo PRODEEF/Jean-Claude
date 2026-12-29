@@ -26,6 +26,7 @@ import type {
   CreateConversation,
   UserConversationKind,
   CursorPagination,
+  DayPartBounds,
   EditMessage,
   FolderTreeNode,
   Message,
@@ -1295,7 +1296,13 @@ export class ConversationService {
       const checkIndex = toolCalls.findIndex((toolCall) => toolCall.name === CHECK_TASKS.name);
       const checkCall = toolCalls[checkIndex];
       if (checkCall) {
-        const update = checkCallToUpdate(checkCall, now, context.timezone, todo);
+        const update = checkCallToUpdate(
+          checkCall,
+          now,
+          context.timezone,
+          todo,
+          context.preferences?.dayPartBounds,
+        );
         if (update) {
           toolCalls[checkIndex] = update;
           if (toolCalls.length === 1 && !appliesDirectly) {
@@ -4120,7 +4127,8 @@ function targetTurn(
   const timezone = context.timezone;
   const candidates = targetsOf(todo.organization, todo.lists);
   const order: TargetOrder | null =
-    parseCheckOrder(text, now, timezone, candidates) ??
+    // « Ce matin » finit où l'après-midi de ses Réglages commence (Yann, 29 décembre : 14 h).
+    parseCheckOrder(text, now, timezone, candidates, context.preferences?.dayPartBounds) ??
     parseTargetOrder(text, now, timezone, candidates, recentTitle(todo.decided));
   if (order === null) return null;
 
@@ -5104,6 +5112,7 @@ function checkCallToUpdate(
   now: Date,
   timezone: string,
   todo: Housekeeping,
+  bounds?: DayPartBounds,
 ): LlmToolCall | null {
   if (!todo.organization) return null;
   const input = call.input;
@@ -5123,6 +5132,7 @@ function checkCallToUpdate(
     now,
     timezone,
     targetsOf(todo.organization, todo.lists),
+    bounds,
   );
   const first = order?.type === "check" ? order.lists[0] : undefined;
   if (order?.type !== "check" || !first) return null;
