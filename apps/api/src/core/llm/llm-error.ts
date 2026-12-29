@@ -25,7 +25,7 @@ const MAX_WRAPPING_DEPTH = 4;
  * descente, un quota se présenterait comme une panne — exactement la confusion
  * que la traduction ci-dessous cherche à éviter.
  */
-function upstreamStatus(error: unknown, depth = 0): number | undefined {
+export function upstreamStatus(error: unknown, depth = 0): number | undefined {
   if (typeof error !== "object" || error === null || depth >= MAX_WRAPPING_DEPTH) return undefined;
 
   if ("statusCode" in error) {
