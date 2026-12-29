@@ -627,6 +627,21 @@ export class JeanClaudeClient {
       }),
   };
 
+  /** La réunion enregistrée : transcription par morceaux, puis les quatre documents. */
+  readonly meetings = {
+    /** Le texte d'un morceau d'enregistrement ; l'audio n'est pas gardé par le serveur. */
+    transcribe: (conversationId: string, formData: FormData, signal?: AbortSignal) =>
+      this.http.upload<{ text: string }>(`/meetings/${conversationId}/transcribe`, formData, {
+        ...(signal ? { signal } : {}),
+      }),
+    /** Écrit résumé court, résumé détaillé, actions à mener et transcript dans la conversation. */
+    writeDocuments: (conversationId: string, transcript: string) =>
+      this.http.request<void>(`/meetings/${conversationId}/documents`, {
+        method: "POST",
+        body: { transcript },
+      }),
+  };
+
   /**
    * Pièces jointes (images), uploadées indépendamment de tout message.
    *

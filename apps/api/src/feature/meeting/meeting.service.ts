@@ -1,0 +1,209 @@
+import { MEETING_AUDIO_MAX_BYTES, MEETING_TRANSCRIPT_MAX_CHARS } from "@jc/domain";
+import type { Message } from "@jc/domain";
+import { httpError } from "../../core/http.js";
+import { logger } from "../../core/logger.js";
+import type { LlmProvider, LlmToolCall } from "../../core/llm/llm.port.js";
+import { SUGGEST_TASK_LIST } from "../../core/llm/llm.tools.js";
+import type { IConversationRepository } from "../../domain/conversation/conversation.repository.interface.js";
+import type { SuggestionService } from "../../domain/suggestion/suggestion.service.js";
+
+const SCOPE = "meeting.service";
+
+/** Voxtral (Mistral), hébergé en Europe : le choix de Yann, 29 décembre. */
+export const TRANSCRIPTION_MODEL = "mistral/voxtral-mini-transcribe-3.1";
+
+export type Transcriber = (request: { model: string; audio: Uint8Array }) => Promise<string>;
+
+/** Les quatre documents d'une réunion, dans l'ordre où ils s'écrivent dans la conversation. */
+export type MeetingDocuments = {
+  shortSummary: string;
+  detailedSummary: string;
+  actions: string;
+  /** La proposition de todoliste datée, quand le modèle en a appelé l'outil. */
+  todoCall: LlmToolCall | null;
+};
+
+const BASE_RULES = [
+  "Tu rédiges un document à partir de la transcription d'une réunion, et d'elle seule : n'invente rien",
+  "qui n'y figure pas, ne parle ni d'agenda ni de listes de l'utilisateur. Écris en français, sans",
+  "emoji ni formule d'introduction, directement le contenu.",
+];
+
+function systemFor(kind: "short" | "detailed" | "actions", now: Date, timezone: string): string {
+  const today = new Intl.DateTimeFormat("fr-FR", {
+    dateStyle: "full",
+    timeStyle: "short",
+    timeZone: timezone,
+  }).format(now);
+  const common = [...BASE_RULES, `Nous sommes le ${today} (fuseau ${timezone}).`];
+  if (kind === "short") {
+    return [...common, "Fais un résumé très court : trois à cinq lignes au plus."].join("\n");
+  }
+  if (kind === "detailed") {
+    return [
+      ...common,
+      "Fais un résumé détaillé, organisé par sujets avec un titre court pour chacun, qui garde les",
+      "décisions, les chiffres, les noms et les dates dits pendant la réunion.",
+    ].join("\n");
+  }
+  return [
+    ...common,
+    "Liste les actions à mener décidées ou évoquées : une ligne par action, avec la personne",
+    "concernée et l'échéance quand elles sont dites. Si la réunion donne des échéances, appelle",
+    "ensuite `suggest_task_list` pour proposer une todoliste de ces actions, chaque liste datée",
+    "(`dueAt`) quand une date est dite, avec des phrases courtes. N'écris jamais que la liste est",
+    "créée : c'est une proposition que l'utilisateur valide.",
+  ].join("\n");
+}
+
+/**
+ * Ce que Jean-Claude fait d'une réunion enregistrée (Yann, 29 décembre) : l'audio est transcrit,
+ * puis quatre documents s'écrivent dans la conversation de la réunion — résumé court, résumé
+ * détaillé, actions à mener avec leur todoliste proposée, transcript complet. L'audio n'est jamais
+ * gardé sur le serveur.
+ */
+export class MeetingService {
+  constructor(
+    private readonly transcriber: Transcriber,
+    private readonly llm: LlmProvider,
+    private readonly conversations: Pick<IConversationRepository, "findById" | "appendMessage">,
+    private readonly suggestions: Pick<SuggestionService, "capture">,
+  ) {}
+
+  /** Une réunion ou une visio de l'utilisateur, sinon 404 : on n'écrit pas dans les autres fils. */
+  private async requireMeeting(conversationId: string, accessToken: string): Promise<void> {
+    const conversation = await this.conversations.findById(conversationId, accessToken);
+    if (!conversation || (conversation.kind !== "meeting" && conversation.kind !== "visio")) {
+      throw httpError(404, "Réunion introuvable.");
+    }
+  }
+
+  /** Le texte d'un morceau d'enregistrement. Rien n'est écrit dans la conversation à ce stade. */
+  async transcribeSegment(
+    conversationId: string,
+    audio: Uint8Array,
+    accessToken: string,
+  ): Promise<string> {
+    await this.requireMeeting(conversationId, accessToken);
+    if (audio.byteLength === 0) throw httpError(400, "Enregistrement vide.");
+    if (audio.byteLength > MEETING_AUDIO_MAX_BYTES) {
+      throw httpError(413, "Ce morceau d'enregistrement est trop gros.");
+    }
+    try {
+      return (await this.transcriber({ model: TRANSCRIPTION_MODEL, audio })).trim();
+    } catch (error) {
+      // Le message brut d'un fournisseur peut citer l'audio ou le texte : il ne franchit pas la
+      // frontière.
+      logger.warn(SCOPE, "Transcription en échec", error instanceof Error ? error.message : error);
+      throw httpError(502, "La transcription est indisponible pour le moment.");
+    }
+  }
+
+  /** Écrit les quatre documents dans la conversation, dans l'ordre. */
+  async produceDocuments(
+    userId: string,
+    conversationId: string,
+    transcript: string,
+    timezone: string,
+    accessToken: string,
+    now: Date = new Date(),
+  ): Promise<void> {
+    await this.requireMeeting(conversationId, accessToken);
+    const text = transcript.trim();
+    if (text.length === 0) throw httpError(400, "La transcription est vide.");
+    if (text.length > MEETING_TRANSCRIPT_MAX_CHARS) {
+      throw httpError(413, "Cette transcription est trop longue.");
+    }
+
+    const [short, detailed, actions] = await Promise.all([
+      this.write("short", text, now, timezone),
+      this.write("detailed", text, now, timezone),
+      this.write("actions", text, now, timezone),
+    ]);
+
+    const documents: { title: string; body: string }[] = [
+      { title: "Résumé court", body: short.text },
+      { title: "Résumé détaillé", body: detailed.text },
+      { title: "Actions à mener", body: actions.text },
+      { title: "Transcript complet", body: text },
+    ];
+    for (const document of documents) {
+      await this.append(
+        userId,
+        conversationId,
+        `## ${document.title}\n\n${document.body}`,
+        accessToken,
+      );
+    }
+
+    // La todoliste des actions arrive comme n'importe quelle proposition : une carte à valider.
+    if (actions.toolCall) {
+      try {
+        await this.suggestions.capture(userId, conversationId, actions.toolCall, accessToken);
+      } catch (error) {
+        logger.warn(
+          SCOPE,
+          "Proposition de todoliste de réunion perdue",
+          error instanceof Error ? error.message : error,
+        );
+      }
+    }
+  }
+
+  private async write(
+    kind: "short" | "detailed" | "actions",
+    transcript: string,
+    now: Date,
+    timezone: string,
+  ): Promise<{ text: string; toolCall: LlmToolCall | null }> {
+    let text = "";
+    let toolCall: LlmToolCall | null = null;
+    try {
+      for await (const chunk of this.llm.stream({
+        system: systemFor(kind, now, timezone),
+        messages: [{ role: "user", content: transcript }],
+        ...(kind === "actions" ? { tools: [SUGGEST_TASK_LIST] } : {}),
+      })) {
+        if (chunk.type === "text") text += chunk.text;
+        else if (chunk.type === "tool_call" && chunk.toolCall.name === SUGGEST_TASK_LIST.name) {
+          toolCall = chunk.toolCall;
+        }
+      }
+    } catch (error) {
+      logger.warn(
+        SCOPE,
+        `Rédaction « ${kind} » en échec`,
+        error instanceof Error ? error.message : error,
+      );
+    }
+    // Un document qui n'a pas pu s'écrire le dit : mieux qu'une section vide ou absente.
+    return {
+      text:
+        text.trim().length > 0
+          ? text.trim()
+          : "Ce document n'a pas pu être rédigé. Redemande-le dans la conversation.",
+      toolCall,
+    };
+  }
+
+  private append(
+    userId: string,
+    conversationId: string,
+    content: string,
+    accessToken: string,
+  ): Promise<Message> {
+    return this.conversations.appendMessage(
+      conversationId,
+      userId,
+      {
+        content,
+        inputMode: "text",
+        role: "assistant",
+        attachmentIds: [],
+        provider: this.llm.name,
+        model: this.llm.model,
+      },
+      accessToken,
+    );
+  }
+}
