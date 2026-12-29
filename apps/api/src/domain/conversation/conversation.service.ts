@@ -4011,6 +4011,7 @@ function readServerTurn(
             title: order.title,
             startsAt: order.startsAt,
             durationMinutes: order.durationMinutes,
+            ...(order.location ? { location: order.location } : {}),
           },
         ],
       },
