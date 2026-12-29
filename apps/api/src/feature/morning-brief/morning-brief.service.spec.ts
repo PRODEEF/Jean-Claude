@@ -18,6 +18,7 @@ const YANN: BriefRecipient = {
   memory: null,
   bounds: { afternoonFrom: 12, eveningFrom: 19 },
   morningHour: 8,
+  city: null,
 };
 
 const KINE: BriefItem = {
@@ -112,6 +113,52 @@ describe("MorningBriefService", () => {
       "user-1",
       "Bonjour Yann, voici ta journée :\n- 14h : Kiné",
     );
+  });
+
+  describe("météo du matin", () => {
+    const LYONNAIS: BriefRecipient = { ...YANN, city: "Lyon" };
+    const withCity = () =>
+      makeRepository({
+        findRecipients: jest
+          .fn()
+          .mockImplementation((kind: string) =>
+            Promise.resolve(kind === "morning" ? [LYONNAIS] : []),
+          ),
+      });
+
+    it("glisse la météo de sa ville sous l'introduction", async () => {
+      const repo = withCity();
+      const weather = jest.fn().mockResolvedValue("Météo à Lyon : couvert, de 4° à 9°.");
+
+      await new MorningBriefService(repo, undefined, weather).run(MORNING);
+
+      expect(weather).toHaveBeenCalledWith("Lyon");
+      expect(repo.postInChannel).toHaveBeenCalledWith(
+        "user-1",
+        "Bonjour Yann, voici ta journée :\nMétéo à Lyon : couvert, de 4° à 9°.\n- 14h : Kiné",
+      );
+    });
+
+    it("envoie le point sans météo quand le service est en panne", async () => {
+      const repo = withCity();
+      const weather = jest.fn().mockRejectedValue(new Error("Open-Meteo a répondu 500"));
+
+      const run = await new MorningBriefService(repo, undefined, weather).run(MORNING);
+
+      expect(run.sent).toBe(1);
+      expect(repo.postInChannel).toHaveBeenCalledWith(
+        "user-1",
+        "Bonjour Yann, voici ta journée :\n- 14h : Kiné",
+      );
+    });
+
+    it("n'appelle pas la météo quand la personne n'a pas donné sa ville", async () => {
+      const weather = jest.fn();
+
+      await new MorningBriefService(makeRepository(), undefined, weather).run(MORNING);
+
+      expect(weather).not.toHaveBeenCalled();
+    });
   });
 
   it("rend la réservation quand l'écriture échoue, pour retenter au passage suivant", async () => {

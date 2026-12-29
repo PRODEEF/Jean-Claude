@@ -8,6 +8,7 @@ import { logger } from "../../core/logger.js";
 import { createBriefWriter } from "../morning-brief/morning-brief-writer.js";
 import { MorningBriefService } from "../morning-brief/morning-brief.service.js";
 import { morningBriefRepository } from "../morning-brief/morning-brief.repository.js";
+import { createWeatherReader } from "../morning-brief/weather.js";
 import { reminderRepository } from "./reminder.repository.js";
 import { createReminderWriter } from "./reminder-writer.js";
 import { ReminderService } from "./reminder.service.js";
@@ -18,7 +19,11 @@ const service = new ReminderService(
   createReminderWriter(llm),
 );
 
-const morningBrief = new MorningBriefService(morningBriefRepository, createBriefWriter(llm));
+const morningBrief = new MorningBriefService(
+  morningBriefRepository,
+  createBriefWriter(llm),
+  createWeatherReader(),
+);
 
 /**
  * Appelé par le planificateur toutes les quelques minutes, pas par l'application.

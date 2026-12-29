@@ -1,5 +1,6 @@
 import { logger } from "../../core/logger.js";
 import type { BriefWriter } from "./morning-brief-writer.js";
+import type { WeatherReader } from "./weather.js";
 import type { BriefRecipient } from "./morning-brief.repository.interface.js";
 import {
   afternoonMessage,
@@ -35,6 +36,8 @@ export class MorningBriefService {
     private readonly briefs: IMorningBriefRepository,
     /** Absent, l'introduction est toujours la phrase fixe. */
     private readonly write?: BriefWriter,
+    /** Absent, le point du matin ne dit rien du temps qu'il fait. */
+    private readonly readWeather?: WeatherReader,
   ) {}
 
   async run(now: Date = new Date()): Promise<MorningBriefRun> {
@@ -93,7 +96,12 @@ export class MorningBriefService {
       // Ce qui est déjà fait n'est plus « à faire aujourd'hui ».
       const open = today.filter((item) => !item.done);
       if (open.length === 0) return null;
-      return briefMessage(await this.greet(recipient, open, kind), open, recipient.timezone);
+      return briefMessage(
+        await this.greet(recipient, open, kind),
+        open,
+        recipient.timezone,
+        await this.weatherOf(recipient),
+      );
     }
 
     if (kind === "afternoon") {
@@ -120,6 +128,17 @@ export class MorningBriefService {
       recipient.timezone,
       recipient.bounds,
     );
+  }
+
+  /** La météo du jour, ou `null` : sans ville, sans service ou en panne, le point part sans elle. */
+  private async weatherOf(recipient: BriefRecipient): Promise<string | null> {
+    if (!this.readWeather || !recipient.city) return null;
+    try {
+      return await this.readWeather(recipient.city);
+    } catch (error) {
+      logger.warn(SCOPE, `Météo indisponible, point sans elle : ${reason(error)}`);
+      return null;
+    }
   }
 
   private async greet(
