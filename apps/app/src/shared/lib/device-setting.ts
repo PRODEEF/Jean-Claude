@@ -9,7 +9,11 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
  * forcément sur l'ordinateur du bureau, et une voix qui se lance sans qu'on l'ait demandée serait
  * intrusive (§12.1 : suggestif, non intrusif). Aucun changement de base de données.
  */
-export function createDeviceSetting(key: string): () => [boolean, (next: boolean) => void] {
+export function createDeviceSetting(key: string): {
+  (): [boolean, (next: boolean) => void];
+  /** Pose le réglage hors d'un composant : l'acceptation d'une proposition de l'assistant. */
+  set: (next: boolean) => void;
+} {
   let enabled = false;
   let loaded = false;
   const listeners = new Set<() => void>();
@@ -58,7 +62,7 @@ export function createDeviceSetting(key: string): () => [boolean, (next: boolean
     AsyncStorage.setItem(key, raw).catch(() => undefined);
   }
 
-  return () => {
+  const useSetting = (): [boolean, (next: boolean) => void] => {
     const value = useSyncExternalStore(
       subscribe,
       () => enabled,
@@ -66,4 +70,5 @@ export function createDeviceSetting(key: string): () => [boolean, (next: boolean
     );
     return [value, save];
   };
+  return Object.assign(useSetting, { set: save });
 }

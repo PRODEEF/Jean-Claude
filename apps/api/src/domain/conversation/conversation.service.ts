@@ -5038,6 +5038,7 @@ function settingsRules(preferences: UserPreferences | null): string[] {
             `espacement des lignes de la conversation ${preferences.conversationSpacing}`,
             `espacement des lignes de la Todo ${preferences.todoSpacing}`,
             `bandeau ${preferences.flatBanner ? "neutre" : "coloré"}`,
+            `modèle de langage ${preferences.llmModel ?? "celui du serveur"}`,
           ].join(" ; ") +
           ".",
       ]
@@ -5048,10 +5049,12 @@ function settingsRules(preferences: UserPreferences | null): string[] {
     "",
     "Quand l'utilisateur demande de changer un réglage de l'application — thème, couleur",
     "ou nom de l'assistant, vue d'ouverture du calendrier, rappels, heures de la journée,",
-    "heure du point du matin, ville, taille du texte, espacement des lignes, bandeau —",
+    "heure du point du matin, ville, taille du texte, espacement des lignes, bandeau,",
+    "modèle de langage, voix (vitesse, lecture des réponses, parole à l'ouverture) —",
     "appelle `suggest_update_settings`. Ne l'appelle que sur demande explicite, jamais pour",
-    "un réglage déjà tel quel. Pour tout autre réglage (modèle, capacités de l'assistant,",
-    "compte), dis qu'il se règle dans les Réglages. Ne dis jamais que c'est fait : demande.",
+    "un réglage déjà tel quel. Pour tout autre réglage (capacités de l'assistant, compte),",
+    "dis qu'il se règle dans les Réglages. Ne dis jamais que « cela se règle dans les",
+    "Réglages » pour la voix ou le modèle : propose-le. Ne dis jamais que c'est fait : demande.",
   ];
 }
 

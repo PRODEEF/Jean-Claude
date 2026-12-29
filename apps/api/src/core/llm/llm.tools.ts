@@ -1,4 +1,4 @@
-import { RECURRING_ACCEPT_LABELS, type AssistantScope } from "@jc/domain";
+import { ASSISTANT_MODELS, RECURRING_ACCEPT_LABELS, type AssistantScope } from "@jc/domain";
 import type { LlmTool } from "./llm.port.js";
 
 /**
@@ -1159,9 +1159,10 @@ export const SUGGEST_UPDATE_SETTINGS: LlmTool = {
     "l'application : thème clair ou sombre, couleur ou nom de l'assistant, vue sur " +
     "laquelle le calendrier s'ouvre, rappels dans le canal ou par e-mail, heures où " +
     "l'après-midi et le soir commencent, heure du point du matin, ville, taille du " +
-    "texte, espacement des lignes, bandeau neutre ou coloré, langue. Les réglages actuels sont donnés dans la " +
+    "texte, espacement des lignes, bandeau neutre ou coloré, langue, modèle de langage, voix " +
+    "(vitesse, lecture des réponses, parole à l'ouverture). Les réglages actuels sont donnés dans la " +
     "consigne : ne propose pas ce qui est déjà ainsi. Ne change jamais autre chose : " +
-    "ni le modèle, ni les capacités de l'assistant, ni le compte — dis que cela se " +
+    "ni les capacités de l'assistant, ni le compte — dis que cela se " +
     "règle dans les Réglages. Jamais de ta propre initiative.",
   inputSchema: {
     type: "object",
@@ -1234,6 +1235,31 @@ export const SUGGEST_UPDATE_SETTINGS: LlmTool = {
         type: "boolean",
         description:
           "Bandeau du haut sur fond neutre (vrai) ou teinté de la couleur de l'assistant (faux).",
+      },
+      llmModel: {
+        type: "string",
+        enum: ASSISTANT_MODELS.map((model) => model.id),
+        description:
+          "Modèle de langage qui répond, parmi ceux du catalogue. Seulement sur demande " +
+          "explicite de changer de modèle ; certains sont hébergés hors d'Europe.",
+      },
+      device: {
+        type: "object",
+        description:
+          "Réglages de la voix, propres à l'appareil : appliqués par l'application quand " +
+          "l'utilisateur accepte. Leur valeur actuelle est inconnue du serveur.",
+        properties: {
+          speechSpeed: {
+            type: "string",
+            enum: ["slow", "normal", "fast", "faster"],
+            description: "Vitesse de la voix : lente, normale, rapide, très rapide.",
+          },
+          voiceReply: { type: "boolean", description: "Lire les réponses à voix haute." },
+          voiceGreeting: {
+            type: "boolean",
+            description: "Me parler à l'ouverture de l'application.",
+          },
+        },
       },
     },
     required: ["message"],

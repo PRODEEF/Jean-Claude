@@ -96,3 +96,7 @@ D'après le code et la `TODOLIST`, rien n'a été rejoué dans une vraie app pou
 2. Écrire **dix à quinze scénarios fictifs** (« quand je dis X, tu fais Y, jamais Z »), la conversation « tomates » en premier, plus les deux cas de l'horloge (« Quelle heure est-il ? », « Quel jour sommes-nous ? »), puis les rejouer avec le banc d'essai sur le modèle par défaut et les modèles plus rapides.
 3. Compiler consigne courte et règles testables (`apps/api/src/domain/conversation/conversation.service.ts`, `buildSystemPrompt`), avec un `.spec.ts` par règle.
 4. Corriger les deux incohérences du document 2.
+
+## Réglages par la conversation (29 décembre)
+
+L'assistant propose de changer les réglages du profil, ceux de la voix (propres à l'appareil, appliqués par l'app à l'acceptation) et, depuis le 29 décembre sur demande de Yann, le **modèle de langage**. Il ne règle toujours pas les **capacités de l'assistant** ni le **fuseau** : ils bornent son propre pouvoir. Chaque changement reste une proposition à valider (§12.1).

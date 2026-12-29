@@ -16,6 +16,7 @@ import {
   rememberPayloadSchema,
   deleteItemPayloadSchema,
   updateEventPayloadSchema,
+  ASSISTANT_MODELS,
   updateSettingsPayloadSchema,
   scheduleListsPayloadSchema,
   updateTaskListDueDatePayloadSchema,
@@ -1247,6 +1248,13 @@ const VIEW_LABELS = {
   todo: "Todo",
 } as const;
 
+const SPEECH_SPEED_LABELS = {
+  slow: "lente",
+  normal: "normale",
+  fast: "rapide",
+  faster: "très rapide",
+} as const;
+
 function settingsLines(settings: UpdateSettingsPayload): PreviewLine[] {
   const lines: [string, string][] = [];
   if (settings.theme !== undefined)
@@ -1304,6 +1312,31 @@ function settingsLines(settings: UpdateSettingsPayload): PreviewLine[] {
   }
   if (settings.flatBanner !== undefined) {
     lines.push(["flatBanner", `Bandeau du haut : ${settings.flatBanner ? "neutre" : "coloré"}`]);
+  }
+  if (settings.llmModel !== undefined) {
+    const chosen = ASSISTANT_MODELS.find((model) => model.id === settings.llmModel);
+    lines.push([
+      "llmModel",
+      settings.llmModel === null
+        ? "Modèle : celui du serveur"
+        : `Modèle : ${chosen?.label ?? settings.llmModel}`,
+    ]);
+  }
+  const device = settings.device;
+  if (device?.speechSpeed !== undefined) {
+    lines.push(["speechSpeed", `Vitesse de la voix : ${SPEECH_SPEED_LABELS[device.speechSpeed]}`]);
+  }
+  if (device?.voiceReply !== undefined) {
+    lines.push([
+      "voiceReply",
+      `Lire les réponses à voix haute : ${device.voiceReply ? "oui" : "non"}`,
+    ]);
+  }
+  if (device?.voiceGreeting !== undefined) {
+    lines.push([
+      "voiceGreeting",
+      `Me parler à l'ouverture : ${device.voiceGreeting ? "oui" : "non"}`,
+    ]);
   }
   return lines.map(([key, label]) => ({ key, label, nested: false }));
 }
