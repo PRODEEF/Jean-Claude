@@ -126,6 +126,45 @@ describe("MeetingService.transcribeSegment : cause de l'échec", () => {
   });
 });
 
+describe("MeetingService.transcribeSegment : format de l'audio", () => {
+  it("transmet le format déclaré par le navigateur, sans ses paramètres de codec", async () => {
+    const { service, transcriber } = makeService();
+
+    await service.transcribeSegment(MEETING, new Uint8Array([1]), TOKEN, "audio/webm;codecs=opus");
+
+    expect(transcriber).toHaveBeenCalledWith(expect.objectContaining({ mediaType: "audio/webm" }));
+  });
+
+  it("suppose du WebM quand aucun format n'est déclaré", async () => {
+    const { service, transcriber } = makeService();
+
+    await service.transcribeSegment(MEETING, new Uint8Array([1]), TOKEN, "");
+
+    expect(transcriber).toHaveBeenCalledWith(expect.objectContaining({ mediaType: "audio/webm" }));
+  });
+});
+
+describe("MeetingService.transcribeSegment : panne sans cause connue", () => {
+  it("nomme la classe d'erreur et le statut, jamais le message du fournisseur", async () => {
+    class GatewayInternalServerError extends Error {
+      override name = "GatewayInternalServerError";
+      statusCode = 500;
+    }
+    const { service } = makeService(
+      "meeting",
+      makeLlm(),
+      jest.fn().mockRejectedValue(new GatewayInternalServerError("contenu secret")),
+    );
+
+    await expect(
+      service.transcribeSegment(MEETING, new Uint8Array([1]), TOKEN),
+    ).rejects.toMatchObject({
+      status: 502,
+      message: expect.stringContaining("GatewayInternalServerError, code 500"),
+    });
+  });
+});
+
 describe("MeetingService.transcribeSegment : accès refusé", () => {
   it("explique qu'un 403 du Gateway vient de l'offre gratuite", async () => {
     const { service } = makeService(
