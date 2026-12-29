@@ -1,4 +1,9 @@
-import { DEFAULT_DAY_PART_BOUNDS, dayPartOfHour, type DayPart } from "@jc/domain";
+import {
+  DEFAULT_DAY_PART_BOUNDS,
+  dayPartOfHour,
+  type DayPart,
+  type DayPartBounds,
+} from "@jc/domain";
 import { fromWall, toWall } from "../../core/timezone.js";
 import { clock, pad, readWhen, type When } from "./simple-when.js";
 
@@ -289,6 +294,7 @@ export function parseCheckOrder(
   now: Date,
   timezone: string,
   candidates: Target[],
+  bounds: DayPartBounds = DEFAULT_DAY_PART_BOUNDS,
 ): TargetOrder | null {
   const original = text.trim();
   if (original.length === 0 || original.length > 200 || original.includes("\n")) return null;
@@ -301,7 +307,7 @@ export function parseCheckOrder(
     CHECK_VERB.test(original) &&
     !OTHER_ORDER.test(original)
   ) {
-    return checkPeriod(period[1], now, timezone, candidates);
+    return checkPeriod(period[1], now, timezone, candidates, bounds);
   }
 
   if (CHECK_ALL.test(original)) {
@@ -400,6 +406,7 @@ export function resolveCheckRequest(
   now: Date,
   timezone: string,
   candidates: Target[],
+  bounds: DayPartBounds = DEFAULT_DAY_PART_BOUNDS,
 ): TargetOrder | null {
   if (request.list) {
     const list = findTarget(
@@ -463,7 +470,9 @@ export function resolveCheckRequest(
     };
   }
 
-  if (request.period) return checkPeriod(PERIOD_PHRASE[request.period], now, timezone, candidates);
+  if (request.period) {
+    return checkPeriod(PERIOD_PHRASE[request.period], now, timezone, candidates, bounds);
+  }
   return null;
 }
 
@@ -477,6 +486,7 @@ function checkPeriod(
   now: Date,
   timezone: string,
   candidates: Target[],
+  bounds: DayPartBounds,
 ): TargetOrder | null {
   const key = normalize(word)
     .replace(/^(?:ce|cet)\s+/, "")
@@ -495,7 +505,7 @@ function checkPeriod(
       if (day !== wantedDay) return false;
       if (part === null) return true;
       const allDay = wall.getUTCHours() === 0 && wall.getUTCMinutes() === 0;
-      return !allDay && dayPartOfHour(wall.getUTCHours(), DEFAULT_DAY_PART_BOUNDS) === part;
+      return !allDay && dayPartOfHour(wall.getUTCHours(), bounds) === part;
     })
     .map(toChecked)
     .filter((entry): entry is CheckedList => entry !== null);
