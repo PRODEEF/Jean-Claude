@@ -126,6 +126,20 @@ describe("MeetingService.transcribeSegment : cause de l'échec", () => {
   });
 });
 
+describe("MeetingService.transcribeSegment : accès refusé", () => {
+  it("explique qu'un 403 du Gateway vient de l'offre gratuite", async () => {
+    const { service } = makeService(
+      "meeting",
+      makeLlm(),
+      jest.fn().mockRejectedValue(Object.assign(new Error("secret"), { statusCode: 403 })),
+    );
+
+    await expect(
+      service.transcribeSegment(MEETING, new Uint8Array([1]), TOKEN),
+    ).rejects.toMatchObject({ status: 402, message: expect.stringContaining("crédit acheté") });
+  });
+});
+
 describe("MeetingService.produceDocuments", () => {
   const TODO: LlmToolCall = { id: "c1", name: "suggest_task_list", input: { lists: [] } };
 

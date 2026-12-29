@@ -1,7 +1,7 @@
 import { MEETING_AUDIO_MAX_BYTES, MEETING_TRANSCRIPT_MAX_CHARS } from "@jc/domain";
 import type { Message } from "@jc/domain";
 import { httpError } from "../../core/http.js";
-import { toHttpException } from "../../core/llm/llm-error.js";
+import { toHttpException, upstreamStatus } from "../../core/llm/llm-error.js";
 import { logger } from "../../core/logger.js";
 import type { LlmProvider, LlmToolCall } from "../../core/llm/llm.port.js";
 import { SUGGEST_TASK_LIST } from "../../core/llm/llm.tools.js";
@@ -96,6 +96,14 @@ export class MeetingService {
       // Le message brut d'un fournisseur peut citer l'audio ou le texte : il ne franchit pas la
       // frontière. Seul son statut est lu, pour dire la cause : crédit épuisé, quota, délai.
       logger.warn(SCOPE, "Transcription en échec", error instanceof Error ? error.message : error);
+      // 403 « bloqué avant routage » : le Gateway refuse ce modèle au compte, ce que fait l'offre
+      // gratuite pour les modèles de transcription (Yann, 29 décembre, journaux du Gateway).
+      if (upstreamStatus(error) === 403) {
+        throw httpError(
+          402,
+          "Le AI Gateway refuse la transcription tant que le compte n'a pas de crédit acheté (offre gratuite).",
+        );
+      }
       const cause = toHttpException(error);
       throw cause.status === 503
         ? httpError(502, "La transcription est indisponible pour le moment.")
