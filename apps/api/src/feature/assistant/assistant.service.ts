@@ -721,6 +721,7 @@ export class AssistantService {
             endsAt: timed
               ? endAfter(proposed.startsAt, proposed.durationMinutes ?? DEFAULT_DURATION_MINUTES)
               : null,
+            ...(proposed.location ? { location: proposed.location } : {}),
             ...(suggestion.conversationId ? { conversationId: suggestion.conversationId } : {}),
             createdByAssistant: true,
           },
