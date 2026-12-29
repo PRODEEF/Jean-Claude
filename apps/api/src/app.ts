@@ -21,6 +21,7 @@ import { healthRoutes } from "./feature/health/health.routes.js";
 import { mailBinRoutes } from "./feature/mail-bin/mail-bin.routes.js";
 import { reminderRoutes } from "./feature/reminders/reminder.routes.js";
 import { searchRoutes } from "./feature/search/search.routes.js";
+import { meetingRoutes } from "./feature/meeting/meeting.routes.js";
 import { speechRoutes } from "./feature/speech/speech.routes.js";
 
 /**
@@ -49,6 +50,7 @@ export const app = new Hono()
   .route("/api/me", userRoutes)
   .route("/api/search", searchRoutes)
   .route("/api/speech", speechRoutes)
+  .route("/api/meetings", meetingRoutes)
   .route("/api/cron/reminders", reminderRoutes)
   .route("/api/cron/mail-bin", mailBinRoutes)
   .route("/api/health", healthRoutes)

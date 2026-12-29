@@ -238,3 +238,17 @@ export const messageStreamEventSchema = z.discriminatedUnion("type", [
 ]);
 
 export type MessageStreamEvent = z.infer<typeof messageStreamEventSchema>;
+
+/**
+ * Limites de la transcription d'une réunion. Un morceau d'audio part en une requête : la fonction
+ * du serveur en refuse plus de 4,5 Mo, d'où 4 Mo ; l'app découpe donc l'enregistrement en morceaux
+ * de quelques minutes. Le transcript complet est borné : trois heures de réunion en tiennent
+ * largement.
+ */
+export const MEETING_AUDIO_MAX_BYTES = 4 * 1024 * 1024;
+export const MEETING_TRANSCRIPT_MAX_CHARS = 200_000;
+
+export const meetingDocumentsRequestSchema = z.object({
+  transcript: z.string().trim().min(1).max(MEETING_TRANSCRIPT_MAX_CHARS),
+});
+export type MeetingDocumentsRequest = z.infer<typeof meetingDocumentsRequestSchema>;

@@ -1,0 +1,157 @@
+import type { Conversation, Message } from "@jc/domain";
+import type { LlmProvider, LlmStreamChunk, LlmToolCall } from "../../core/llm/llm.port.js";
+import { MeetingService } from "./meeting.service.js";
+
+const USER = "user-1";
+const TOKEN = "token";
+const MEETING = "11111111-1111-4111-8111-111111111111";
+
+function conversation(kind: Conversation["kind"]): Conversation {
+  return {
+    id: MEETING,
+    kind,
+    title: "Réunion",
+    folderIds: [],
+    archivedAt: null,
+    lastMessageAt: null,
+    createdAt: "2026-12-29T00:00:00.000Z",
+    updatedAt: "2026-12-29T00:00:00.000Z",
+    unreadCount: 0,
+    hasPendingQuestion: false,
+  };
+}
+
+/** Un moteur qui répond selon la consigne : une phrase par genre de document. */
+function makeLlm(options: { failOn?: string; toolCall?: LlmToolCall } = {}): LlmProvider {
+  return {
+    name: "test",
+    isSovereign: true,
+    model: "test/modele",
+    stream: jest.fn((request) => {
+      const system = request.system ?? "";
+      const kind = system.includes("très court")
+        ? "court"
+        : system.includes("détaillé")
+          ? "detaille"
+          : "actions";
+      return (async function* (): AsyncGenerator<LlmStreamChunk> {
+        if (options.failOn === kind) throw new Error("panne du fournisseur : contenu confidentiel");
+        yield { type: "text", text: `texte ${kind}` };
+        if (kind === "actions" && options.toolCall) {
+          yield { type: "tool_call", toolCall: options.toolCall };
+        }
+      })();
+    }),
+  };
+}
+
+function makeService(
+  kind: Conversation["kind"] | null = "meeting",
+  llm: LlmProvider = makeLlm(),
+  transcriber = jest.fn().mockResolvedValue("  Bonjour à tous.  "),
+) {
+  const appended: string[] = [];
+  const capture = jest.fn().mockResolvedValue(null);
+  const conversations = {
+    findById: jest.fn().mockResolvedValue(kind ? conversation(kind) : null),
+    appendMessage: jest.fn((_id: string, _user: string, message: { content: string }) => {
+      appended.push(message.content);
+      return Promise.resolve({} as Message);
+    }),
+  };
+  return {
+    service: new MeetingService(transcriber, llm, conversations, { capture }),
+    transcriber,
+    appended,
+    capture,
+  };
+}
+
+describe("MeetingService.transcribeSegment", () => {
+  it("rend le texte du morceau, sans les blancs autour", async () => {
+    const { service, transcriber } = makeService();
+
+    const text = await service.transcribeSegment(MEETING, new Uint8Array([1, 2, 3]), TOKEN);
+
+    expect(text).toBe("Bonjour à tous.");
+    expect(transcriber).toHaveBeenCalledWith(
+      expect.objectContaining({ model: "mistral/voxtral-mini-transcribe-3.1" }),
+    );
+  });
+
+  it("refuse un fil qui n'est pas une réunion ou une visio", async () => {
+    await expect(
+      makeService("chat").service.transcribeSegment(MEETING, new Uint8Array([1]), TOKEN),
+    ).rejects.toMatchObject({ status: 404 });
+    await expect(
+      makeService(null).service.transcribeSegment(MEETING, new Uint8Array([1]), TOKEN),
+    ).rejects.toMatchObject({ status: 404 });
+  });
+
+  it("refuse un morceau vide ou trop gros", async () => {
+    const { service } = makeService();
+
+    await expect(service.transcribeSegment(MEETING, new Uint8Array(), TOKEN)).rejects.toMatchObject(
+      { status: 400 },
+    );
+    await expect(
+      service.transcribeSegment(MEETING, new Uint8Array(5 * 1024 * 1024), TOKEN),
+    ).rejects.toMatchObject({ status: 413 });
+  });
+
+  it("ne fait pas remonter le message brut du fournisseur", async () => {
+    const { service } = makeService(
+      "meeting",
+      makeLlm(),
+      jest.fn().mockRejectedValue(new Error("contenu de la réunion cité par le fournisseur")),
+    );
+
+    await expect(
+      service.transcribeSegment(MEETING, new Uint8Array([1]), TOKEN),
+    ).rejects.toMatchObject({ status: 502, message: expect.not.stringContaining("contenu") });
+  });
+});
+
+describe("MeetingService.produceDocuments", () => {
+  const TODO: LlmToolCall = { id: "c1", name: "suggest_task_list", input: { lists: [] } };
+
+  it("écrit les quatre documents dans l'ordre, le transcript en dernier", async () => {
+    const { service, appended } = makeService();
+
+    await service.produceDocuments(USER, MEETING, "Le transcript.", "Europe/Paris", TOKEN);
+
+    expect(appended).toEqual([
+      "## Résumé court\n\ntexte court",
+      "## Résumé détaillé\n\ntexte detaille",
+      "## Actions à mener\n\ntexte actions",
+      "## Transcript complet\n\nLe transcript.",
+    ]);
+  });
+
+  it("propose la todoliste des actions comme une carte à valider", async () => {
+    const { service, capture } = makeService("meeting", makeLlm({ toolCall: TODO }));
+
+    await service.produceDocuments(USER, MEETING, "Le transcript.", "Europe/Paris", TOKEN);
+
+    expect(capture).toHaveBeenCalledWith(USER, MEETING, TODO, TOKEN);
+  });
+
+  it("dit qu'un document n'a pas pu s'écrire plutôt que de l'omettre, sans citer la panne", async () => {
+    const { service, appended } = makeService("meeting", makeLlm({ failOn: "detaille" }));
+
+    await service.produceDocuments(USER, MEETING, "Le transcript.", "Europe/Paris", TOKEN);
+
+    expect(appended).toHaveLength(4);
+    expect(appended[1]).toContain("Ce document n'a pas pu être rédigé");
+    expect(appended[1]).not.toContain("confidentiel");
+  });
+
+  it("refuse une transcription vide et un fil qui n'est pas une réunion", async () => {
+    await expect(
+      makeService().service.produceDocuments(USER, MEETING, "   ", "Europe/Paris", TOKEN),
+    ).rejects.toMatchObject({ status: 400 });
+    await expect(
+      makeService("chat").service.produceDocuments(USER, MEETING, "Texte", "Europe/Paris", TOKEN),
+    ).rejects.toMatchObject({ status: 404 });
+  });
+});

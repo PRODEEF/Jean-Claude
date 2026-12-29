@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import Svg, { Rect } from "react-native-svg";
 import { fontSize, fontWeight, radius, spacing } from "@jc/design";
 import { FONT_FAMILY } from "@/shared/lib/fonts";
@@ -23,7 +23,7 @@ function clock(ms: number): string {
  * conversation de la réunion enregistrée.
  */
 export function MeetingRecorderBar({ conversationId }: { conversationId: string }) {
-  const { palette, scheme } = useTheme();
+  const { palette } = useTheme();
   const recorder = useMeetingRecorder();
   const [width, setWidth] = useState(0);
 
@@ -104,20 +104,20 @@ export function MeetingRecorderBar({ conversationId }: { conversationId: string 
         ) : null}
       </View>
 
-      {/* La lecture se fait ici, sur le bandeau, et non dans une autre fenêtre (Yann, 15 décembre). */}
-      {!recording && recorder.audioUrl && Platform.OS === "web" ? (
-        <audio
-          controls
-          src={recorder.audioUrl}
-          aria-label="Réécouter la réunion"
-          style={{ width: "100%", height: 40, colorScheme: scheme }}
-        />
-      ) : null}
-
       {!recording ? (
-        <Text style={[styles.note, { color: palette.textMuted }]}>
-          La transcription et le compte rendu ne sont pas encore branchés : l'audio reste sur cet
-          appareil le temps de cette étape.
+        <Text
+          style={[
+            styles.note,
+            { color: recorder.processing === "error" ? palette.danger : palette.textMuted },
+          ]}
+        >
+          {recorder.processing === "transcribing"
+            ? "Transcription en cours… Les résumés, les actions et le transcript arrivent dans cette conversation."
+            : recorder.processing === "writing"
+              ? "Rédaction du résumé, des actions et du transcript…"
+              : recorder.processing === "done"
+                ? "C'est prêt : résumés, actions à mener et transcript sont dans la conversation."
+                : (recorder.error ?? "")}
         </Text>
       ) : null}
     </View>
