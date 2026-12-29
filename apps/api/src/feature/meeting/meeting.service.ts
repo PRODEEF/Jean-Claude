@@ -13,7 +13,14 @@ const SCOPE = "meeting.service";
 /** Voxtral (Mistral), hébergé en Europe : le choix de Yann, 29 décembre. */
 export const TRANSCRIPTION_MODEL = "mistral/voxtral-mini-transcribe-3.1";
 
-export type Transcriber = (request: { model: string; audio: Uint8Array }) => Promise<string>;
+export type Transcriber = (request: {
+  model: string;
+  audio: Uint8Array;
+  mediaType: string;
+}) => Promise<string>;
+
+/** Format supposé quand le navigateur n'en déclare aucun : ce que produit MediaRecorder sous Chrome. */
+const DEFAULT_AUDIO_TYPE = "audio/webm";
 
 /** Les quatre documents d'une réunion, dans l'ordre où ils s'écrivent dans la conversation. */
 export type MeetingDocuments = {
@@ -23,6 +30,12 @@ export type MeetingDocuments = {
   /** La proposition de todoliste datée, quand le modèle en a appelé l'outil. */
   todoCall: LlmToolCall | null;
 };
+
+/** « audio/webm;codecs=opus » → « audio/webm » : les paramètres de codec ne servent pas au fournisseur. */
+function baseMediaType(declared: string | undefined): string {
+  const base = declared?.split(";")[0]?.trim();
+  return base?.startsWith("audio/") || base === "video/webm" ? base : DEFAULT_AUDIO_TYPE;
+}
 
 const BASE_RULES = [
   "Tu rédiges un document à partir de la transcription d'une réunion, et d'elle seule : n'invente rien",
@@ -84,6 +97,7 @@ export class MeetingService {
     conversationId: string,
     audio: Uint8Array,
     accessToken: string,
+    mediaType?: string,
   ): Promise<string> {
     await this.requireMeeting(conversationId, accessToken);
     if (audio.byteLength === 0) throw httpError(400, "Enregistrement vide.");
@@ -91,7 +105,13 @@ export class MeetingService {
       throw httpError(413, "Ce morceau d'enregistrement est trop gros.");
     }
     try {
-      return (await this.transcriber({ model: TRANSCRIPTION_MODEL, audio })).trim();
+      return (
+        await this.transcriber({
+          model: TRANSCRIPTION_MODEL,
+          audio,
+          mediaType: baseMediaType(mediaType),
+        })
+      ).trim();
     } catch (error) {
       // Le message brut d'un fournisseur peut citer l'audio ou le texte : il ne franchit pas la
       // frontière. Seul son statut est lu, pour dire la cause : crédit épuisé, quota, délai.
@@ -105,9 +125,15 @@ export class MeetingService {
         );
       }
       const cause = toHttpException(error);
-      throw cause.status === 503
-        ? httpError(502, "La transcription est indisponible pour le moment.")
-        : cause;
+      if (cause.status !== 503) throw cause;
+      // Le nom de la classe d'erreur et le statut ne citent aucune donnée : ils suffisent à Yann pour
+      // distinguer un refus, un modèle inconnu ou une réponse vide, sans ouvrir les journaux.
+      const status = upstreamStatus(error);
+      const name = error instanceof Error ? error.name : "inconnue";
+      throw httpError(
+        502,
+        `La transcription est indisponible pour le moment (${name}${status ? `, code ${status}` : ""}).`,
+      );
     }
   }
 
