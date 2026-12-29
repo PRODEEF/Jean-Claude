@@ -30,6 +30,8 @@ export function useCreateSectionConversation(kind: SectionKind) {
           onDocumentsReady: () => {
             void queryClient.invalidateQueries({ queryKey: ["conversation"] });
             void queryClient.invalidateQueries({ queryKey: ["conversations"] });
+            // Le chevron de la réunion apparaît avec ses quatre sous-pages.
+            void queryClient.invalidateQueries({ queryKey: ["meeting-documents"] });
           },
         });
       }

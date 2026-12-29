@@ -1,5 +1,9 @@
-import { MEETING_AUDIO_MAX_BYTES, MEETING_TRANSCRIPT_MAX_CHARS } from "@jc/domain";
-import type { Message } from "@jc/domain";
+import {
+  MEETING_AUDIO_MAX_BYTES,
+  MEETING_DOCUMENT_TITLES,
+  MEETING_TRANSCRIPT_MAX_CHARS,
+} from "@jc/domain";
+import type { MeetingDocument, MeetingDocumentKind, Message } from "@jc/domain";
 import { httpError } from "../../core/http.js";
 import { toHttpException, upstreamStatus } from "../../core/llm/llm-error.js";
 import { logger } from "../../core/logger.js";
@@ -7,6 +11,7 @@ import type { LlmProvider, LlmToolCall } from "../../core/llm/llm.port.js";
 import { SUGGEST_TASK_LIST } from "../../core/llm/llm.tools.js";
 import type { IConversationRepository } from "../../domain/conversation/conversation.repository.interface.js";
 import type { SuggestionService } from "../../domain/suggestion/suggestion.service.js";
+import type { IMeetingDocumentRepository } from "./meeting-document.repository.interface.js";
 
 const SCOPE = "meeting.service";
 
@@ -35,6 +40,21 @@ export type MeetingDocuments = {
 function baseMediaType(declared: string | undefined): string {
   const base = declared?.split(";")[0]?.trim();
   return base?.startsWith("audio/") || base === "video/webm" ? base : DEFAULT_AUDIO_TYPE;
+}
+
+/** Message et règle d'un refus 403 du Gateway, quand l'erreur (ou sa cause) est un `GatewayForbiddenError`. */
+function forbiddenDetails(error: unknown): { message?: string; ruleId?: string } {
+  const candidates = [error, error instanceof Error ? error.cause : undefined];
+  for (const candidate of candidates) {
+    if (candidate instanceof Error && candidate.name === "GatewayForbiddenError") {
+      const ruleId = (candidate as { ruleId?: unknown }).ruleId;
+      return {
+        message: candidate.message.slice(0, 200),
+        ...(typeof ruleId === "string" ? { ruleId } : {}),
+      };
+    }
+  }
+  return {};
 }
 
 const BASE_RULES = [
@@ -82,7 +102,30 @@ export class MeetingService {
     private readonly llm: LlmProvider,
     private readonly conversations: Pick<IConversationRepository, "findById" | "appendMessage">,
     private readonly suggestions: Pick<SuggestionService, "capture">,
+    private readonly documents: IMeetingDocumentRepository,
   ) {}
+
+  /** Les documents d'une réunion ; la RLS ne laisse voir que ceux de l'utilisateur. */
+  listDocuments(conversationId: string, accessToken: string): Promise<MeetingDocument[]> {
+    return this.documents.findByConversation(conversationId, accessToken);
+  }
+
+  /** Les réunions qui ont leurs documents, pour les sous-pages de la barre latérale. */
+  documentConversationIds(accessToken: string): Promise<string[]> {
+    return this.documents.findConversationIds(accessToken);
+  }
+
+  /** Remplace le texte d'un document : l'utilisateur l'a corrigé. */
+  async updateDocument(
+    conversationId: string,
+    kind: MeetingDocumentKind,
+    content: string,
+    accessToken: string,
+  ): Promise<MeetingDocument> {
+    const updated = await this.documents.update(conversationId, kind, content, accessToken);
+    if (!updated) throw httpError(404, "Document introuvable.");
+    return updated;
+  }
 
   /** Une réunion ou une visio de l'utilisateur, sinon 404 : on n'écrit pas dans les autres fils. */
   private async requireMeeting(conversationId: string, accessToken: string): Promise<void> {
@@ -116,12 +159,14 @@ export class MeetingService {
       // Le message brut d'un fournisseur peut citer l'audio ou le texte : il ne franchit pas la
       // frontière. Seul son statut est lu, pour dire la cause : crédit épuisé, quota, délai.
       logger.warn(SCOPE, "Transcription en échec", error instanceof Error ? error.message : error);
-      // 403 « bloqué avant routage » : le Gateway refuse ce modèle au compte, ce que fait l'offre
-      // gratuite pour les modèles de transcription (Yann, 29 décembre, journaux du Gateway).
+      // 403 : le Gateway refuse la requête avant de la router. Son message et l'identifiant de la
+      // règle sont ceux du Gateway, pas du fournisseur : ils ne citent ni l'audio ni le texte, et ils
+      // disent à Yann quelle règle l'arrête (crédit acheté le 29 décembre, le refus a persisté).
       if (upstreamStatus(error) === 403) {
+        const { message, ruleId } = forbiddenDetails(error);
         throw httpError(
-          402,
-          "Le AI Gateway refuse la transcription tant que le compte n'a pas de crédit acheté (offre gratuite).",
+          502,
+          `Le AI Gateway refuse la transcription${ruleId ? ` (règle ${ruleId})` : ""}${message ? ` : ${message}` : ""}.`,
         );
       }
       const cause = toHttpException(error);
@@ -159,17 +204,35 @@ export class MeetingService {
       this.write("actions", text, now, timezone),
     ]);
 
-    const documents: { title: string; body: string }[] = [
-      { title: "Résumé court", body: short.text },
-      { title: "Résumé détaillé", body: detailed.text },
-      { title: "Actions à mener", body: actions.text },
-      { title: "Transcript complet", body: text },
+    const documents: { kind: MeetingDocumentKind; body: string }[] = [
+      { kind: "short", body: short.text },
+      { kind: "detailed", body: detailed.text },
+      { kind: "actions", body: actions.text },
+      { kind: "transcript", body: text },
     ];
+
+    // Les textes modifiables, sous la réunion. Une panne ne doit pas priver l'utilisateur de la
+    // conversation, qui porte les mêmes textes et sert de contexte aux questions sur la réunion.
+    try {
+      await this.documents.upsertMany(
+        userId,
+        conversationId,
+        documents.map(({ kind, body }) => ({ kind, content: body })),
+        accessToken,
+      );
+    } catch (error) {
+      logger.warn(
+        SCOPE,
+        "Documents de réunion non enregistrés",
+        error instanceof Error ? error.message : error,
+      );
+    }
+
     for (const document of documents) {
       await this.append(
         userId,
         conversationId,
-        `## ${document.title}\n\n${document.body}`,
+        `## ${MEETING_DOCUMENT_TITLES[document.kind]}\n\n${document.body}`,
         accessToken,
       );
     }

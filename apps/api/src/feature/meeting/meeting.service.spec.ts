@@ -1,5 +1,6 @@
 import type { Conversation, Message } from "@jc/domain";
 import type { LlmProvider, LlmStreamChunk, LlmToolCall } from "../../core/llm/llm.port.js";
+import type { IMeetingDocumentRepository } from "./meeting-document.repository.interface.js";
 import { MeetingService } from "./meeting.service.js";
 
 const USER = "user-1";
@@ -45,10 +46,23 @@ function makeLlm(options: { failOn?: string; toolCall?: LlmToolCall } = {}): Llm
   };
 }
 
+function makeDocuments(
+  overrides: Partial<IMeetingDocumentRepository> = {},
+): IMeetingDocumentRepository {
+  return {
+    findByConversation: jest.fn().mockResolvedValue([]),
+    findConversationIds: jest.fn().mockResolvedValue([]),
+    upsertMany: jest.fn().mockResolvedValue(undefined),
+    update: jest.fn().mockResolvedValue(null),
+    ...overrides,
+  };
+}
+
 function makeService(
   kind: Conversation["kind"] | null = "meeting",
   llm: LlmProvider = makeLlm(),
   transcriber = jest.fn().mockResolvedValue("  Bonjour à tous.  "),
+  documents: IMeetingDocumentRepository = makeDocuments(),
 ) {
   const appended: string[] = [];
   const capture = jest.fn().mockResolvedValue(null);
@@ -60,7 +74,7 @@ function makeService(
     }),
   };
   return {
-    service: new MeetingService(transcriber, llm, conversations, { capture }),
+    service: new MeetingService(transcriber, llm, conversations, { capture }, documents),
     transcriber,
     appended,
     capture,
@@ -166,16 +180,92 @@ describe("MeetingService.transcribeSegment : panne sans cause connue", () => {
 });
 
 describe("MeetingService.transcribeSegment : accès refusé", () => {
-  it("explique qu'un 403 du Gateway vient de l'offre gratuite", async () => {
+  it("rapporte le message et la règle d'un refus 403 du Gateway", async () => {
+    class GatewayForbiddenError extends Error {
+      override name = "GatewayForbiddenError";
+      statusCode = 403;
+      ruleId = "rule_abc";
+    }
     const { service } = makeService(
       "meeting",
       makeLlm(),
-      jest.fn().mockRejectedValue(Object.assign(new Error("secret"), { statusCode: 403 })),
+      jest.fn().mockRejectedValue(new GatewayForbiddenError("Blocked before routing")),
     );
 
     await expect(
       service.transcribeSegment(MEETING, new Uint8Array([1]), TOKEN),
-    ).rejects.toMatchObject({ status: 402, message: expect.stringContaining("crédit acheté") });
+    ).rejects.toMatchObject({
+      status: 502,
+      message: expect.stringContaining("règle rule_abc"),
+    });
+  });
+
+  it("ne cite pas le message d'un 403 qui ne vient pas du Gateway", async () => {
+    const { service } = makeService(
+      "meeting",
+      makeLlm(),
+      jest.fn().mockRejectedValue(Object.assign(new Error("contenu secret"), { statusCode: 403 })),
+    );
+
+    await expect(
+      service.transcribeSegment(MEETING, new Uint8Array([1]), TOKEN),
+    ).rejects.toMatchObject({ status: 502, message: expect.not.stringContaining("secret") });
+  });
+});
+
+describe("MeetingService : documents modifiables", () => {
+  it("enregistre les quatre textes sous la réunion, par type", async () => {
+    const documents = makeDocuments();
+    const { service } = makeService("meeting", makeLlm(), undefined, documents);
+
+    await service.produceDocuments(USER, MEETING, "Le transcript.", "Europe/Paris", TOKEN);
+
+    expect(documents.upsertMany).toHaveBeenCalledWith(
+      USER,
+      MEETING,
+      [
+        { kind: "short", content: "texte court" },
+        { kind: "detailed", content: "texte detaille" },
+        { kind: "actions", content: "texte actions" },
+        { kind: "transcript", content: "Le transcript." },
+      ],
+      TOKEN,
+    );
+  });
+
+  it("n'empêche pas la conversation de recevoir ses documents si leur enregistrement échoue", async () => {
+    const documents = makeDocuments({
+      upsertMany: jest.fn().mockRejectedValue(new Error("table absente")),
+    });
+    const { service, appended } = makeService("meeting", makeLlm(), undefined, documents);
+
+    await service.produceDocuments(USER, MEETING, "Le transcript.", "Europe/Paris", TOKEN);
+
+    expect(appended).toHaveLength(4);
+  });
+
+  it("enregistre le texte corrigé par l'utilisateur", async () => {
+    const saved = {
+      conversationId: MEETING,
+      kind: "short" as const,
+      content: "Corrigé",
+      updatedAt: "2026-12-29T12:00:00.000Z",
+    };
+    const documents = makeDocuments({ update: jest.fn().mockResolvedValue(saved) });
+    const { service } = makeService("meeting", makeLlm(), undefined, documents);
+
+    await expect(service.updateDocument(MEETING, "short", "Corrigé", TOKEN)).resolves.toEqual(
+      saved,
+    );
+    expect(documents.update).toHaveBeenCalledWith(MEETING, "short", "Corrigé", TOKEN);
+  });
+
+  it("refuse de corriger un document qui n'existe pas", async () => {
+    const { service } = makeService();
+
+    await expect(service.updateDocument(MEETING, "short", "x", TOKEN)).rejects.toMatchObject({
+      status: 404,
+    });
   });
 });
 

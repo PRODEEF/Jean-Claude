@@ -40,6 +40,8 @@ import {
   type SendMailInput,
   type Folder,
   type FolderTreeNode,
+  type MeetingDocument,
+  type MeetingDocumentKind,
   type Message,
   type MessageAttachment,
   type MessageRating,
@@ -639,6 +641,17 @@ export class JeanClaudeClient {
       this.http.request<void>(`/meetings/${conversationId}/documents`, {
         method: "POST",
         body: { transcript },
+      }),
+    /** Les réunions qui ont leurs documents : la barre latérale en tire ses chevrons. */
+    documentConversationIds: () =>
+      this.http.request<{ conversationIds: string[] }>("/meetings/documents"),
+    documents: (conversationId: string) =>
+      this.http.request<MeetingDocument[]>(`/meetings/${conversationId}/documents`),
+    /** Enregistre le texte corrigé d'un des quatre documents. */
+    updateDocument: (conversationId: string, kind: MeetingDocumentKind, content: string) =>
+      this.http.request<MeetingDocument>(`/meetings/${conversationId}/documents/${kind}`, {
+        method: "PUT",
+        body: { content },
       }),
   };
 
