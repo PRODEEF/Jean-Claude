@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { Platform } from "react-native";
+import { ApiError } from "@jc/api-client";
 import { api } from "@/shared/lib/api";
 
 /**
@@ -73,6 +74,8 @@ let queue: Promise<void> = Promise.resolve();
 let segmentCount = 0;
 let finishing = false;
 let finished = false;
+/** La dernière raison d'un échec de transcription, dite à l'utilisateur. */
+let lastFailure: string | null = null;
 let onDocumentsReady: (() => void) | null = null;
 
 const PERMISSION_DENIED =
@@ -111,6 +114,7 @@ export async function startMeetingRecording(
   segmentCount = 0;
   finishing = false;
   finished = false;
+  lastFailure = null;
   onDocumentsReady = options.onDocumentsReady ?? null;
 
   try {
@@ -210,8 +214,12 @@ async function transcribeSegment(blob: Blob, index: number): Promise<void> {
       const { text } = await api.meetings.transcribe(conversationId, form);
       transcripts[index] = text;
       return;
-    } catch {
+    } catch (error) {
       // Le second essai part tout de suite ; l'échec définitif est consigné dans le texte.
+      lastFailure =
+        error instanceof ApiError
+          ? error.message
+          : "la connexion a été coupée pendant l'envoi de l'enregistrement.";
     }
   }
   transcripts[index] = MISSING;
@@ -229,7 +237,7 @@ async function finishMeeting(): Promise<void> {
   if (conversationId === null || text.length === 0) {
     publish({
       processing: "error",
-      error: "Aucune parole n'a pu être transcrite. Réessayez avec une nouvelle réunion.",
+      error: `Aucune parole n'a pu être transcrite${lastFailure ? ` : ${lastFailure}` : "."} Réessayez avec une nouvelle réunion.`,
     });
     return;
   }
