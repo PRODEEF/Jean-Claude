@@ -102,6 +102,7 @@ import {
 import { UTILITY_LINKS } from "./utility-links";
 import { panelOfPath, setSidebarPanel, useSidebarPanel, type SidebarPanel } from "./sidebar-panel";
 import { setSidebarSlotHosted, useSidebarSlot } from "./sidebar-slot";
+import { setFocusedFolder, useFocusedFolder } from "./sidebar-folder-focus";
 import { useMailUnseen } from "@/features/mail/use-mail";
 import { NotificationBell } from "@/features/notifications/NotificationBell";
 import { SECTIONS, type SectionKind } from "@/features/meeting/sections";
@@ -236,6 +237,14 @@ export function AppSidebar({
         : visios?.some((conversation) => conversation.id === openId)
           ? "visio"
           : null;
+  // Ouvrir une conversation ou un écran efface le dossier mis en avant.
+  const shownPath = useRef(pathname);
+  useEffect(() => {
+    // Pas au montage : la barre peut s'ouvrir justement pour montrer ce dossier.
+    if (shownPath.current === pathname) return;
+    shownPath.current = pathname;
+    setFocusedFolder(null);
+  }, [pathname]);
   const pathPanel = sectionOfOpen ?? panelOfPath(pathname);
   useEffect(() => {
     // Récents et Mes dossiers ouvrent une conversation : la bande garde leur entrée allumée au
@@ -525,7 +534,8 @@ export function AppSidebar({
               setSidebarPanel("folders");
               if (!foldersOpen) toggleFolders();
               onExpand?.();
-              // Arrive sur le dernier dossier traité : la conversation rangée la plus récente.
+              // Met en avant le dernier dossier traité (celui de la conversation rangée la plus
+              // récente) : il se sélectionne et se déplie dans la barre, sans ouvrir de conversation.
               const filed = all
                 .filter(
                   (conversation) =>
@@ -536,7 +546,7 @@ export function AppSidebar({
                     activityTime(right.lastMessageAt, right.createdAt) -
                     activityTime(left.lastMessageAt, left.createdAt),
                 )[0];
-              if (filed) go(`/chat/${filed.id}`);
+              setFocusedFolder(filed?.folderIds[0] ?? null);
             }}
           />
           <RailButton
@@ -1506,6 +1516,11 @@ function FolderGroup({
   // déplie à la demande, au lieu d'allonger la barre de tout ce qu'ils
   // contiennent.
   const [open, setOpen] = useState(false);
+  // « Mes dossiers » met un dossier en avant : sélectionné, et déplié pour montrer ce qu'il contient.
+  const focused = useFocusedFolder() === group.folder.id;
+  useEffect(() => {
+    if (focused) setOpen(true);
+  }, [focused]);
   const dragRef = useFolderDragSource(group.folder.id);
   const { ref: dropRef, isOver } = useFolderDropTarget({
     onConversation: (conversationId) => onDropConversation(group.folder, conversationId),
@@ -1553,7 +1568,10 @@ function FolderGroup({
           reste hors de la zone — sinon glisser une conversation déplacerait son
           dossier. */}
       <View ref={dragRef}>
-        <View ref={dropRef} className={cx("group flex-row items-center rounded-md", isOver)}>
+        <View
+          ref={dropRef}
+          className={cx("group flex-row items-center rounded-md", isOver || focused)}
+        >
           <CollapsibleTrigger asChild>
             <Button
               variant="ghost"
