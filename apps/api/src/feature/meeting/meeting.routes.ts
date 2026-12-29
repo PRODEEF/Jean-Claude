@@ -12,7 +12,7 @@ import { userRepository } from "../../domain/user/user.repository.js";
 import { MeetingService } from "./meeting.service.js";
 
 const service = new MeetingService(
-  ({ model, audio }) => transcribeAudio({ model, audio }),
+  (request) => transcribeAudio(request),
   llm,
   conversationRepository,
   new SuggestionService(suggestionRepository),
@@ -34,6 +34,7 @@ export const meetingRoutes = new Hono<AuthEnv>()
       c.req.valid("param").id,
       new Uint8Array(await file.arrayBuffer()),
       c.get("user").accessToken,
+      file.type,
     );
     return c.json({ text });
   })
