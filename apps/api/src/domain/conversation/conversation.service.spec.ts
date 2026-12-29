@@ -1766,6 +1766,74 @@ describe("ConversationService", () => {
         expect(events.some((event) => event.type === "proposing")).toBe(false);
       });
 
+      describe("cocher compris par le modèle (`check_tasks`)", () => {
+        const MORNING_LIST = makeTaskList({
+          id: LIST_ID,
+          title: "Du matin",
+          kind: "todo",
+          dueAt: "2026-09-02T06:30:00.000Z",
+          dueAllDay: false,
+        });
+
+        function runModel(toolCalls: LlmToolCall[], chunks: string[] = []) {
+          const agree = jest.fn().mockResolvedValue(true);
+          const llm = makeLlmTurns([{ chunks, toolCalls }]);
+          const suggestions = makeSuggestionRepository();
+          const content = "c'est bon pour le matin, merci";
+          const service = makeService(
+            threadWith(content),
+            llm,
+            suggestions,
+            makeFolderRepository(),
+            makeUserRepository(),
+            makeCalendarRepository(),
+            makeTaskRepository([MORNING_LIST]),
+            undefined,
+            undefined,
+            true,
+            undefined,
+            agree,
+          );
+          return { agree, suggestions, done: drain(service, send(content)) };
+        }
+
+        it("le serveur retrouve les tâches et les coche tout de suite, sans identifiant du modèle", async () => {
+          const { agree, suggestions, done } = runModel([
+            {
+              id: "call-1",
+              name: "check_tasks",
+              input: { message: "Je coche ce matin.", period: "morning" },
+            },
+          ]);
+          const events = await done;
+
+          expect(suggestions.create).toHaveBeenCalledWith(
+            USER,
+            expect.objectContaining({ kind: "update_task_list_items" }),
+            TOKEN,
+          );
+          expect(agree).toHaveBeenCalledTimes(1);
+          expect(events.some((event) => event.type === "navigate")).toBe(true);
+        });
+
+        it("dit qu'il ne trouve rien quand aucune tâche ne correspond, sans rien créer", async () => {
+          const { agree, suggestions, done } = runModel([
+            {
+              id: "call-1",
+              name: "check_tasks",
+              input: { message: "Je coche.", task: "tâche inexistante" },
+            },
+          ]);
+          const events = await done;
+
+          expect(suggestions.create).not.toHaveBeenCalled();
+          expect(agree).not.toHaveBeenCalled();
+          expect(
+            events.some((event) => event.type === "text" && /ne trouve rien/.test(event.text)),
+          ).toBe(true);
+        });
+      });
+
       it("ne valide pas tout seul une suppression : elle reste une carte à valider", async () => {
         const agree = jest.fn().mockResolvedValue(true);
         const { done } = run("supprime la tâche test", [TEST_LIST], agree);

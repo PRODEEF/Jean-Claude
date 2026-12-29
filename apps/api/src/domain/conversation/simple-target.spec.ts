@@ -1,4 +1,9 @@
-import { parseCheckOrder, parseTargetOrder, type Target } from "./simple-target.js";
+import {
+  parseCheckOrder,
+  parseTargetOrder,
+  resolveCheckRequest,
+  type Target,
+} from "./simple-target.js";
 
 const TZ = "Europe/Paris";
 // Jeudi 17 décembre 2026, 16 h 35 à Paris (15 h 35 UTC).
@@ -291,5 +296,80 @@ describe("parseCheckOrder — un moment de la journée ou un bloc", () => {
     expect(
       parseCheckOrder("coche toutes les tâches de la liste INCONNUE", NOW, TZ, all),
     ).toBeNull();
+  });
+});
+
+describe("parseCheckOrder : phrases libres", () => {
+  const MORNING = target({
+    id: "morning",
+    title: "PRODEEF",
+    startsAt: "2026-12-17T08:00:00.000Z",
+    tasks: [{ id: "t1", title: "Scrapp", done: false }],
+  });
+
+  it("lit la phrase de Yann malgré ses fautes : « oexu tu me cocher toute les taches de ce matin merci »", () => {
+    const order = parseCheckOrder("oexu tu me cocher toute les taches de ce matin merci", NOW, TZ, [
+      MORNING,
+    ]);
+
+    expect(order).toMatchObject({ type: "check", lists: [{ listId: "morning" }] });
+  });
+
+  it("lit « coche mes tâches de ce matin », la phrase que /aide propose", () => {
+    const order = parseCheckOrder("coche mes tâches de ce matin", NOW, TZ, [MORNING]);
+
+    expect(order).toMatchObject({ type: "check", lists: [{ listId: "morning" }] });
+  });
+
+  it("ne coche pas quand la phrase parle d'un autre ordre", () => {
+    expect(
+      parseCheckOrder("ajoute mes tâches de ce matin à demain", NOW, TZ, [MORNING]),
+    ).toBeNull();
+  });
+});
+
+describe("resolveCheckRequest : ce que le modèle demande de cocher", () => {
+  const BLOCK = target({
+    id: "block",
+    title: "PRODEEF",
+    startsAt: "2026-12-17T08:00:00.000Z",
+    tasks: [
+      { id: "t1", title: "Scrapp", done: false },
+      { id: "t2", title: "Suivi", done: false },
+    ],
+  });
+  const SPORT = target({
+    id: "sport",
+    title: "Routine",
+    startsAt: "2026-12-17T07:00:00.000Z",
+    tasks: [{ id: "t3", title: "Sport", done: false }],
+  });
+
+  it("un moment : tout ce qui est daté ce matin", () => {
+    const order = resolveCheckRequest({ period: "morning" }, NOW, TZ, [BLOCK, SPORT, TEST]);
+
+    expect(order).toMatchObject({ type: "check" });
+    if (order?.type !== "check") return;
+    expect(order.lists.map((list) => list.listId).sort()).toEqual(["block", "sport"]);
+  });
+
+  it("un bloc : tout ce qui reste dans la liste de ce nom", () => {
+    const order = resolveCheckRequest({ list: "prodeef" }, NOW, TZ, [BLOCK, SPORT]);
+
+    expect(order).toMatchObject({ type: "check", lists: [{ listId: "block" }] });
+  });
+
+  it("une tâche précise : la ligne de ce nom", () => {
+    const order = resolveCheckRequest({ task: "sport" }, NOW, TZ, [BLOCK, SPORT]);
+
+    expect(order).toMatchObject({
+      type: "check",
+      lists: [{ listId: "sport", taskIds: ["t3"], wholeList: false }],
+    });
+  });
+
+  it("rend null quand rien ne correspond", () => {
+    expect(resolveCheckRequest({ task: "inconnue" }, NOW, TZ, [BLOCK])).toBeNull();
+    expect(resolveCheckRequest({}, NOW, TZ, [BLOCK])).toBeNull();
   });
 });
