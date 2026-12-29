@@ -564,7 +564,7 @@ export function SettingsScreen() {
 
             <SettingRow
               label="Ville"
-              hint="Pour la météo du point du matin, bientôt. Vous pouvez aussi la dire à Jean-Claude."
+              hint="Pour la météo du point du matin : seul le nom de la ville est envoyé au service météo. Vous pouvez aussi la dire à Jean-Claude."
               wide
             >
               <SaveableInput

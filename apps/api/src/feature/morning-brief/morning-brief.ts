@@ -139,8 +139,14 @@ export function fixedGreeting(displayName: string | null, kind: BriefKind = "mor
 }
 
 /** Le message complet : une introduction, puis l'agenda du jour. */
-export function briefMessage(greeting: string, items: BriefItem[], timezone: string): string {
-  return [greeting, ...describeAgenda(items, timezone)].join("\n");
+export function briefMessage(
+  greeting: string,
+  items: BriefItem[],
+  timezone: string,
+  /** La météo du jour, quand la personne a donné sa ville : une ligne sous l'introduction. */
+  weather: string | null = null,
+): string {
+  return [greeting, ...(weather ? [weather] : []), ...describeAgenda(items, timezone)].join("\n");
 }
 
 /**
