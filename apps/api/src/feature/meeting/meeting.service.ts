@@ -1,5 +1,9 @@
-import { MEETING_AUDIO_MAX_BYTES, MEETING_TRANSCRIPT_MAX_CHARS } from "@jc/domain";
-import type { Message } from "@jc/domain";
+import {
+  MEETING_AUDIO_MAX_BYTES,
+  MEETING_DOCUMENT_TITLES,
+  MEETING_TRANSCRIPT_MAX_CHARS,
+} from "@jc/domain";
+import type { MeetingDocument, MeetingDocumentKind, Message } from "@jc/domain";
 import { httpError } from "../../core/http.js";
 import { toHttpException, upstreamStatus } from "../../core/llm/llm-error.js";
 import { logger } from "../../core/logger.js";
@@ -7,6 +11,7 @@ import type { LlmProvider, LlmToolCall } from "../../core/llm/llm.port.js";
 import { SUGGEST_TASK_LIST } from "../../core/llm/llm.tools.js";
 import type { IConversationRepository } from "../../domain/conversation/conversation.repository.interface.js";
 import type { SuggestionService } from "../../domain/suggestion/suggestion.service.js";
+import type { IMeetingDocumentRepository } from "./meeting-document.repository.interface.js";
 
 const SCOPE = "meeting.service";
 
@@ -97,7 +102,30 @@ export class MeetingService {
     private readonly llm: LlmProvider,
     private readonly conversations: Pick<IConversationRepository, "findById" | "appendMessage">,
     private readonly suggestions: Pick<SuggestionService, "capture">,
+    private readonly documents: IMeetingDocumentRepository,
   ) {}
+
+  /** Les documents d'une réunion ; la RLS ne laisse voir que ceux de l'utilisateur. */
+  listDocuments(conversationId: string, accessToken: string): Promise<MeetingDocument[]> {
+    return this.documents.findByConversation(conversationId, accessToken);
+  }
+
+  /** Les réunions qui ont leurs documents, pour les sous-pages de la barre latérale. */
+  documentConversationIds(accessToken: string): Promise<string[]> {
+    return this.documents.findConversationIds(accessToken);
+  }
+
+  /** Remplace le texte d'un document : l'utilisateur l'a corrigé. */
+  async updateDocument(
+    conversationId: string,
+    kind: MeetingDocumentKind,
+    content: string,
+    accessToken: string,
+  ): Promise<MeetingDocument> {
+    const updated = await this.documents.update(conversationId, kind, content, accessToken);
+    if (!updated) throw httpError(404, "Document introuvable.");
+    return updated;
+  }
 
   /** Une réunion ou une visio de l'utilisateur, sinon 404 : on n'écrit pas dans les autres fils. */
   private async requireMeeting(conversationId: string, accessToken: string): Promise<void> {
@@ -176,17 +204,35 @@ export class MeetingService {
       this.write("actions", text, now, timezone),
     ]);
 
-    const documents: { title: string; body: string }[] = [
-      { title: "Résumé court", body: short.text },
-      { title: "Résumé détaillé", body: detailed.text },
-      { title: "Actions à mener", body: actions.text },
-      { title: "Transcript complet", body: text },
+    const documents: { kind: MeetingDocumentKind; body: string }[] = [
+      { kind: "short", body: short.text },
+      { kind: "detailed", body: detailed.text },
+      { kind: "actions", body: actions.text },
+      { kind: "transcript", body: text },
     ];
+
+    // Les textes modifiables, sous la réunion. Une panne ne doit pas priver l'utilisateur de la
+    // conversation, qui porte les mêmes textes et sert de contexte aux questions sur la réunion.
+    try {
+      await this.documents.upsertMany(
+        userId,
+        conversationId,
+        documents.map(({ kind, body }) => ({ kind, content: body })),
+        accessToken,
+      );
+    } catch (error) {
+      logger.warn(
+        SCOPE,
+        "Documents de réunion non enregistrés",
+        error instanceof Error ? error.message : error,
+      );
+    }
+
     for (const document of documents) {
       await this.append(
         userId,
         conversationId,
-        `## ${document.title}\n\n${document.body}`,
+        `## ${MEETING_DOCUMENT_TITLES[document.kind]}\n\n${document.body}`,
         accessToken,
       );
     }

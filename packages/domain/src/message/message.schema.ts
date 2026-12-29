@@ -252,3 +252,29 @@ export const meetingDocumentsRequestSchema = z.object({
   transcript: z.string().trim().min(1).max(MEETING_TRANSCRIPT_MAX_CHARS),
 });
 export type MeetingDocumentsRequest = z.infer<typeof meetingDocumentsRequestSchema>;
+
+/** Les quatre documents d'une réunion, dans l'ordre où ils s'affichent. */
+export const MEETING_DOCUMENT_KINDS = ["short", "detailed", "actions", "transcript"] as const;
+export const meetingDocumentKindSchema = z.enum(MEETING_DOCUMENT_KINDS);
+export type MeetingDocumentKind = z.infer<typeof meetingDocumentKindSchema>;
+
+export const MEETING_DOCUMENT_TITLES: Record<MeetingDocumentKind, string> = {
+  short: "Résumé court",
+  detailed: "Résumé détaillé",
+  actions: "Actions à mener",
+  transcript: "Transcript complet",
+};
+
+export const meetingDocumentSchema = z.object({
+  conversationId: uuidSchema,
+  kind: meetingDocumentKindSchema,
+  content: z.string(),
+  updatedAt: z.string(),
+});
+export type MeetingDocument = z.infer<typeof meetingDocumentSchema>;
+
+/** Le texte corrigé par l'utilisateur ; vide permis, puisqu'on peut tout effacer. */
+export const meetingDocumentUpdateSchema = z.object({
+  content: z.string().max(MEETING_TRANSCRIPT_MAX_CHARS),
+});
+export type MeetingDocumentUpdate = z.infer<typeof meetingDocumentUpdateSchema>;
