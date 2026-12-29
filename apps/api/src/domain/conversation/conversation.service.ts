@@ -10,6 +10,7 @@ import {
   labelSchema,
   modelReadingImages,
   parseSlashCommand,
+  updateSettingsPayloadSchema,
   userMemorySchema,
   userPreferencesSchema,
 } from "@jc/domain";
@@ -1269,6 +1270,24 @@ export class ConversationService {
       // que le serveur lit lui-même.
       openedCalendar = toolCalls.some((toolCall) => toolCall.name === OPEN_CALENDAR.name);
       if (openedCalendar) yield { type: "navigate", action: "open", page: true };
+
+      // « Accélère la voix », « passe en thème sombre » : un réglage se change tout de suite, dans la
+      // conversation, sans volet ni carte à valider (Yann, 29 décembre). Il se rétablit d'un mot ou
+      // dans les Réglages. Seul dans le tour : à côté d'une autre proposition, il resterait une carte.
+      if (
+        toolCalls.length === 1 &&
+        toolCalls[0]?.name === SUGGEST_UPDATE_SETTINGS.name &&
+        isAllowedByScope(SUGGEST_UPDATE_SETTINGS.name, context.scope)
+      ) {
+        const settings = updateSettingsPayloadSchema.safeParse(toolCalls[0].input);
+        if (settings.success) {
+          appliesDirectly = true;
+          // Les réglages de la voix vivent sur l'appareil : l'app les applique à la réception.
+          if (settings.data.device) {
+            yield { type: "device_settings", device: settings.data.device };
+          }
+        }
+      }
 
       // « Coche ce que j'ai fait ce matin », compris par le modèle : le serveur retrouve les tâches
       // et les coche tout de suite, la Todo s'ouvrant à droite (cochage direct, `docs/CERVEAU.md`).
@@ -5052,9 +5071,13 @@ function settingsRules(preferences: UserPreferences | null): string[] {
     "heure du point du matin, ville, taille du texte, espacement des lignes, bandeau,",
     "modèle de langage, voix (vitesse, lecture des réponses, parole à l'ouverture) —",
     "appelle `suggest_update_settings`. Ne l'appelle que sur demande explicite, jamais pour",
-    "un réglage déjà tel quel. Pour tout autre réglage (capacités de l'assistant, compte),",
-    "dis qu'il se règle dans les Réglages. Ne dis jamais que « cela se règle dans les",
-    "Réglages » pour la voix ou le modèle : propose-le. Ne dis jamais que c'est fait : demande.",
+    "un réglage déjà tel quel. Le réglage s'applique tout de suite, sans carte : dis-le au",
+    "présent (« Je passe l'application en thème sombre. »), sans demander confirmation.",
+    "Quand la demande ne donne pas la valeur (« change la vitesse de la voix », « change le",
+    "thème »), n'appelle pas l'outil : appelle `ask_question` avec les choix possibles comme",
+    "réponses, puis applique celui que l'utilisateur touche. Pour tout autre réglage",
+    "(capacités de l'assistant, compte), dis qu'il se règle dans les Réglages. Ne dis jamais",
+    "que « cela se règle dans les Réglages » pour la voix ou le modèle.",
   ];
 }
 

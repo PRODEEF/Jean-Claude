@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { isoDateTimeSchema, labelSchema, uuidSchema } from "../shared/primitives";
+import { deviceSettingsSchema } from "../user/preferences.schema";
 
 export const messageRoleSchema = z.enum(["user", "assistant", "system"]);
 export type MessageRole = z.infer<typeof messageRoleSchema>;
@@ -226,6 +227,11 @@ export const messageStreamEventSchema = z.discriminatedUnion("type", [
     /** Pour « mail » : la boîte à ouvrir quand l'utilisateur en a nommé une. */
     accountId: uuidSchema.optional(),
   }),
+  /**
+   * Réglages de la voix appliqués par la conversation (« accélère la voix ») : propres à l'appareil,
+   * le serveur ne les enregistre pas, l'app les applique à la réception (Yann, 29 décembre).
+   */
+  z.object({ type: z.literal("device_settings"), device: deviceSettingsSchema }),
   /**
    * La réponse complète, persistée. Clôt le flux.
    *

@@ -1170,9 +1170,9 @@ export const SUGGEST_UPDATE_SETTINGS: LlmTool = {
       message: {
         type: "string",
         description:
-          "Proposition adressée à l'utilisateur, sous forme de question, nommant ce qui " +
-          "change — ex. « Je passe l'application en thème sombre ? ». Ne jamais la " +
-          "présenter comme faite. 500 caractères maximum.",
+          "Une phrase au présent, nommant ce qui change — ex. « Je passe l'application en " +
+          "thème sombre. ». Le réglage s'applique tout de suite : pas de question. 500 " +
+          "caractères maximum.",
       },
       theme: { type: "string", enum: ["light", "dark", "system"], description: "Thème." },
       assistantName: { type: "string", description: "Nouveau nom de l'assistant, 40 caractères." },

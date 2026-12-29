@@ -1766,6 +1766,78 @@ describe("ConversationService", () => {
         expect(events.some((event) => event.type === "proposing")).toBe(false);
       });
 
+      describe("réglages changés par la conversation, sans carte à valider", () => {
+        function runSettings(toolCalls: LlmToolCall[]) {
+          const agree = jest.fn().mockResolvedValue(true);
+          const llm = makeLlmTurns([{ chunks: ["Je règle la voix."], toolCalls }]);
+          const suggestions = makeSuggestionRepository();
+          const content = "tu peux accélérer la voix ?";
+          const service = makeService(
+            threadWith(content),
+            llm,
+            suggestions,
+            makeFolderRepository(),
+            makeUserRepository(),
+            makeCalendarRepository(),
+            makeTaskRepository([]),
+            undefined,
+            undefined,
+            true,
+            undefined,
+            agree,
+          );
+          return { agree, suggestions, done: drain(service, send(content)) };
+        }
+
+        it("applique tout de suite, et dit à l'app de régler la voix de l'appareil", async () => {
+          const { agree, suggestions, done } = runSettings([
+            {
+              id: "call-1",
+              name: "suggest_update_settings",
+              input: { message: "J'accélère la voix.", device: { speechSpeed: "fast" } },
+            },
+          ]);
+          const events = await done;
+
+          expect(suggestions.create).toHaveBeenCalledTimes(1);
+          expect(agree).toHaveBeenCalledTimes(1);
+          expect(events).toContainEqual({
+            type: "device_settings",
+            device: { speechSpeed: "fast" },
+          });
+          // Ni volet ni carte : rien n'est annoncé comme une proposition.
+          expect(events.some((event) => event.type === "proposing")).toBe(false);
+        });
+
+        it("n'ouvre pas de réglage de l'appareil pour un réglage du profil", async () => {
+          const { agree, done } = runSettings([
+            {
+              id: "call-1",
+              name: "suggest_update_settings",
+              input: { message: "Je passe en thème sombre.", theme: "dark" },
+            },
+          ]);
+          const events = await done;
+
+          expect(agree).toHaveBeenCalledTimes(1);
+          expect(events.some((event) => event.type === "device_settings")).toBe(false);
+        });
+
+        it("laisse une carte quand le réglage vient avec une autre proposition", async () => {
+          const { agree, done } = runSettings([
+            {
+              id: "call-1",
+              name: "suggest_update_settings",
+              input: { message: "Je passe en thème sombre.", theme: "dark" },
+            },
+            { id: "call-2", name: "suggest_events", input: { message: "x", events: [] } },
+          ]);
+          await done;
+
+          expect(agree).not.toHaveBeenCalled();
+        });
+      });
+
       describe("cocher compris par le modèle (`check_tasks`)", () => {
         const MORNING_LIST = makeTaskList({
           id: LIST_ID,

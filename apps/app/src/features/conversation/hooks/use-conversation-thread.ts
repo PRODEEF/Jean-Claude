@@ -10,6 +10,7 @@ import type {
   Paginated,
 } from "@jc/domain";
 import { api } from "@/shared/lib/api";
+import { applyDeviceSettings } from "@/shared/lib/apply-device-settings";
 import { PROFILE_KEY } from "@/shared/hooks/use-profile";
 import { ASSISTANT_CHANNEL_KEY } from "@/features/navigation/use-sidebar-data";
 
@@ -239,6 +240,9 @@ export function useConversationThread(
             onNavigate?.(event.action, event.page);
           } else if (event.type === "goto") {
             onGoto?.(event.screen, event.accountId);
+          } else if (event.type === "device_settings") {
+            // « Accélère la voix » : un réglage de l'appareil, appliqué ici, sans carte ni volet.
+            applyDeviceSettings(event.device);
           } else if (event.type === "text") {
             streamed = true;
             accumulated += event.text;
