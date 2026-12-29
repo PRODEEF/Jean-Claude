@@ -24,7 +24,15 @@ export function useCreateSectionConversation(kind: SectionKind) {
     mutationFn: () => {
       // Une réunion s'enregistre tout de suite, depuis le geste de l'utilisateur : le navigateur
       // n'accorde le micro qu'à un appui, et attendre la création ferait perdre les premiers mots.
-      if (kind === "meeting") void startMeetingRecording();
+      if (kind === "meeting") {
+        void startMeetingRecording({
+          // Les documents arrivent dans la conversation, où que l'utilisateur soit alors.
+          onDocumentsReady: () => {
+            void queryClient.invalidateQueries({ queryKey: ["conversation"] });
+            void queryClient.invalidateQueries({ queryKey: ["conversations"] });
+          },
+        });
+      }
       return api.conversations.create({ kind, folderIds: [] });
     },
     onSuccess: (conversation) => {
