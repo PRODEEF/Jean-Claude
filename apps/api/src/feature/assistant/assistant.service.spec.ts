@@ -2327,7 +2327,7 @@ describe("AssistantService", () => {
             kind: "update_settings",
             message: "Je passe en thème sombre ?",
             // Un champ hors liste glissé dans une proposition stockée : écarté à l'écriture.
-            payload: { theme: "dark", remindByEmail: false, llmModel: "openai/gpt-5.5" },
+            payload: { theme: "dark", remindByEmail: false, timezone: "Asia/Tokyo" },
           }),
         ),
         makeFolderRepository(),
@@ -2342,6 +2342,48 @@ describe("AssistantService", () => {
         { theme: "dark", remindByEmail: false },
         TOKEN,
       );
+    });
+
+    it("laisse les réglages de la voix à l'appareil : rien n'est écrit au profil", async () => {
+      const users = usersRepository();
+
+      await makeService(
+        makeSuggestionStore(
+          makeSuggestion({
+            kind: "update_settings",
+            message: "J'accélère la voix ?",
+            payload: { device: { speechSpeed: "fast" } },
+          }),
+        ),
+        makeFolderRepository(),
+        makeConversationRepository(),
+        makeTaskRepository(),
+        makeCalendarRepository(),
+        users,
+      ).resolve(USER, "sug-1", { action: "accept" }, TOKEN);
+
+      expect(users.update).not.toHaveBeenCalled();
+    });
+
+    it("écrit le modèle au profil et laisse la voix de côté quand les deux sont proposés", async () => {
+      const users = usersRepository();
+
+      await makeService(
+        makeSuggestionStore(
+          makeSuggestion({
+            kind: "update_settings",
+            message: "Je change de modèle et j'accélère la voix ?",
+            payload: { llmModel: "mistral/mistral-small", device: { speechSpeed: "fast" } },
+          }),
+        ),
+        makeFolderRepository(),
+        makeConversationRepository(),
+        makeTaskRepository(),
+        makeCalendarRepository(),
+        users,
+      ).resolve(USER, "sug-1", { action: "accept" }, TOKEN);
+
+      expect(users.update).toHaveBeenCalledWith(USER, { llmModel: "mistral/mistral-small" }, TOKEN);
     });
 
     it("n'écrit rien quand la proposition est ignorée", async () => {
@@ -2374,7 +2416,7 @@ describe("AssistantService", () => {
             makeSuggestion({
               kind: "update_settings",
               message: "Je règle ?",
-              payload: { llmModel: "openai/gpt-5.5" },
+              payload: { scope: { readsAgenda: false } },
             }),
           ),
           makeFolderRepository(),

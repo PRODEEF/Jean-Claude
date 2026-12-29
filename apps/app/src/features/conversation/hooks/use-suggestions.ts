@@ -1,7 +1,8 @@
 import { useMemo } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { ResolveSuggestion, Suggestion } from "@jc/domain";
+import { updateSettingsPayloadSchema, type ResolveSuggestion, type Suggestion } from "@jc/domain";
 import { api } from "@/shared/lib/api";
+import { applyDeviceSettings } from "@/shared/lib/apply-device-settings";
 import { PROFILE_KEY } from "@/shared/hooks/use-profile";
 
 /**
@@ -24,8 +25,19 @@ export function useSuggestions(conversationId: string) {
   });
 
   const resolve = useMutation({
-    mutationFn: ({ id, ...input }: { id: string } & ResolveSuggestion) =>
-      api.assistant.resolve(id, input),
+    mutationFn: async ({ id, ...input }: { id: string } & ResolveSuggestion) => {
+      const resolved = await api.assistant.resolve(id, input);
+      // Les réglages de voix sont propres à l'appareil : le serveur ne les enregistre pas, on les
+      // applique ici une fois l'acceptation confirmée.
+      if (input.action === "accept") {
+        const accepted = suggestions.data?.find((suggestion) => suggestion.id === id);
+        if (accepted?.kind === "update_settings") {
+          const payload = updateSettingsPayloadSchema.safeParse(accepted.payload);
+          if (payload.success) applyDeviceSettings(payload.data.device);
+        }
+      }
+      return resolved;
+    },
     onSuccess: async () => {
       await Promise.all([
         queryClient.invalidateQueries({

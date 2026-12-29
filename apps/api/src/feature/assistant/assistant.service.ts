@@ -515,7 +515,12 @@ export class AssistantService {
       throw httpError(422, "Cette proposition n'est plus exploitable.");
     }
 
-    await this.users.update(userId, payload.data, accessToken);
+    // Les réglages de la voix vivent sur l'appareil : l'app les applique après l'acceptation.
+    const { device, ...profile } = payload.data;
+    void device;
+    if (Object.values(profile).some((value) => value !== undefined)) {
+      await this.users.update(userId, profile, accessToken);
+    }
   }
 
   /** Supprime le rendez-vous ou la liste désignés, après le geste de l'utilisateur. */

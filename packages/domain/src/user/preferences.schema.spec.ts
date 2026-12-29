@@ -196,14 +196,37 @@ describe("updateSettingsPayloadSchema", () => {
     expect(updateSettingsPayloadSchema.safeParse({ morningBriefHour: 12 }).success).toBe(false);
   });
 
+  it("laisse proposer le modèle du catalogue, et refuse un modèle qui n'y est pas", () => {
+    expect(updateSettingsPayloadSchema.parse({ llmModel: "mistral/mistral-small" })).toEqual({
+      llmModel: "mistral/mistral-small",
+    });
+    expect(updateSettingsPayloadSchema.safeParse({ llmModel: "openai/inconnu" }).success).toBe(
+      false,
+    );
+  });
+
+  it("laisse proposer les réglages de la voix, seuls", () => {
+    expect(
+      updateSettingsPayloadSchema.parse({ device: { speechSpeed: "faster", voiceReply: true } }),
+    ).toEqual({ device: { speechSpeed: "faster", voiceReply: true } });
+  });
+
+  it("refuse une voix vide, une vitesse inconnue et un fuseau glissé dans la proposition", () => {
+    expect(updateSettingsPayloadSchema.safeParse({ device: {} }).success).toBe(false);
+    expect(
+      updateSettingsPayloadSchema.safeParse({ device: { speechSpeed: "turbo" } }).success,
+    ).toBe(false);
+    // Hors liste : ignoré, il ne reste rien à changer.
+    expect(updateSettingsPayloadSchema.safeParse({ timezone: "Asia/Tokyo" }).success).toBe(false);
+  });
+
   it("refuse une proposition qui ne change rien", () => {
     expect(updateSettingsPayloadSchema.safeParse({}).success).toBe(false);
   });
 
-  it("écarte le modèle, le périmètre et le fuseau : l'assistant ne les règle pas", () => {
+  it("écarte le périmètre et le fuseau : l'assistant ne règle pas ce qui borne son pouvoir", () => {
     const parsed = updateSettingsPayloadSchema.safeParse({
       theme: "light",
-      llmModel: "openai/gpt-5.5",
       scope: { readsAgenda: false },
       timezone: "Asia/Tokyo",
     });
