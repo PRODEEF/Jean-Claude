@@ -12,6 +12,8 @@ export type BriefRecipient = {
   bounds: DayPartBounds;
   /** Heure locale du point du matin, choisie dans ses Réglages. */
   morningHour: number;
+  /** Sa ville, pour la météo du matin ; `null` tant qu'il ne l'a pas donnée. */
+  city: string | null;
 };
 
 /**
