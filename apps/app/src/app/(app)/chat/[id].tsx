@@ -71,7 +71,9 @@ export default function ConversationScreen() {
           setActionsOpen(false);
           // `replace` et non `push` : la conversation supprimée ne doit pas
           // rester dans l'historique de navigation.
-          router.replace("/chat");
+          // Une réunion ou une visio supprimée ramène à sa section (la barre garde son onglet).
+          const kind = conversation.data?.kind;
+          router.replace(kind === "meeting" ? "/meeting" : kind === "visio" ? "/visio" : "/chat");
         }}
       />
     </ScreenShell>

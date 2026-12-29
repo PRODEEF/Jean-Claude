@@ -1,6 +1,7 @@
 import { MEETING_AUDIO_MAX_BYTES, MEETING_TRANSCRIPT_MAX_CHARS } from "@jc/domain";
 import type { Message } from "@jc/domain";
 import { httpError } from "../../core/http.js";
+import { toHttpException } from "../../core/llm/llm-error.js";
 import { logger } from "../../core/logger.js";
 import type { LlmProvider, LlmToolCall } from "../../core/llm/llm.port.js";
 import { SUGGEST_TASK_LIST } from "../../core/llm/llm.tools.js";
@@ -93,9 +94,12 @@ export class MeetingService {
       return (await this.transcriber({ model: TRANSCRIPTION_MODEL, audio })).trim();
     } catch (error) {
       // Le message brut d'un fournisseur peut citer l'audio ou le texte : il ne franchit pas la
-      // frontière.
+      // frontière. Seul son statut est lu, pour dire la cause : crédit épuisé, quota, délai.
       logger.warn(SCOPE, "Transcription en échec", error instanceof Error ? error.message : error);
-      throw httpError(502, "La transcription est indisponible pour le moment.");
+      const cause = toHttpException(error);
+      throw cause.status === 503
+        ? httpError(502, "La transcription est indisponible pour le moment.")
+        : cause;
     }
   }
 

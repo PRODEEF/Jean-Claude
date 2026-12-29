@@ -112,6 +112,20 @@ describe("MeetingService.transcribeSegment", () => {
   });
 });
 
+describe("MeetingService.transcribeSegment : cause de l'échec", () => {
+  it("dit que le crédit est épuisé quand le fournisseur répond 402", async () => {
+    const { service } = makeService(
+      "meeting",
+      makeLlm(),
+      jest.fn().mockRejectedValue(Object.assign(new Error("secret"), { statusCode: 402 })),
+    );
+
+    await expect(
+      service.transcribeSegment(MEETING, new Uint8Array([1]), TOKEN),
+    ).rejects.toMatchObject({ status: 402, message: "Le crédit du moteur IA est épuisé." });
+  });
+});
+
 describe("MeetingService.produceDocuments", () => {
   const TODO: LlmToolCall = { id: "c1", name: "suggest_task_list", input: { lists: [] } };
 
