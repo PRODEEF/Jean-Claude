@@ -1,4 +1,4 @@
-import { RECURRING_ACCEPT_LABELS, type AssistantScope } from "@jc/domain";
+import { ASSISTANT_MODELS, RECURRING_ACCEPT_LABELS, type AssistantScope } from "@jc/domain";
 import type { LlmTool } from "./llm.port.js";
 
 /**
@@ -1104,6 +1104,48 @@ export const SUGGEST_DELETE_ITEM: LlmTool = {
 };
 
 /**
+ * Cocher ce que l'utilisateur demande, sans désigner d'identifiant : le serveur retrouve lui-même
+ * les tâches dans l'agenda et les coche tout de suite, en ouvrant la Todo (exception documentée dans
+ * `docs/CERVEAU.md` : cocher se défait d'un geste). Yann, 29 décembre : « cocher ce que je demande ».
+ */
+export const CHECK_TASKS: LlmTool = {
+  name: "check_tasks",
+  description:
+    "À appeler quand l'utilisateur demande de COCHER, valider ou marquer comme faites des tâches " +
+    "de son agenda : un moment (« toutes les tâches de ce matin »), une liste ou un bloc (« coche " +
+    "PRODEEF »), une tâche précise (« j'ai fait mon sport »), ou tout ce qui était à faire avant " +
+    "maintenant. Tu n'as aucun identifiant à recopier : dis seulement QUOI, le serveur retrouve les " +
+    "tâches, les coche et ouvre la Todo à droite. Ne dis jamais que tu ne peux pas cocher. " +
+    "Jamais de ta propre initiative : seulement sur demande explicite.",
+  inputSchema: {
+    type: "object",
+    properties: {
+      message: {
+        type: "string",
+        description:
+          "Une phrase courte, à la première personne, disant ce qui est coché — ex. « Je coche " +
+          "tes tâches de ce matin. ». 500 caractères maximum.",
+      },
+      period: {
+        type: "string",
+        enum: ["morning", "afternoon", "evening", "today", "yesterday", "before_now"],
+        description:
+          "Un moment ou un jour : ce matin, cet après-midi, ce soir, aujourd'hui, hier, ou « before_now » pour tout ce qui était à faire avant maintenant.",
+      },
+      list: {
+        type: "string",
+        description: "Titre de la liste ou du bloc dont on coche tout (« PRODEEF »).",
+      },
+      task: {
+        type: "string",
+        description: "Titre d'une seule tâche (ou liste) à cocher, tel que l'utilisateur le dit.",
+      },
+    },
+    required: ["message"],
+  },
+};
+
+/**
  * Régler l'outil à la place de l'utilisateur, sur sa demande (§12.1).
  *
  * Tout ce que proposent les Réglages, sauf ce qui suit. Ni le modèle de langage,
@@ -1117,9 +1159,10 @@ export const SUGGEST_UPDATE_SETTINGS: LlmTool = {
     "l'application : thème clair ou sombre, couleur ou nom de l'assistant, vue sur " +
     "laquelle le calendrier s'ouvre, rappels dans le canal ou par e-mail, heures où " +
     "l'après-midi et le soir commencent, heure du point du matin, ville, taille du " +
-    "texte, espacement des lignes, bandeau neutre ou coloré, langue. Les réglages actuels sont donnés dans la " +
+    "texte, espacement des lignes, bandeau neutre ou coloré, langue, modèle de langage, voix " +
+    "(vitesse, lecture des réponses, parole à l'ouverture). Les réglages actuels sont donnés dans la " +
     "consigne : ne propose pas ce qui est déjà ainsi. Ne change jamais autre chose : " +
-    "ni le modèle, ni les capacités de l'assistant, ni le compte — dis que cela se " +
+    "ni les capacités de l'assistant, ni le compte — dis que cela se " +
     "règle dans les Réglages. Jamais de ta propre initiative.",
   inputSchema: {
     type: "object",
@@ -1193,6 +1236,31 @@ export const SUGGEST_UPDATE_SETTINGS: LlmTool = {
         description:
           "Bandeau du haut sur fond neutre (vrai) ou teinté de la couleur de l'assistant (faux).",
       },
+      llmModel: {
+        type: "string",
+        enum: ASSISTANT_MODELS.map((model) => model.id),
+        description:
+          "Modèle de langage qui répond, parmi ceux du catalogue. Seulement sur demande " +
+          "explicite de changer de modèle ; certains sont hébergés hors d'Europe.",
+      },
+      device: {
+        type: "object",
+        description:
+          "Réglages de la voix, propres à l'appareil : appliqués par l'application quand " +
+          "l'utilisateur accepte. Leur valeur actuelle est inconnue du serveur.",
+        properties: {
+          speechSpeed: {
+            type: "string",
+            enum: ["slow", "normal", "fast", "faster"],
+            description: "Vitesse de la voix : lente, normale, rapide, très rapide.",
+          },
+          voiceReply: { type: "boolean", description: "Lire les réponses à voix haute." },
+          voiceGreeting: {
+            type: "boolean",
+            description: "Me parler à l'ouverture de l'application.",
+          },
+        },
+      },
     },
     required: ["message"],
   },
@@ -1210,6 +1278,7 @@ export const CHAT_TOOLS: LlmTool[] = [
   SUGGEST_UPDATE_EVENT,
   SUGGEST_DELETE_ITEM,
   SUGGEST_UPDATE_SETTINGS,
+  CHECK_TASKS,
   ASK_QUESTION,
   OPEN_CALENDAR,
 ];
@@ -1236,6 +1305,7 @@ export const ASSISTANT_TOOLS: LlmTool[] = [
   SUGGEST_UPDATE_EVENT,
   SUGGEST_DELETE_ITEM,
   SUGGEST_UPDATE_SETTINGS,
+  CHECK_TASKS,
   ASK_QUESTION,
   OPEN_CALENDAR,
 ];
@@ -1257,6 +1327,7 @@ const SCOPE_BY_TOOL_NAME: Record<string, keyof AssistantScope> = {
   [SUGGEST_TASK_LIST_ITEMS.name]: "proactiveTaskDetection",
   [SUGGEST_TASK_LIST_DUE_DATE.name]: "proactiveTaskDetection",
   [SUGGEST_UPDATE_TASK_ITEMS.name]: "proactiveTaskDetection",
+  [CHECK_TASKS.name]: "proactiveTaskDetection",
   [SUGGEST_RECURRING_EVENT.name]: "proactiveScheduling",
   [SUGGEST_EVENTS.name]: "proactiveScheduling",
   [SUGGEST_FOLDERS.name]: "folderOrganization",

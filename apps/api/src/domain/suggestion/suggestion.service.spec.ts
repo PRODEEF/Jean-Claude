@@ -745,7 +745,7 @@ describe("SuggestionService", () => {
       );
     });
 
-    it("abandonne un réglage hors liste : le modèle de langage ne se change pas ainsi", async () => {
+    it("abandonne un réglage hors liste : le périmètre de l'assistant ne se change pas ainsi", async () => {
       const repo = makeRepository();
       jest.spyOn(console, "warn").mockImplementation(() => undefined);
 
@@ -753,7 +753,7 @@ describe("SuggestionService", () => {
         USER,
         CONVERSATION,
         makeToolCall(
-          { message: "Je change de modèle ?", llmModel: "openai/gpt-5.5" },
+          { message: "Je coupe la lecture de l'agenda ?", scope: { readsAgenda: false } },
           "suggest_update_settings",
         ),
         TOKEN,

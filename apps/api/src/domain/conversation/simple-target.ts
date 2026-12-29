@@ -262,7 +262,9 @@ const PERIOD_WORD =
   /(?:^|[^\p{L}])(ce\s+matin|cet\s+apr[èe]s-?midi|ce\s+soir|aujourd['’]hui|hier)(?![\p{L}])/iu;
 const CHECK_VERB =
   /(?:^|[^\p{L}])(?:coch\p{L}*|valid\p{L}*|termin\p{L}*|fini\p{L}*|(?:j['’]ai|c['’]est)\s+(?:tout\s+)?fait)(?![\p{L}])/iu;
-const ALL_WORD = /(?:^|[^\p{L}])(?:tout|tous|toutes|ce\s+qui)(?![\p{L}])/iu;
+// « toute les tâches » (faute fréquente) vaut « toutes » ; « mes tâches de ce matin » dit déjà « toutes ».
+const ALL_WORD =
+  /(?:^|[^\p{L}])(?:tout|toute|tous|toutes|ce\s+qui|(?:mes|les|ces)\s+(?:t[âa]ches?|todos?|listes?|choses|trucs))(?![\p{L}])/iu;
 const OTHER_ORDER =
   /(?:^|[^\p{L}])(?:ajout\p{L}*|pose\p{L}*|note\p{L}*|cr[ée]\p{L}*|supprim\p{L}*|efface\p{L}*|d[ée]cal\p{L}*|d[ée]plac\p{L}*|annul\p{L}*|rappel\p{L}*|rendez-vous|rdv|dossier|courses?|demain|prochain\p{L}*|semaine|mois|retard)(?![\p{L}])/iu;
 /** « Coche toutes les tâches de PRODEEF », « du bloc PRODEEF », « de la liste PRODEEF ». */
@@ -369,6 +371,99 @@ export function parseCheckOrder(
       };
     }
   }
+  return null;
+}
+
+/** Ce que le modèle demande de cocher quand il appelle `check_tasks` : le serveur retrouve les tâches. */
+export type CheckRequest = {
+  period?: "morning" | "afternoon" | "evening" | "today" | "yesterday" | "before_now";
+  list?: string;
+  task?: string;
+};
+
+const PERIOD_PHRASE: Record<NonNullable<CheckRequest["period"]>, string> = {
+  morning: "ce matin",
+  afternoon: "cet après-midi",
+  evening: "ce soir",
+  today: "aujourd'hui",
+  yesterday: "hier",
+  before_now: "",
+};
+
+/**
+ * Cocher ce que le modèle a compris de la demande (« j'ai fait mon sport », « coche le bloc PRODEEF »,
+ * « tout ce matin ») : il dit quoi, le serveur retrouve les tâches et leurs identifiants dans l'agenda,
+ * comme pour un ordre qu'il lit lui-même. `null` quand rien ne correspond ou n'est à cocher.
+ */
+export function resolveCheckRequest(
+  request: CheckRequest,
+  now: Date,
+  timezone: string,
+  candidates: Target[],
+): TargetOrder | null {
+  if (request.list) {
+    const list = findTarget(
+      cleanName(request.list),
+      candidates.filter((c) => c.type === "list" && !c.done),
+      now,
+      "list",
+    );
+    const checked = list ? toChecked(list) : null;
+    if (list && checked) {
+      return {
+        type: "check",
+        lists: [checked],
+        message: `Je coche ce qui reste dans « ${list.title} ».`,
+      };
+    }
+    return null;
+  }
+
+  if (request.task) {
+    const name = cleanName(request.task);
+    const key = normalize(name);
+    const lists = candidates.filter((c) => c.type === "list" && !c.series && !c.done);
+    for (const candidate of lists) {
+      const line = candidate.tasks.find((task) => !task.done && normalize(task.title) === key);
+      if (line) {
+        return {
+          type: "check",
+          lists: [
+            { listId: candidate.id, title: candidate.title, taskIds: [line.id], wholeList: false },
+          ],
+          message: `Je coche « ${line.title} ».`,
+        };
+      }
+    }
+    const whole = findTarget(name, lists, now, "list");
+    const checked = whole ? toChecked(whole) : null;
+    if (whole && checked) {
+      return { type: "check", lists: [checked], message: `Je coche « ${whole.title} ».` };
+    }
+    return null;
+  }
+
+  if (request.period === "before_now") {
+    const lists = candidates
+      .filter(
+        (c) =>
+          c.type === "list" &&
+          !c.series &&
+          !c.done &&
+          c.startsAt !== null &&
+          new Date(c.startsAt).getTime() < now.getTime(),
+      )
+      .map(toChecked)
+      .filter((entry): entry is CheckedList => entry !== null);
+    if (lists.length === 0) return null;
+    return {
+      type: "check",
+      lists,
+      message: `Je coche les ${lists.length} choses qui étaient à faire avant maintenant.`,
+    };
+  }
+
+  if (request.period) return checkPeriod(PERIOD_PHRASE[request.period], now, timezone, candidates);
   return null;
 }
 

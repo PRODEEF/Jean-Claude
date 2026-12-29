@@ -72,6 +72,8 @@ import {
   hhmm,
   parseCheckOrder,
   parseTargetOrder,
+  resolveCheckRequest,
+  type CheckRequest,
   type Target,
   type TargetOrder,
 } from "./simple-target.js";
@@ -103,6 +105,7 @@ import {
   SUGGEST_DELETE_ITEM,
   SUGGEST_UPDATE_SETTINGS,
   SUGGEST_EVENTS,
+  CHECK_TASKS,
   SUGGEST_FOLDERS,
   SUGGEST_PROJECT_FOLDERS,
   SUGGEST_RECURRING_EVENT,
@@ -233,6 +236,9 @@ const KNOWN_TOOL_NAMES = [
  */
 /** Déplacer ou supprimer ce que l'agenda de la consigne désigne. */
 const ORGANIZATION_TOOLS = [SUGGEST_UPDATE_EVENT, SUGGEST_DELETE_ITEM];
+
+/** Rien ne correspond à ce que le modèle voulait cocher : on le dit plutôt que de se taire. */
+const NOTHING_TO_CHECK = "Je ne trouve rien à cocher qui corresponde à ta demande.";
 
 const CHANNEL_REMINDER_TOOLS = [SUGGEST_TASK_LIST, SUGGEST_EVENTS, SUGGEST_RECURRING_EVENT];
 
@@ -1264,6 +1270,28 @@ export class ConversationService {
       openedCalendar = toolCalls.some((toolCall) => toolCall.name === OPEN_CALENDAR.name);
       if (openedCalendar) yield { type: "navigate", action: "open", page: true };
 
+      // « Coche ce que j'ai fait ce matin », compris par le modèle : le serveur retrouve les tâches
+      // et les coche tout de suite, la Todo s'ouvrant à droite (cochage direct, `docs/CERVEAU.md`).
+      // Seul dans le tour : à côté d'une autre proposition, la coche resterait une carte.
+      const checkIndex = toolCalls.findIndex((toolCall) => toolCall.name === CHECK_TASKS.name);
+      const checkCall = toolCalls[checkIndex];
+      if (checkCall) {
+        const update = checkCallToUpdate(checkCall, now, context.timezone, todo);
+        if (update) {
+          toolCalls[checkIndex] = update;
+          if (toolCalls.length === 1 && !appliesDirectly) {
+            appliesDirectly = true;
+            yield { type: "navigate", action: "open" };
+          }
+        } else {
+          toolCalls.splice(checkIndex, 1);
+          if (text.trim().length === 0) {
+            text = NOTHING_TO_CHECK;
+            yield { type: "text", text };
+          }
+        }
+      }
+
       const head = textLeak?.flush() ?? "";
       const settled = titleBlock ? titleBlock.push(head) + titleBlock.flush() : head;
       const tail = trailingLeak.push(settled) + trailingLeak.flush();
@@ -1852,6 +1880,7 @@ export class ConversationService {
           !(tool === SUGGEST_EVENTS && isPending(decided, "create_events")) &&
           !(tool === SUGGEST_MEMORY && isPending(decided, "remember")) &&
           !(tool === SUGGEST_UPDATE_SETTINGS && isPending(decided, "update_settings")) &&
+          !(tool === CHECK_TASKS && !canCheckTasks(organization, [])) &&
           !(ORGANIZATION_TOOLS.includes(tool) && !canDesignate(organization)) &&
           !(tool === SUGGEST_UPDATE_EVENT && isPending(decided, "update_event")) &&
           !(tool === SUGGEST_DELETE_ITEM && isPending(decided, "delete_item")),
@@ -1935,6 +1964,9 @@ export class ConversationService {
         // Un souvenir déjà proposé attend un geste : en empiler un second
         // noierait la question dans le fil.
         !(tool === SUGGEST_MEMORY && isPending(decided, "remember")) &&
+        // Cocher n'a pas besoin d'identifiant du modèle : il suffit qu'il y ait des tâches à cocher
+        // quelque part dans l'agenda ou le fil.
+        !(tool === CHECK_TASKS && !canCheckTasks(organization, lists)) &&
         !(tool === SUGGEST_UPDATE_SETTINGS && isPending(decided, "update_settings")),
     );
 
@@ -4565,6 +4597,16 @@ function buildSystemPrompt(
     );
   }
 
+  if (todo.tools.includes(CHECK_TASKS)) {
+    lines.push(
+      "",
+      "Quand l'utilisateur demande de cocher des tâches — un moment (« ce matin »), un bloc",
+      "(« PRODEEF »), une tâche (« j'ai fait mon sport ») —, appelle `check_tasks` : tu n'as aucun",
+      "identifiant à recopier, le serveur retrouve les tâches dans l'agenda ci-dessus, les coche",
+      "et ouvre la Todo. Ne dis jamais que tu ne peux pas cocher ni qu'il faut le faire à la main.",
+    );
+  }
+
   if (todo.tools.includes(SUGGEST_UPDATE_TASK_ITEMS)) {
     lines.push(
       "",
@@ -4996,6 +5038,7 @@ function settingsRules(preferences: UserPreferences | null): string[] {
             `espacement des lignes de la conversation ${preferences.conversationSpacing}`,
             `espacement des lignes de la Todo ${preferences.todoSpacing}`,
             `bandeau ${preferences.flatBanner ? "neutre" : "coloré"}`,
+            `modèle de langage ${preferences.llmModel ?? "celui du serveur"}`,
           ].join(" ; ") +
           ".",
       ]
@@ -5006,11 +5049,74 @@ function settingsRules(preferences: UserPreferences | null): string[] {
     "",
     "Quand l'utilisateur demande de changer un réglage de l'application — thème, couleur",
     "ou nom de l'assistant, vue d'ouverture du calendrier, rappels, heures de la journée,",
-    "heure du point du matin, ville, taille du texte, espacement des lignes, bandeau —",
+    "heure du point du matin, ville, taille du texte, espacement des lignes, bandeau,",
+    "modèle de langage, voix (vitesse, lecture des réponses, parole à l'ouverture) —",
     "appelle `suggest_update_settings`. Ne l'appelle que sur demande explicite, jamais pour",
-    "un réglage déjà tel quel. Pour tout autre réglage (modèle, capacités de l'assistant,",
-    "compte), dis qu'il se règle dans les Réglages. Ne dis jamais que c'est fait : demande.",
+    "un réglage déjà tel quel. Pour tout autre réglage (capacités de l'assistant, compte),",
+    "dis qu'il se règle dans les Réglages. Ne dis jamais que « cela se règle dans les",
+    "Réglages » pour la voix ou le modèle : propose-le. Ne dis jamais que c'est fait : demande.",
   ];
+}
+
+/** Vrai quand l'agenda ou le fil contient au moins une liste ou une tâche pas encore faite. */
+function canCheckTasks(
+  organization: Organization | null,
+  threadLists: TaskListWithTasks[],
+): boolean {
+  const open = (list: TaskListWithTasks): boolean => list.doneAt === null;
+  return (
+    (organization?.due.some(({ occurrence }) => occurrence.doneAt === null) ?? false) ||
+    (organization?.undated.some(open) ?? false) ||
+    threadLists.some(open)
+  );
+}
+
+/**
+ * L'appel `check_tasks` du modèle, traduit en une modification de lignes avec leurs identifiants :
+ * le modèle dit quoi cocher, le serveur retrouve les tâches (même résolution que pour un ordre qu'il
+ * lit lui-même). `null` quand rien ne correspond.
+ */
+function checkCallToUpdate(
+  call: LlmToolCall,
+  now: Date,
+  timezone: string,
+  todo: Housekeeping,
+): LlmToolCall | null {
+  if (!todo.organization) return null;
+  const input = call.input;
+  const text = (key: string): string | undefined => {
+    const value = input[key];
+    return typeof value === "string" && value.trim() !== "" ? value : undefined;
+  };
+  const periods = ["morning", "afternoon", "evening", "today", "yesterday", "before_now"] as const;
+  const period = periods.find((candidate) => candidate === input["period"]);
+  const request: CheckRequest = {
+    ...(period ? { period } : {}),
+    ...(text("list") ? { list: text("list") as string } : {}),
+    ...(text("task") ? { task: text("task") as string } : {}),
+  };
+  const order = resolveCheckRequest(
+    request,
+    now,
+    timezone,
+    targetsOf(todo.organization, todo.lists),
+  );
+  const first = order?.type === "check" ? order.lists[0] : undefined;
+  if (order?.type !== "check" || !first) return null;
+  return {
+    id: call.id,
+    name: SUGGEST_UPDATE_TASK_ITEMS.name,
+    input: {
+      message: order.message,
+      listId: first.listId,
+      items: order.lists.flatMap((list) =>
+        list.taskIds.map((taskId) => ({ taskId, listId: list.listId, done: true })),
+      ),
+      completions: order.lists
+        .filter((list) => list.wholeList)
+        .map((list) => ({ listId: list.listId })),
+    },
+  };
 }
 
 /** Vrai quand l'agenda de la consigne contient de quoi désigner un élément par son identifiant. */
@@ -5287,6 +5393,7 @@ const PROPOSING_TOOL_NAMES = new Set([
   // Supprimer, déplacer, cocher : le volet « Calendrier – Todo » s'ouvre aussi, sur le jour visé.
   SUGGEST_DELETE_ITEM.name,
   SUGGEST_UPDATE_EVENT.name,
+  CHECK_TASKS.name,
   SUGGEST_TASK_LIST_DUE_DATE.name,
   SUGGEST_UPDATE_TASK_ITEMS.name,
 ]);

@@ -522,14 +522,33 @@ export type UpdateUserProfile = z.infer<typeof updateUserProfileSchema>;
  * Liste fermée, tirée de `updateUserProfileSchema` : tout ce que les Réglages
  * proposent (Yann, 30 novembre : « le cerveau peut tout commander »), sauf ce
  * qui suit.
- * Le modèle de langage, le périmètre de l'assistant, le fuseau et l'identité
- * n'y figurent jamais — l'assistant ne règle pas lui-même ce qui borne son
- * pouvoir ni ce qui fait sortir les données d'Europe.
+ * Le périmètre de l'assistant, le fuseau et l'identité n'y figurent jamais —
+ * l'assistant ne règle pas lui-même ce qui borne son pouvoir. Le modèle y est
+ * depuis le 29 décembre (Yann : « tout ») : toujours une proposition que
+ * l'utilisateur voit et valide.
  *
  * Au moins un champ : une proposition qui ne change rien n'a rien à demander.
  */
+/**
+ * Réglages propres à l'appareil (voix), absents du profil : le serveur ne les enregistre pas, c'est
+ * l'app qui les applique une fois la proposition acceptée (Yann, 29 décembre : « tu peux accélérer la
+ * voix ? »). Les crans de vitesse sont ceux des Réglages › Voix.
+ */
+export const SPEECH_SPEED_IDS = ["slow", "normal", "fast", "faster"] as const;
+export const deviceSettingsSchema = z
+  .object({
+    speechSpeed: z.enum(SPEECH_SPEED_IDS),
+    /** Lire les réponses à voix haute. */
+    voiceReply: z.boolean(),
+    /** Me parler à l'ouverture de l'application. */
+    voiceGreeting: z.boolean(),
+  })
+  .partial();
+export type DeviceSettings = z.infer<typeof deviceSettingsSchema>;
+
 export const updateSettingsPayloadSchema = updateUserProfileSchema
   .pick({
+    llmModel: true,
     assistantName: true,
     assistantColor: true,
     theme: true,
@@ -545,8 +564,14 @@ export const updateSettingsPayloadSchema = updateUserProfileSchema
     morningBriefHour: true,
     city: true,
   })
+  .extend({ device: deviceSettingsSchema.optional() })
   .refine(
-    (payload) => Object.values(payload).some((value) => value !== undefined),
+    (payload) =>
+      Object.entries(payload).some(([key, value]) =>
+        key === "device"
+          ? Object.values((value as DeviceSettings | undefined) ?? {}).some((v) => v !== undefined)
+          : value !== undefined,
+      ),
     "Au moins un réglage à changer.",
   );
 

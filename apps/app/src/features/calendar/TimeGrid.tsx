@@ -220,19 +220,29 @@ export function TimeGrid({
               className="min-h-8 flex-1 gap-0.5 p-0.5"
               onDropList={(listId) => onMoveList(listId, column.day, { kind: "anytime" })}
             >
-              {column.lists.slice(0, MAX_TASKS_PER_COLUMN).map((list) => (
-                <DraggablePressable
-                  key={list.id}
-                  listId={`${list.id}@${calendarDayOf(column.day)}`}
-                  onPress={() => onOpenList(list)}
-                  accessibilityLabel={`Ouvrir la liste ${list.title}`}
-                  className="bg-muted rounded px-1 py-0.5"
-                >
-                  <Text numberOfLines={1} className="text-muted-foreground text-xs leading-4">
-                    {list.title}
-                  </Text>
-                </DraggablePressable>
-              ))}
+              {column.lists.slice(0, MAX_TASKS_PER_COLUMN).map((list) => {
+                // Sans couleur choisie, la pastille reste grise ; avec, elle prend la couleur de la
+                // liste comme une liste à l'heure (Yann, 29 décembre : « SARAH OFF » restait grise).
+                const pill = list.color ? listPill(list.color, scheme, palette) : null;
+                return (
+                  <DraggablePressable
+                    key={list.id}
+                    listId={`${list.id}@${calendarDayOf(column.day)}`}
+                    onPress={() => onOpenList(list)}
+                    accessibilityLabel={`Ouvrir la liste ${list.title}`}
+                    className={pill ? "rounded px-1 py-0.5" : "bg-muted rounded px-1 py-0.5"}
+                    {...(pill ? { style: { backgroundColor: pill.background } } : {})}
+                  >
+                    <Text
+                      numberOfLines={1}
+                      className={`${pill ? "" : "text-muted-foreground "}text-xs leading-4`}
+                      {...(pill ? { style: { color: pill.foreground } } : {})}
+                    >
+                      {list.title}
+                    </Text>
+                  </DraggablePressable>
+                );
+              })}
               {column.lists.length > MAX_TASKS_PER_COLUMN ? (
                 <Text className="text-muted-foreground px-1 text-xs">
                   +{column.lists.length - MAX_TASKS_PER_COLUMN}
