@@ -1023,7 +1023,9 @@ function useSuggestionPreview(suggestion: Suggestion): {
             key: `event-${index}`,
             label: event.title,
             nested: false,
-            hint: dueLabel(event.startsAt),
+            hint: event.location
+              ? `${dueLabel(event.startsAt)} · ${event.location}`
+              : dueLabel(event.startsAt),
           }))
         : [],
     };

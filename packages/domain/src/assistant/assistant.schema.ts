@@ -468,6 +468,8 @@ export const createEventsPayloadSchema = z.object({
         title: modelTitleSchema,
         startsAt: isoDateTimeSchema,
         durationMinutes: durationMinutesSchema,
+        /** Lieu dit par l'utilisateur (« chez le dentiste, rue Victor Hugo ») ; omis quand il n'en dit pas. */
+        location: z.string().trim().min(1).max(200).optional(),
       }),
     )
     .min(1)
