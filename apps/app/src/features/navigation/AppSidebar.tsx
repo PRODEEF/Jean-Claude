@@ -1148,7 +1148,17 @@ export function AppSidebar({
           setDeletingConversation(null);
           // La conversation supprimée ne doit pas rester à l'écran, ni dans
           // l'historique de navigation.
-          if (pathname === `/chat/${conversation.id}`) router.replace("/chat");
+          // Une réunion ou une visio supprimée ramène à sa section, pas à « Conversations » : la barre
+          // ne doit pas changer d'onglet (Yann, 29 décembre).
+          if (pathname === `/chat/${conversation.id}`) {
+            router.replace(
+              conversation.kind === "meeting"
+                ? "/meeting"
+                : conversation.kind === "visio"
+                  ? "/visio"
+                  : "/chat",
+            );
+          }
         }}
       />
 
