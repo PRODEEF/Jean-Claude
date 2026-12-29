@@ -1931,6 +1931,29 @@ describe("AssistantService", () => {
       });
     });
 
+    it("pose le lieu quand l'utilisateur l'a dit, et n'en invente pas sinon", async () => {
+      const tasks = makeTaskRepository();
+
+      await makeService(
+        makeSuggestionStore(
+          makeEventsSuggestion({
+            payload: {
+              events: [
+                { title: "Dentiste", startsAt: DESHERBAGE, location: "12 rue Victor Hugo" },
+                { title: "Anniversaire", startsAt: MINUIT_PARIS },
+              ],
+            },
+          }),
+        ),
+        makeFolderRepository(),
+        makeConversationRepository(),
+        tasks,
+      ).resolve(USER, "sug-1", { action: "accept" }, TOKEN);
+
+      expect(createdLists(tasks)[0]).toMatchObject({ location: "12 rue Victor Hugo" });
+      expect(createdLists(tasks)[1]).not.toHaveProperty("location");
+    });
+
     it("donne au rendez-vous la durée estimée par le modèle, au quart d'heure", async () => {
       const tasks = makeTaskRepository();
 

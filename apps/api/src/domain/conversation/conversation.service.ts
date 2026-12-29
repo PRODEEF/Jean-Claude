@@ -351,6 +351,9 @@ const AIDE_MESSAGE = [
   "- Dis-moi ce qui est important cette semaine, je te le rappelle.",
   "- Décris une liste dans une conversation, je te propose de la créer — ou tape /todo <titre> [échéance] pour aller plus vite.",
   "- Décris-moi un problème technique depuis ce canal, je transmets un rapport — ou tape /bug <description> pour aller plus vite.",
+  "- Demande-moi d'ouvrir un écran : « ouvre le calendrier », « ouvre la todo », « ouvre mes mails », « ouvre les réglages ».",
+  "- Demande-moi de cocher : « coche mes tâches de ce matin ». C'est la seule chose que je fais sans te demander.",
+  "- Tout le reste — tâche, rendez-vous, liste de courses, rangement — je te le propose sur une carte, que tu valides ou annules d'un geste.",
   "",
   "Commandes : /todo, /planifier, /bug, /aide.",
 ].join("\n");

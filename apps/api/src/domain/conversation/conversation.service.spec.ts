@@ -3383,6 +3383,9 @@ describe("ConversationService", () => {
           string,
         ];
         expect(call[2].content).toContain("Commandes : /todo, /planifier, /bug, /aide.");
+        // Ce que l'assistant sait faire sur ordre doit y figurer : c'était le manque signalé.
+        expect(call[2].content).toContain("ouvre le calendrier");
+        expect(call[2].content).toContain("coche mes tâches de ce matin");
       });
     });
 

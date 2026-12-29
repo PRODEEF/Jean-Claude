@@ -615,6 +615,12 @@ export const SUGGEST_EVENTS: LlmTool = {
                 "nature du rendez-vous — appel court 30, rendez-vous ordinaire 60, séance de " +
                 "sport 60 à 90 — ou donnée par l'utilisateur. Omettre si l'heure n'est pas précise.",
             },
+            location: {
+              type: "string",
+              description:
+                "Lieu du rendez-vous, seulement quand l'utilisateur le dit (« chez le dentiste, " +
+                "12 rue Victor Hugo », « à la mairie »). Ne jamais en deviner un ; omettre sinon.",
+            },
           },
           required: ["title", "startsAt"],
         },
