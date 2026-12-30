@@ -122,6 +122,31 @@ export function findTarget(
   return [...best].sort((a, b) => at(b) - at(a))[0] ?? null;
 }
 
+/**
+ * Pour cocher, l'occurrence du jour d'abord : « j'ai fini le sport » ne vise pas celui de demain.
+ * `findTarget` préfère la plus proche dans le futur, ce qui convient pour décaler ou supprimer mais
+ * coche la mauvaise liste quand la même se répète chaque jour (Yann, 30 décembre : « le sport de ce
+ * matin » a coché une autre journée, celle d'aujourd'hui restait vide).
+ */
+function findTargetToCheck(
+  name: string,
+  candidates: Target[],
+  now: Date,
+  timezone: string,
+): Target | null {
+  const today = toWall(now, timezone);
+  const dayKey = Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate());
+  const ofToday = candidates.filter((c) => {
+    if (c.startsAt === null) return false;
+    const wall = toWall(new Date(c.startsAt), timezone);
+    return Date.UTC(wall.getUTCFullYear(), wall.getUTCMonth(), wall.getUTCDate()) === dayKey;
+  });
+  return (
+    (ofToday.length > 0 ? findTarget(name, ofToday, now, "list") : null) ??
+    findTarget(name, candidates, now, "list")
+  );
+}
+
 /** « demain à 10h00 », « jeudi 24 à 15h00 » : le moment d'une cible, pour la nommer dans la carte. */
 export function describeMoment(iso: string | null, now: Date, timezone: string): string {
   if (iso === null) return "";
@@ -333,11 +358,11 @@ export function parseCheckOrder(
 
   const block = CHECK_BLOCK.exec(original);
   if (block?.[1]) {
-    const list = findTarget(
+    const list = findTargetToCheck(
       cleanName(block[1]),
       candidates.filter((c) => c.type === "list" && !c.done),
       now,
-      "list",
+      timezone,
     );
     const checked = list ? toChecked(list) : null;
     if (list && checked) {
@@ -353,11 +378,11 @@ export function parseCheckOrder(
   const one = DONE_ONE.exec(original);
   const name = one?.[1] ? cleanName(one[1]) : "";
   if (name.length === 0 || PLURAL.test(name)) return null;
-  const list = findTarget(
+  const list = findTargetToCheck(
     name,
     candidates.filter((c) => c.type === "list" && !c.done),
     now,
-    "list",
+    timezone,
   );
   if (list) {
     const checked = toChecked(list);
@@ -408,12 +433,29 @@ export function resolveCheckRequest(
   candidates: Target[],
   bounds: DayPartBounds = DEFAULT_DAY_PART_BOUNDS,
 ): TargetOrder | null {
+  // « Le sport de ce matin » : le moment dit restreint d'abord les candidats, puis le nom les départage.
+  if ((request.list || request.task) && request.period && request.period !== "before_now") {
+    const inPeriod = checkPeriod(PERIOD_PHRASE[request.period], now, timezone, candidates, bounds);
+    const ids = new Set(inPeriod?.type === "check" ? inPeriod.lists.map((l) => l.listId) : []);
+    const narrowed = candidates.filter((c) => ids.has(c.id));
+    if (narrowed.length > 0) {
+      const named = resolveCheckRequest(
+        { ...(request.list ? { list: request.list } : { task: request.task as string }) },
+        now,
+        timezone,
+        narrowed,
+        bounds,
+      );
+      if (named) return named;
+    }
+  }
+
   if (request.list) {
-    const list = findTarget(
+    const list = findTargetToCheck(
       cleanName(request.list),
       candidates.filter((c) => c.type === "list" && !c.done),
       now,
-      "list",
+      timezone,
     );
     const checked = list ? toChecked(list) : null;
     if (list && checked) {
@@ -430,7 +472,16 @@ export function resolveCheckRequest(
     const name = cleanName(request.task);
     const key = normalize(name);
     const lists = candidates.filter((c) => c.type === "list" && !c.series && !c.done);
-    for (const candidate of lists) {
+    // La ligne d'aujourd'hui avant celle d'un autre jour qui porte le même nom.
+    const today = toWall(now, timezone);
+    const todayKey = Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate());
+    const isToday = (c: Target): boolean => {
+      if (c.startsAt === null) return false;
+      const wall = toWall(new Date(c.startsAt), timezone);
+      return Date.UTC(wall.getUTCFullYear(), wall.getUTCMonth(), wall.getUTCDate()) === todayKey;
+    };
+    const ordered = [...lists.filter(isToday), ...lists.filter((c) => !isToday(c))];
+    for (const candidate of ordered) {
       const line = candidate.tasks.find((task) => !task.done && normalize(task.title) === key);
       if (line) {
         return {
@@ -442,7 +493,7 @@ export function resolveCheckRequest(
         };
       }
     }
-    const whole = findTarget(name, lists, now, "list");
+    const whole = findTargetToCheck(name, lists, now, timezone);
     const checked = whole ? toChecked(whole) : null;
     if (whole && checked) {
       return { type: "check", lists: [checked], message: `Je coche « ${whole.title} ».` };
