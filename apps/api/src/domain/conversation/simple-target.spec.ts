@@ -424,3 +424,65 @@ describe("« ce matin » suit l'heure de l'après-midi des Réglages", () => {
     expect(ids(order)).toEqual(["b"]);
   });
 });
+
+describe("cocher la liste d'aujourd'hui quand la même se répète chaque jour", () => {
+  // « SPORT » chaque jour à 11 h : hier, aujourd'hui (déjà passée à 16 h 35) et demain.
+  const lines = (prefix: string) => [
+    { id: `${prefix}-1`, title: "Squats", done: false },
+    { id: `${prefix}-2`, title: "Pompes", done: false },
+  ];
+  const YESTERDAY = target({
+    id: "sport-hier",
+    title: "SPORT",
+    startsAt: "2026-12-16T10:00:00.000Z",
+    tasks: lines("hier"),
+  });
+  const TODAY = target({
+    id: "sport-aujourdhui",
+    title: "SPORT",
+    startsAt: "2026-12-17T10:00:00.000Z",
+    tasks: lines("auj"),
+  });
+  const TOMORROW = target({
+    id: "sport-demain",
+    title: "SPORT",
+    startsAt: "2026-12-18T10:00:00.000Z",
+    tasks: lines("dem"),
+  });
+  const ALL = [YESTERDAY, TODAY, TOMORROW];
+  const ids = (order: ReturnType<typeof parseCheckOrder>) =>
+    order?.type === "check" ? order.lists.map((list) => list.listId) : null;
+
+  it("« j'ai fait sport » coche celle d'aujourd'hui, pas la prochaine", () => {
+    expect(ids(parseCheckOrder("j'ai fait sport", NOW, TZ, ALL))).toEqual(["sport-aujourdhui"]);
+  });
+
+  it("« coche tout ce qui reste de sport » coche celle d'aujourd'hui", () => {
+    expect(ids(parseCheckOrder("coche tout de sport", NOW, TZ, ALL))).toEqual(["sport-aujourdhui"]);
+  });
+
+  it("ce que le modèle demande : la liste « SPORT » vise celle d'aujourd'hui", () => {
+    expect(ids(resolveCheckRequest({ list: "SPORT" }, NOW, TZ, ALL))).toEqual(["sport-aujourdhui"]);
+  });
+
+  it("le moment dit restreint les candidats : « le sport de ce matin »", () => {
+    expect(ids(resolveCheckRequest({ list: "SPORT", period: "morning" }, NOW, TZ, ALL))).toEqual([
+      "sport-aujourdhui",
+    ]);
+  });
+
+  it("une ligne de ce nom : celle d'aujourd'hui d'abord", () => {
+    const order = resolveCheckRequest({ task: "Squats" }, NOW, TZ, ALL);
+
+    expect(order).toMatchObject({
+      type: "check",
+      lists: [{ listId: "sport-aujourdhui", taskIds: ["auj-1"] }],
+    });
+  });
+
+  it("sans occurrence aujourd'hui, retombe sur la plus proche comme avant", () => {
+    expect(ids(resolveCheckRequest({ list: "SPORT" }, NOW, TZ, [YESTERDAY, TOMORROW]))).toEqual([
+      "sport-demain",
+    ]);
+  });
+});
