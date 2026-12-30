@@ -1042,11 +1042,34 @@ function useSuggestionPreview(suggestion: Suggestion): {
 
     const listTitles = new Map((taskLists.data ?? []).map((list) => [list.id, list.title]));
 
+    // Cocher d'un coup des dizaines de lignes sans les renommer : une seule ligne qui les compte,
+    // et non « Marquer comme faite » écrit autant de fois (Yann, 30 décembre).
+    const plainChecks = proposed.success
+      ? proposed.data.items.filter(
+          (item) => item.remove !== true && item.title === undefined && item.done === true,
+        )
+      : [];
+    const others = proposed.success
+      ? proposed.data.items.filter((item) => !plainChecks.includes(item))
+      : [];
+
     return {
       acceptLabel: "Mettre à jour la liste",
       lines: proposed.success
         ? [
-            ...proposed.data.items.map((item) => ({
+            ...(plainChecks.length === 0
+              ? []
+              : [
+                  {
+                    key: "coches",
+                    label:
+                      plainChecks.length === 1
+                        ? "Marquer comme faite"
+                        : `Marquer ${plainChecks.length} tâches comme faites`,
+                    nested: false,
+                  },
+                ]),
+            ...others.map((item) => ({
               key: item.taskId,
               label:
                 item.remove === true
